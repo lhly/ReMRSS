@@ -108,9 +108,9 @@ internal class TutorialGuide(private val host: ComponentActivity, saved: Bundle?
                 state = list, contentPadding = PaddingValues(20.dp, headerInset + 12.dp, 20.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 item("intro") { Text(getString(R.string.tutorial_intro), fontSize = 14.sp, color = AppPalette.secondary()) }
-                sections.forEachIndexed { index, section ->
+                titles.forEach { (section, title) ->
                     item(section) {
-                        Chapter(section, getString(titles[index])) {
+                        Chapter(section, getString(title)) {
                             if (section == "casting") {
                                 castingFaq.forEach { (question, answer) ->
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -127,11 +127,11 @@ internal class TutorialGuide(private val host: ComponentActivity, saved: Bundle?
                                     }
                                 }
                             }
-                            if (index == 0) Text(getString(R.string.privilege_tutorial_root), fontSize = 14.sp, color = AppPalette.secondary())
-                            if (index == 0 && !TaskServiceManager.isRoot(host)) TextButton(NativeStrings.get(host, "open_shizuku"), {
+                            if (section == "setup") Text(getString(R.string.privilege_tutorial_root), fontSize = 14.sp, color = AppPalette.secondary())
+                            if (section == "setup" && !TaskServiceManager.isRoot(host)) TextButton(NativeStrings.get(host, "open_shizuku"), {
                                 if (!PermissionChecks.openSettings(host, PermissionChecks.Item.SHIZUKU)) openError()
                             }, Modifier.testTag("tutorial_shizuku"), minHeight = 48.dp, enabled = expandedSection == section)
-                            if (index == 1) TextButton(getString(R.string.tutorial_open_permissions), permissions, Modifier.testTag("tutorial_permissions"), minHeight = 48.dp, enabled = expandedSection == section)
+                            if (section == "permissions") TextButton(getString(R.string.tutorial_open_permissions), permissions, Modifier.testTag("tutorial_permissions"), minHeight = 48.dp, enabled = expandedSection == section)
                             if (section == "tiles") {
                                 tileShortcuts.forEach { tile ->
                                     TextButton(getString(R.string.tutorial_add_tile, getString(tile.label)), { addTile(tile, scope) },
@@ -240,16 +240,32 @@ internal class TutorialGuide(private val host: ComponentActivity, saved: Bundle?
             TileShortcut(SwitchToRearTileService::class.java, R.string.tile_label, "switch"),
             TileShortcut(RearScreenshotTileService::class.java, R.string.tile_screenshot_label, "screenshot"),
             TileShortcut(RearScreenRecordTileService::class.java, R.string.tile_record_label, "record"))
-        val sections = listOf("setup", "permissions", "tiles", "casting", "capture", "display", "notifications", "background", "troubleshooting")
-        private val titles = listOf(R.string.tutorial_setup_title, R.string.tutorial_permissions_title, R.string.tutorial_tiles_title, R.string.tutorial_casting_title,
-            R.string.tutorial_capture_title, R.string.tutorial_display_title, R.string.tutorial_notifications_title, R.string.tutorial_background_title, R.string.tutorial_troubleshooting_title)
+        private val titles = linkedMapOf(
+            "setup" to R.string.tutorial_setup_title,
+            "permissions" to R.string.tutorial_permissions_title,
+            "tiles" to R.string.tutorial_tiles_title,
+            "casting" to R.string.tutorial_casting_title,
+            "notifications" to R.string.tutorial_notifications_title,
+            "launcher" to R.string.tutorial_launcher_title,
+            "capture" to R.string.tutorial_capture_title,
+            "display" to R.string.tutorial_display_title,
+            "mods" to R.string.tutorial_mods_title,
+            "automation" to R.string.tutorial_automation_title,
+            "background" to R.string.tutorial_background_title,
+            "troubleshooting" to R.string.tutorial_troubleshooting_title,
+        )
+        val sections get() = titles.keys
+
         private val steps = mapOf(
             "setup" to R.string.tutorial_setup_steps,
             "permissions" to R.string.tutorial_permissions_steps,
             "tiles" to R.string.tutorial_tiles_steps,
+            "notifications" to R.string.tutorial_notifications_steps,
+            "launcher" to R.string.tutorial_launcher_steps,
             "capture" to R.string.tutorial_capture_steps,
             "display" to R.string.tutorial_display_steps,
-            "notifications" to R.string.tutorial_notifications_steps,
+            "mods" to R.string.tutorial_mods_steps,
+            "automation" to R.string.tutorial_automation_steps,
             "background" to R.string.tutorial_background_steps,
             "troubleshooting" to R.string.tutorial_troubleshooting_steps,
         )
@@ -259,6 +275,7 @@ internal class TutorialGuide(private val host: ComponentActivity, saved: Bundle?
             R.string.tutorial_cast_menu_question to R.string.tutorial_cast_menu_answer,
             R.string.tutorial_cast_mode_question to R.string.tutorial_cast_mode_answer,
             R.string.tutorial_cast_lock_question to R.string.tutorial_cast_lock_answer,
+            R.string.tutorial_cast_keyboard_question to R.string.tutorial_cast_keyboard_answer,
         )
     }
 }
