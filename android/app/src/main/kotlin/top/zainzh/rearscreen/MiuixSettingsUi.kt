@@ -74,7 +74,6 @@ class MiuixSettingsUi(
         fun toggle(key: String, method: String, enabled: Boolean)
         fun tutorial()
         fun apps()
-        fun lockedHomeApps()
         fun lockedHomeExitMode()
         fun duration()
         fun clickAction()
@@ -129,8 +128,10 @@ class MiuixSettingsUi(
         activity::hasWallpaperEditor)
 
     fun parentRoute(route: Int): Int? = wallpaperMods.parentRoute(route)
-    fun canPreviewBack(): Boolean = wallpaperMods.canPreviewBack()
-    fun consumeOwnedBack(): Boolean = wallpaperMods.consumeOwnedBack()
+    fun canPreviewBack(): Boolean =
+        !(page == DENSITY_SETTINGS_ROUTE && densitySettings.searchOpen) && wallpaperMods.canPreviewBack()
+    fun consumeOwnedBack(): Boolean =
+        (page == DENSITY_SETTINGS_ROUTE && densitySettings.closeSearch()) || wallpaperMods.consumeOwnedBack()
 
     private val routeMotion = AppRouteMotion(activity, page, ::parentRoute)
     private val transitionPair get() = routeMotion.transitionPair
@@ -330,11 +331,12 @@ class MiuixSettingsUi(
     @Composable private fun SecondaryPane(route: Int, active: Boolean, motion: Modifier) {
         AppRoutePane(active, motion, contentInsets = pageInsets()) {
             when (route) {
-                in WALLPAPER_STUDIO_ROUTE..WALLPAPER_WORKS_ROUTE,
+                in WALLPAPER_STUDIO_ROUTE..WALLPAPER_SHORTCUT_ADD_ROUTE,
                 in MOD_MANAGEMENT_ROUTE..MOD_DETAIL_ROUTE -> wallpaperMods.Content(route, active)
                 100 -> AppPickerSlot(
                     model = if (active) picker else null,
                     snapshot = if (active) null else pickerExitSnapshot,
+                    lockedPausedReason = lockedHomePausedReason(),
                 )
                 in 10..12 -> BackSubpage(route)
                 SCREENSHOT_SETTINGS_ROUTE -> screenshotSettings.Content({ actions.navigate(0) }, active)
@@ -611,6 +613,10 @@ class MiuixSettingsUi(
         wallpaperMods.ModTab(modifier, modulesList, tailPadding, active, heading = { PageTitle(s("nav_modules")) })
     }
 
+    private fun lockedHomePausedReason(): String = settings.notificationClickStatus.ifEmpty {
+        if (settings.openOnRear) "" else activity.getString(R.string.ui_notification_locked_home_paused_action)
+    }
+
     @Composable private fun Notifications(modifier: Modifier, tailPadding: Dp) {
         LazyColumn(modifier.testTag("notifications_list"), state = notificationsList,
             contentPadding = PaddingValues(20.dp, 22.dp, 20.dp, tailPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -622,18 +628,10 @@ class MiuixSettingsUi(
                     AppRow(s("notification_apps"), s("selected_count").replace("{0}", settings.selected.toString()),
                         modifier = Modifier.testTag("notification_apps_entry"), action = actions::apps)
                     if (AiRearWallpaperSupport.supported()) {
-                        val lockedHomeAvailable = settings.openOnRear && settings.notificationClickStatus.isEmpty()
-                        val lockedHomePaused = settings.notificationClickStatus.ifEmpty {
-                            activity.getString(R.string.ui_notification_locked_home_paused_action)
-                        }
-                        AppDivider()
-                        AppRow(s("notification_locked_home"),
-                            if (lockedHomeAvailable) s("notification_locked_home_summary") else lockedHomePaused,
-                            modifier = Modifier.testTag("notification_locked_home_entry"),
-                            action = actions::lockedHomeApps)
+                        val lockedHomePaused = lockedHomePausedReason()
                         AppDivider()
                         AppRow(activity.getString(R.string.ui_locked_home_exit_title),
-                            if (lockedHomeAvailable) settings.lockedHomeExitLabel
+                            if (lockedHomePaused.isEmpty()) settings.lockedHomeExitLabel
                             else "${settings.lockedHomeExitLabel}\n$lockedHomePaused",
                             modifier = Modifier.testTag("notification_locked_home_exit_mode"),
                             action = actions::lockedHomeExitMode)

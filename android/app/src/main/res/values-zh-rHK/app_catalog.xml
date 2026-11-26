@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_alphabet_index">應用程式字母索引</string>
+    <string name="app_alphabet_jump">跳至 %1$s</string>
+    <string name="app_catalog_all">全部</string>
+    <string name="app_catalog_selected">已選</string>
+    <string name="app_catalog_enabled">已啟用</string>
+    <string name="app_catalog_disabled">未啟用</string>
+    <string name="app_catalog_choose_main_target">選擇主屏幕應用程式</string>
+    <string name="app_catalog_task_number">工作 %1$d</string>
+    <string name="app_catalog_locked_column">鎖屏時可開啟</string>
+    <string name="app_catalog_locked_app">鎖屏開啟：%1$s</string>
+    <string name="app_catalog_allow_locked">允許</string>
+    <string name="app_catalog_select_all">全選</string>
+    <string name="app_catalog_clear_all">全不選</string>
+    <string name="app_catalog_batch_search">僅限目前搜尋結果</string>
+    <string name="app_catalog_batch_list">僅限目前列表</string>
+    <string name="app_catalog_selected_heading">已選應用程式</string>
+    <string name="app_catalog_other_apps">其他應用程式</string>
+    <string name="app_catalog_locked_unsupported">不支援</string>
+    <string name="app_catalog_allow_locked_title">允許「%1$s」在鎖屏時開啟？</string>
+</resources>

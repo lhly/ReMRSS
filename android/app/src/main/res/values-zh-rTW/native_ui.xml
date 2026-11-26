@@ -31,7 +31,7 @@
     <string name="ui_notification_locked_home_shizuku_required">請先連線並授權 Shizuku，再允許此應用程式在鎖屏時開啟。</string>
     <string name="ui_notification_disable_source_revokes_home">關閉這些應用程式的背屏通知，也會撤回它們已有的鎖屏開啟授權。</string>
     <string name="ui_notification_disable_source_confirm">關閉並撤銷授權</string>
-    <string name="ui_notification_locked_home_warning">點按通知只會開啟應用程式，不會跳到通知詳細資訊。手機鎖定時，拿到手機的人也可能看到聊天清單等內容。</string>
+    <string name="ui_notification_locked_home_warning">點按背屏通知可直接開啟應用程式，不會進入通知詳細資訊。拿到手機的人也可能看到應用程式內容。</string>
     <string name="ui_notification_locked_home_empty">請先在「通知應用程式」選擇支援獨立啟動的應用程式。</string>
     <string name="ui_locked_home_exit_title">鎖定時開啟的應用程式何時退出</string>
     <string name="ui_locked_home_exit_help">僅適用於從鎖定畫面通知開啟的應用程式，也可以隨時在背螢幕退出。</string>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +43,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -58,10 +62,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -83,6 +91,13 @@ import top.yukonga.miuix.kmp.basic.TextButton
 
 internal enum class AiRearStudioAction { APPEARANCE, PICK_WORK, REPLACE, PREPARE, DISARM, RESTORE }
 internal data class AiRearStudioWork(val title: String, val detail: String)
+
+internal data class AiRearPreviewShortcuts(
+    val draft: AiRearShortcutDraft,
+    val add: () -> Unit,
+    val editSlot: (Int) -> Unit,
+    val update: (AiRearShortcutDraft) -> Unit,
+)
 
 internal data class AiRearStudioModel(
     val grid: AiRearGrid,
@@ -122,6 +137,7 @@ internal data class AiRearStudioModel(
     setUnlock: (Boolean) -> Unit,
     action: (AiRearStudioAction) -> Unit,
     themeSelector: (@Composable () -> Unit)? = null,
+    previewShortcuts: AiRearPreviewShortcuts? = null,
     thumbnail: @Composable (Modifier) -> Unit,
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 640
@@ -134,12 +150,12 @@ internal data class AiRearStudioModel(
                 item("preview") {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.Top) {
-                        Box(Modifier.weight(1f)) { StudioPreview(model, editShortcuts, action) }
+                        Box(Modifier.weight(1f)) { StudioPreview(model, editShortcuts, action, previewShortcuts) }
                         Box(Modifier.weight(1f)) { StudioWorkCard(model, action, thumbnail) }
                     }
                 }
             } else {
-                item("preview") { StudioPreview(model, editShortcuts, action) }
+                item("preview") { StudioPreview(model, editShortcuts, action, previewShortcuts) }
                 item("wallpaper") { StudioWorkCard(model, action, thumbnail) }
             }
             item("launch-options") {
@@ -156,6 +172,7 @@ internal data class AiRearStudioModel(
 
 @Composable private fun StudioPreview(
     model: AiRearStudioModel, editShortcuts: () -> Unit, action: (AiRearStudioAction) -> Unit,
+    shortcuts: AiRearPreviewShortcuts?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -177,22 +194,53 @@ internal data class AiRearStudioModel(
             }
             return@Column
         }
-        AiRearWallpaperCanvas(model, editShortcuts)
-        val shortcutCount = if (model.isModTheme) {
-            stringResource(R.string.ai_rear_bound_count, model.assigned, model.appCapacity)
+        AiRearWallpaperCanvas(model, editShortcuts, shortcuts)
+        if (shortcuts == null) {
+            val shortcutCount = if (model.isModTheme) {
+                stringResource(R.string.ai_rear_bound_count, model.assigned, model.appCapacity)
+            } else {
+                stringResource(R.string.ai_rear_visible_buttons, model.grid.occupiedSlots.size)
+            }
+            AppCard {
+                AppRow(stringResource(R.string.ai_rear_shortcuts_title), shortcutCount,
+                    Modifier.testTag("ai_rear_edit_shortcuts").semantics { liveRegion = LiveRegionMode.Polite },
+                    enabled = !model.busy, action = editShortcuts, trailing = { AppNavigationChevron() })
+            }
         } else {
-            stringResource(R.string.ai_rear_visible_buttons, model.grid.occupiedSlots.size)
-        }
-        AppCard {
-            AppRow(stringResource(R.string.ai_rear_shortcuts_title),
-                shortcutCount,
-                Modifier.testTag("ai_rear_edit_shortcuts").semantics { liveRegion = LiveRegionMode.Polite },
-                enabled = !model.busy, action = editShortcuts, trailing = { AppNavigationChevron() })
+            PreviewShortcutControls(model, shortcuts)
         }
         if (model.installed) {
             Text(stringResource(R.string.ai_rear_edit_draft), Modifier.padding(horizontal = 4.dp),
                 fontSize = 13.sp, color = AppPalette.secondary())
         }
+    }
+}
+
+@Composable private fun PreviewShortcutControls(model: AiRearStudioModel, shortcuts: AiRearPreviewShortcuts) {
+    val draft = shortcuts.draft
+    AppCard {
+        AppToggle(stringResource(R.string.ai_rear_all_apps_entry),
+            stringResource(R.string.ai_rear_all_apps_entry_note), draft.allApps, enabled = !model.busy,
+            modifier = Modifier.testTag("ai_rear_preview_all_apps")) {
+            shortcuts.update(draft.withAllApps(it, preserveSlots = true))
+        }
+        if (draft.allApps) {
+            draft.entryAtSlot(AiRearShortcutDraft.LIMIT - 1)?.let { entry ->
+                AppDivider()
+                AppRow(model.apps[entry.component]?.label ?: stringResource(R.string.ai_rear_unavailable),
+                    null, Modifier.testTag("ai_rear_preview_parked"), enabled = !model.busy,
+                    value = stringResource(R.string.ai_rear_parked_badge),
+                    action = { shortcuts.editSlot(AiRearShortcutDraft.LIMIT - 1) })
+            }
+        }
+        AppDivider()
+        AppRow(stringResource(R.string.ai_rear_shortcut_add_title), null,
+            Modifier.testTag("ai_rear_preview_add"), enabled = !model.busy,
+            value = if (draft.full) stringResource(R.string.ai_rear_capacity_reached) else null,
+            action = shortcuts.add, trailing = {
+                Icon(painterResource(R.drawable.ic_ai_rear_add), null, Modifier.size(18.dp),
+                    tint = if (model.busy) AppPalette.secondary() else AppPalette.accent())
+            })
     }
 }
 
@@ -282,7 +330,9 @@ internal data class AiRearStudioModel(
         color = if (model.ready && model.message.isEmpty()) AppPalette.accent() else AppPalette.secondary())
 }
 
-@Composable private fun AiRearWallpaperCanvas(model: AiRearStudioModel, editShortcuts: () -> Unit) {
+@Composable private fun AiRearWallpaperCanvas(
+    model: AiRearStudioModel, editShortcuts: () -> Unit, shortcuts: AiRearPreviewShortcuts?,
+) {
     val viewport = model.viewport
     val shape = RoundedCornerShape(24.dp)
     val editLabel = stringResource(R.string.ai_rear_shortcuts_title)
@@ -326,7 +376,7 @@ internal data class AiRearStudioModel(
             Box(Modifier.absoluteOffset(unit * viewport.left, unit * viewport.top)
                 .size(unit * (viewport.width - viewport.left - viewport.right),
                     unit * (viewport.height - viewport.top - viewport.bottom))
-                .testTag("ai_rear_add_shortcuts").aiRearPressable(!model.busy, onClick = editShortcuts),
+                .testTag("ai_rear_add_shortcuts").aiRearPressable(!model.busy, onClick = shortcuts?.add ?: editShortcuts),
                 contentAlignment = Alignment.Center) {
                 Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -337,6 +387,16 @@ internal data class AiRearStudioModel(
                 }
             }
         }
+        val movable = remember(cells, model.grid, shortcuts != null) {
+            if (shortcuts == null) emptyList() else cells.filter { model.grid.tile(it.slot) is AiRearGrid.Tile.App }
+        }
+        val pixelsPerUnit = with(density) { unit.toPx() }
+        val haptics = LocalHapticFeedback.current
+        val update by rememberUpdatedState(shortcuts?.update)
+        val draft = shortcuts?.draft
+        var drag by remember(movable, pixelsPerUnit, model.busy) { mutableStateOf<PreviewTileDrag?>(null) }
+        val moveEarlier = stringResource(R.string.ai_rear_move_earlier)
+        val moveLater = stringResource(R.string.ai_rear_move_later)
         cells.forEachIndexed { position, (index, cell) ->
             val tile = model.grid.tile(index)
             val library = tile == AiRearGrid.Tile.AllApps
@@ -369,8 +429,71 @@ internal data class AiRearStudioModel(
                 }
                 return@forEachIndexed
             }
-            Box(faceModifier.aiRearPressable(!model.busy, onClickLabel = editLabel, onClick = editShortcuts)
-                .clip(frame).background(Color(face.surface)).border(.75.dp, Color(AiRearWallpaperArt.OUTLINE), frame)) {
+            val movablePosition = movable.indexOfFirst { it.slot == index }
+            val edit = if (shortcuts == null) editShortcuts
+                else if (movablePosition >= 0) ({ shortcuts.editSlot(index) }) else null
+            val active = drag
+            val held = active != null && active.origin == movablePosition
+            val reorder = if (draft == null || model.busy || movablePosition < 0 || movable.size < 2) Modifier
+            else Modifier.semantics {
+                customActions = listOfNotNull(
+                    movable.getOrNull(movablePosition - 1)?.let { target ->
+                        CustomAccessibilityAction(moveEarlier) { update?.invoke(draft.reorderVisible(index, target.slot)); true }
+                    },
+                    movable.getOrNull(movablePosition + 1)?.let { target ->
+                        CustomAccessibilityAction(moveLater) { update?.invoke(draft.reorderVisible(index, target.slot)); true }
+                    },
+                )
+            }.pointerInput(movable, draft, pixelsPerUnit) {
+                try {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            drag = PreviewTileDrag(movablePosition, movablePosition, Offset.Zero)
+                        },
+                        onDrag = { _, delta ->
+                            val displacement = (drag?.offset ?: Offset.Zero) + delta
+                            val centerX = cell.x + cell.width / 2f + displacement.x / pixelsPerUnit
+                            val centerY = cell.y + cell.height / 2f + displacement.y / pixelsPerUnit
+                            val target = movable.indexOfFirst { (_, bounds) ->
+                                centerX in bounds.x.toFloat()..(bounds.x + bounds.width).toFloat() &&
+                                    centerY in bounds.y.toFloat()..(bounds.y + bounds.height).toFloat()
+                            }
+                            drag = PreviewTileDrag(movablePosition, target, displacement)
+                        },
+                        onDragEnd = {
+                            val target = drag?.target?.let(movable::getOrNull)
+                            drag = null
+                            if (target != null) update?.invoke(draft.reorderVisible(index, target.slot))
+                        },
+                        onDragCancel = { drag = null },
+                    )
+                } finally {
+                    if (drag?.origin == movablePosition) drag = null
+                }
+            }
+            val parkedPosition = active?.destinationFor(movablePosition) ?: movablePosition
+            val destination = movable.getOrNull(parkedPosition)?.cell
+            val slideX by animateFloatAsState(((destination?.x ?: cell.x) - cell.x) * pixelsPerUnit,
+                if (active != null && ValueAnimator.areAnimatorsEnabled())
+                    spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium) else snap(),
+                label = "preview_tile_x")
+            val slideY by animateFloatAsState(((destination?.y ?: cell.y) - cell.y) * pixelsPerUnit,
+                if (active != null && ValueAnimator.areAnimatorsEnabled())
+                    spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium) else snap(),
+                label = "preview_tile_y")
+            val click = if (edit == null) Modifier else Modifier.aiRearPressable(!model.busy,
+                onClickLabel = if (shortcuts == null) editLabel else stringResource(R.string.ai_rear_edit_tile),
+                onClick = edit)
+            Box(faceModifier.zIndex(if (held) 1f else 0f).then(reorder).then(click).graphicsLayer {
+                val displacement = if (held) active.offset else Offset(slideX, slideY)
+                translationX = displacement.x
+                translationY = displacement.y
+                if (held && ValueAnimator.areAnimatorsEnabled()) {
+                    scaleX = 1.04f
+                    scaleY = 1.04f
+                }
+            }.clip(frame).background(Color(face.surface)).border(.75.dp, Color(AiRearWallpaperArt.OUTLINE), frame)) {
                 val icon = Modifier.align(Alignment.TopCenter).absoluteOffset(y = unit * face.iconTop).size(unit * face.icon)
                 when {
                     library -> Image(painterResource(R.drawable.ic_ai_rear_all_apps), null, icon)
@@ -385,6 +508,15 @@ internal data class AiRearStudioModel(
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
+    }
+}
+
+private data class PreviewTileDrag(val origin: Int, val target: Int, val offset: Offset) {
+    fun destinationFor(position: Int): Int = when {
+        target < 0 -> position
+        origin < target && position in (origin + 1)..target -> position - 1
+        target < origin && position in target until origin -> position + 1
+        else -> position
     }
 }
 
@@ -431,7 +563,9 @@ private val LocalAiRearArtwork = staticCompositionLocalOf<LruCache<String, Image
     CompositionLocalProvider(LocalAiRearArtwork provides icons, content = content)
 }
 
-@Composable internal fun AiRearArtworkIcon(component: String, modifier: Modifier = Modifier, placeholder: Boolean = true) {
+@Composable internal fun AiRearArtworkIcon(
+    component: String, modifier: Modifier = Modifier, placeholder: Boolean = true, allowPackageIcon: Boolean = false,
+) {
     val context = LocalContext.current
     val cache = LocalAiRearArtwork.current
     var image by remember(cache, component) { mutableStateOf(cache?.get(component)) }
@@ -439,8 +573,15 @@ private val LocalAiRearArtwork = staticCompositionLocalOf<LruCache<String, Image
     LaunchedEffect(context, cache, component) {
         if (loaded) return@LaunchedEffect
         image = withContext(Dispatchers.IO) {
-            val target = ComponentName.unflattenFromString(component) ?: return@withContext null
-            runCatching { context.packageManager.getActivityIcon(target).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            val target = ComponentName.unflattenFromString(component)
+            runCatching {
+                val icon = when {
+                    target != null -> context.packageManager.getActivityIcon(target)
+                    allowPackageIcon -> context.packageManager.getApplicationIcon(component)
+                    else -> return@withContext null
+                }
+                icon.toBitmap(96, 96).asImageBitmap()
+            }.getOrNull()
         }
         image?.let { cache?.put(component, it) }
         loaded = true

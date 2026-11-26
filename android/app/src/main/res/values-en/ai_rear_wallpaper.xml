@@ -46,6 +46,11 @@
     <string name="ai_rear_legacy_changed">This wallpaper changed while you were confirming. Check it and try again.</string>
     <string name="ai_rear_legacy_not_written">Could not write this wallpaper. The previous theme and the original backup are unchanged.</string>
     <string name="ai_rear_grid_confirm">Only the selected work is replaced, with a backup. Apply it again in Xiaomi rear screen settings. Choose apps you are comfortable using while the main screen is locked.</string>
+    <string name="ai_rear_shortcut_add_title">Add apps</string>
+    <string name="ai_rear_shortcut_add_count">%1$d of %2$d apps added</string>
+    <string name="ai_rear_shortcut_added">Added</string>
+    <string name="ai_rear_shortcuts_library_hint">Uses the bottom-right slot and lets you browse apps while locked.</string>
+    <string name="ai_rear_shortcuts_manage_empty">No shortcuts yet.</string>
     <string name="ai_rear_add_shortcuts">Add shortcuts</string>
     <string name="ai_rear_visible_buttons">%1$d selected</string>
     <string name="ai_rear_minimum_shortcut">Add at least one shortcut or turn on All apps.</string>
@@ -76,10 +81,9 @@
     <string name="ai_rear_app_unavailable_short">Unavailable</string>
     <string name="ai_rear_edit_draft">This is a draft. Restore the original wallpaper before applying a new layout.</string>
     <string name="ai_rear_shortcuts_title">Shortcut apps</string>
-    <string name="ai_rear_available_shortcuts">Not added</string>
     <string name="ai_rear_shortcut_can_park">You can keep a sixth app in reserve. It appears when All apps is off.</string>
     <string name="ai_rear_shortcut_parked">Hidden while All apps uses slot 6</string>
-    <string name="ai_rear_shortcuts_empty">Select apps below to add them.</string>
+    <string name="ai_rear_shortcuts_empty">Tap an app below to add it.</string>
     <string name="ai_rear_shortcuts_full">Up to six apps. Remove one to add another.</string>
     <string name="ai_rear_shortcuts_no_results">No matching unadded apps.</string>
     <string name="ai_rear_reorder_app">Reorder %1$s</string>
@@ -110,4 +114,15 @@
     <string name="ai_rear_mod_uninstalled">Uninstalled %1$s and restored the original wallpaper. Reapply it in Xiaomi rear screen settings.</string>
     <string name="ai_rear_written_work">Backed up and replaced “%1$s”. Reapply this work in Xiaomi rear screen settings.</string>
     <string name="ai_rear_current_work">Current wallpaper</string>
+    <string name="ai_rear_all_apps_entry">All apps entry</string>
+    <string name="ai_rear_all_apps_entry_note">Uses the sixth slot and works while locked.</string>
+    <string name="ai_rear_parked_badge">Parked</string>
+    <string name="ai_rear_capacity_reached">Full</string>
+    <string name="ai_rear_picker_done">Done</string>
+    <string name="ai_rear_change_app">Replace app</string>
+    <string name="ai_rear_remove_shortcut">Remove</string>
+    <string name="ai_rear_edit_tile">Edit shortcut</string>
+    <string name="ai_rear_move_earlier">Move earlier</string>
+    <string name="ai_rear_move_later">Move later</string>
+    <string name="ai_rear_picker_no_match">No matching apps.</string>
 </resources>

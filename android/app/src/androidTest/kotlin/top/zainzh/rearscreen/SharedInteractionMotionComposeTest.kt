@@ -1,15 +1,24 @@
 package top.zainzh.rearscreen
 
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.util.Base64
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -81,6 +90,7 @@ class SharedInteractionMotionComposeTest {
         val priorIncludeSystem = picker.includeSystem
         try {
             compose.runOnIdle { picker.includeSystem = false }
+            compose.onNodeWithTag("picker_more").performClick()
             compose.waitForIdle()
             val toggle = compose.onNodeWithTag("picker_system_apps_toggle")
             val idleImage = toggle.captureToImage().asAndroidBitmap()
@@ -145,6 +155,7 @@ class SharedInteractionMotionComposeTest {
         } finally {
             compose.mainClock.autoAdvance = true
             compose.runOnIdle { picker.includeSystem = priorIncludeSystem }
+            if (mergedTagExists("picker_more_menu")) instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
             leavePicker()
         }
     }
@@ -440,212 +451,138 @@ class SharedInteractionMotionComposeTest {
     }
 
     @Test
-    fun pickerSelectionReordersByPackageKeyFiltersImmediatelyAndReturnsWithItsLiveList() {
-        val preferences = compose.activity.getSharedPreferences("mrss_settings", 0)
-        val preferenceKey = "notification_selected_apps"
-        val priorSelection = preferences.getStringSet(preferenceKey, emptySet())!!.toSet()
-        preferences.edit().putStringSet(preferenceKey, emptySet()).commit()
-        val picker = openPicker()
-        val priorApps = picker.apps
-        val priorInclude = picker.includeSystem
-        val priorSearch = picker.search
-        try {
-            val infos = priorApps.take(3).map { it.info }.toMutableList()
-            while (infos.size < 3) infos += ApplicationInfo().apply { packageName = "motion.fixture.${infos.size}" }
-            compose.runOnIdle {
-                picker.search = ""
-                picker.includeSystem = false
-                picker.apps = infos.mapIndexed { index, info ->
-                    AppPickerModel.App(info, listOf("Alpha", "Bravo", "Charlie")[index], system = false)
-                }
-            }
-            compose.waitForIdle()
-            compose.onNodeWithTag("app_picker_list").performScrollToNode(hasTestTag("app_search"))
-            val packageNames = picker.apps.map { it.info.packageName }
-            assertEquals("the deterministic test set has three stable package keys", 3, packageNames.size)
-            val movingPackage = packageNames[2]
-            val rowTag = "picker_app_$movingPackage"
-            compose.onNodeWithTag(rowTag).assertExists()
+    fun firstSelectionMovesToTheTopAndBackKeepsTheLivePickerSnapshot() {
+        withPickerApps(listOf("Alpha", "Alpine", "Bravo", "Charlie")) { picker ->
             val list = getPrivateLazyList(picker)
-            val beforeScroll = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
-            val beforeTop = compose.onNodeWithTag(rowTag).fetchSemanticsNode().boundsInRoot.top
+            val rowTag = "picker_app_${picker.apps.last().info.packageName}"
+            val node = compose.onNodeWithTag(rowTag)
+            compose.onNodeWithTag("app_picker_list").performScrollToNode(hasTestTag(rowTag))
+            val beforeTop = node.fetchSemanticsNode().boundsInRoot.top
+            node.performTouchInput { click() }.assertIsOn()
+            compose.onNodeWithTag("picker_selected_heading").assertIsDisplayed()
+            assertTrue(node.fetchSemanticsNode().boundsInRoot.top < beforeTop)
+            assertEquals(0, list.firstVisibleItemIndex)
+            val firstOther = compose.onNodeWithTag("picker_app_${picker.apps.first().info.packageName}")
+            assertTrue(node.fetchSemanticsNode().boundsInRoot.bottom < firstOther.fetchSemanticsNode().boundsInRoot.top)
 
             compose.mainClock.autoAdvance = false
-            compose.onNodeWithTag(rowTag).performTouchInput { click() }
-            compose.mainClock.advanceTimeBy(80)
-            compose.waitForIdle()
-            val middleTop = compose.onNodeWithTag(rowTag).fetchSemanticsNode().boundsInRoot.top
-            captureComposePng("picker_selected_reorder_mid")
-            compose.mainClock.advanceTimeBy(150)
-            compose.waitForIdle()
-            val finalTop = compose.onNodeWithTag(rowTag).fetchSemanticsNode().boundsInRoot.top
-            assertTrue("selection sorting moves the keyed item upward", finalTop < beforeTop)
-            assertTrue("the keyed item has a true intermediate placement", middleTop < beforeTop && middleTop > finalTop)
-            assertEquals("selection reorder leaves list reading position intact", beforeScroll,
-                list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
-
-            compose.onNodeWithTag("app_search").performTextReplacement("Bravo")
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            assertEquals("the search query reaches the picker model in one Compose frame", "Bravo", picker.search)
-            assertTrue("search results update immediately without waiting for item motion",
-                mergedTagExists("picker_app_${packageNames[1]}"))
-            assertFalse("nonmatching rows are removed immediately for search=${picker.search}", mergedTagExists(rowTag))
-
-            compose.onNodeWithTag("app_search").performTextReplacement("")
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            compose.onNodeWithTag(rowTag).performTouchInput { click() }
-            compose.mainClock.advanceTimeBy(32)
-            val currentList = getPrivateLazyList(picker)
             compose.onNodeWithTag("app_picker_back").performClick()
-            assertEquals("back commits the picker parent route once", 1, route())
-            compose.mainClock.advanceTimeBy(16)
-            captureComposePng("picker_fast_return_mid")
+            assertEquals(1, route())
             val controller = settingsController()
-            val pickerField = SettingsController::class.java.getDeclaredField("picker").apply { isAccessible = true }
-            assertNull("the live model is released on committed exit", pickerField.get(controller))
-            val ui = SettingsController::class.java.getDeclaredField("composeUi").apply { isAccessible = true }
-                .get(controller) as MiuixSettingsUi
-            val snapshot = stateValue(ui, "pickerExitSnapshot") ?: error("the read-only picker snapshot remains during exit")
-            val snapshotList = snapshot.javaClass.getDeclaredField("list").apply { isAccessible = true }.get(snapshot)
-            assertTrue("the live and snapshot renderer keep the same LazyListState", currentList === snapshotList)
-            assertEquals("the snapshot keeps the selected package set", picker.selected,
-                snapshot.javaClass.getDeclaredField("selected").apply { isAccessible = true }.get(snapshot))
-            assertTrue("the old icon executor is already shut down", executorShutdown(picker))
+            assertNull(privateValue(controller, "picker"))
+            val ui = privateValue(controller, "composeUi") as MiuixSettingsUi
+            val snapshot = stateValue(ui, "pickerExitSnapshot") ?: error("Missing read-only exit snapshot")
+            assertTrue(list === privateValue(snapshot, "list"))
+            assertEquals(picker.selected, privateValue(snapshot, "selected"))
+            assertTrue(executorShutdown(picker))
             compose.mainClock.advanceTimeBy(400)
-            assertFalse("the read-only child is removed after its exit", mergedTagExists("navigation_motion_child"))
-        } finally {
-            compose.mainClock.autoAdvance = true
-            preferences.edit().putStringSet(preferenceKey, priorSelection).commit()
-            compose.runOnIdle {
-                picker.apps = priorApps
-                picker.includeSystem = priorInclude
-                picker.search = priorSearch
-            }
-            leavePicker()
+            assertFalse(mergedTagExists("navigation_motion_child"))
         }
     }
 
     @Test
-    fun filteringImmediatelyPlacesAStillMovingKeyedRowAtItsFilteredSlot() {
+    fun selectedAppsMoveToTheTopAndSearchKeepsOneListWithoutAnIndex() {
+        val labels = List(38) { "App %02d".format(it) } + listOf("微信", "支付宝")
+        withPickerApps(labels) { picker ->
+            val list = compose.onNodeWithTag("app_picker_list")
+            val modelList = getPrivateLazyList(picker)
+            val first = picker.apps.first().info.packageName
+            val wechat = picker.apps.first { it.name == "微信" }.info.packageName
+            compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
+            compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
+
+            list.performScrollToNode(hasTestTag("picker_app_$wechat"))
+            compose.onNodeWithTag("picker_app_$wechat").performClick().assertIsOn()
+            assertEquals(0, modelList.firstVisibleItemIndex)
+            compose.onNodeWithTag("picker_selected_heading").assertIsDisplayed()
+
+            list.performScrollToIndex(16)
+            val laterVisible = modelList.layoutInfo.visibleItemsInfo.first { it.index == modelList.firstVisibleItemIndex }
+            compose.onNodeWithTag("picker_app_${laterVisible.key}").performClick()
+            assertTrue("a later selection must not drag the viewport back to the top", modelList.firstVisibleItemIndex > 10)
+            assertEquals(setOf(wechat, laterVisible.key.toString()), picker.selected)
+
+            compose.onNodeWithTag("picker_open_search").performClick()
+            compose.onNodeWithTag("app_search").performTextReplacement("微信")
+            compose.onNodeWithTag("picker_app_$wechat").assertIsDisplayed().assertIsOn()
+            compose.onNodeWithTag("picker_app_$first").assertDoesNotExist()
+            assertEquals("微信", picker.search)
+            compose.onNodeWithTag("app_picker_back").performClick()
+            compose.onNodeWithTag("app_search").assertDoesNotExist()
+            compose.onNodeWithTag("picker_app_$wechat").assertIsOn()
+        }
+    }
+
+    @Test
+    fun oneListFitsInDarkLargeTextLandscape() {
+        compose.activityRule.scenario.onActivity {
+            it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+        compose.waitUntil(10_000) {
+            compose.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        }
+        lateinit var model: AppPickerModel
+        compose.activityRule.scenario.onActivity { activity ->
+            val configuration = Configuration(activity.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+                fontScale = 1.6f
+                setLocales(LocaleList.forLanguageTags("zh-CN"))
+            }
+            val themedContext = activity.createConfigurationContext(configuration)
+            model = AppPickerModel(activity, null, Runnable {})
+            activity.setContentView(ComposeView(activity).apply {
+                setContent {
+                    CompositionLocalProvider(
+                        LocalContext provides themedContext,
+                        LocalConfiguration provides configuration,
+                        LocalDensity provides Density(themedContext.resources.displayMetrics.density, 1.6f),
+                    ) { AppTheme { AppPageWindow { model.Content() } } }
+                }
+            })
+        }
+        try {
+            compose.waitUntil(5_000) { !model.loading }
+            compose.runOnIdle {
+                model.apps = ('A'..'Z').map { letter ->
+                    val info = ApplicationInfo().apply { packageName = "app.index.fixture.${letter.lowercaseChar()}" }
+                    AppPickerModel.App(info, "$letter App", system = false)
+                }
+            }
+            compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
+            compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
+            val list = compose.onNodeWithTag("app_picker_list")
+            val tag = "picker_app_app.index.fixture.w"
+            list.performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsDisplayed().assertIsOff().performClick()
+            compose.onNodeWithTag("picker_selected_heading").assertIsDisplayed()
+            val row = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsOn().fetchSemanticsNode().boundsInRoot
+            val viewport = list.fetchSemanticsNode().boundsInRoot
+            assertEquals(row.left - viewport.left, viewport.right - row.right, .5f)
+            captureWindowPng("notification-dark-landscape")
+        } finally {
+            compose.runOnUiThread { model.destroy() }
+        }
+    }
+
+    private fun withPickerApps(labels: List<String>, block: (AppPickerModel) -> Unit) {
         val preferences = compose.activity.getSharedPreferences("mrss_settings", 0)
         val preferenceKey = "notification_selected_apps"
-        val priorSelection = preferences.getStringSet(preferenceKey, emptySet())!!.toSet()
+        val priorSelection = preferences.getStringSet(preferenceKey, emptySet()).orEmpty().toSet()
         preferences.edit().putStringSet(preferenceKey, emptySet()).commit()
         val picker = openPicker()
         val priorApps = picker.apps
         val priorInclude = picker.includeSystem
         val priorSearch = picker.search
         try {
-            val infos = priorApps.take(3).map { it.info }.toMutableList()
-            while (infos.size < 3) infos += ApplicationInfo().apply { packageName = "motion.filter.fixture.${infos.size}" }
             compose.runOnIdle {
                 picker.search = ""
                 picker.includeSystem = false
-                picker.apps = infos.mapIndexed { index, info ->
-                    AppPickerModel.App(info, listOf("Alpha", "Bravo", "Charlie")[index], system = false)
+                picker.apps = labels.mapIndexed { index, label ->
+                    val info = ApplicationInfo().apply { packageName = "app.index.fixture.p$index" }
+                    AppPickerModel.App(info, label, system = false)
                 }
             }
-            compose.waitForIdle()
-            compose.onNodeWithTag("app_picker_list").performScrollToNode(hasTestTag("app_search"))
-            val packages = picker.apps.map { it.info.packageName }
-            val retainedTag = "picker_app_${packages[1]}"
-            val selectedTag = "picker_app_${packages[2]}"
-
-            compose.mainClock.autoAdvance = false
-            compose.onNodeWithTag("app_search").performTextReplacement("Bravo")
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            assertEquals("the initial filtered fixture query reaches the model", "Bravo", picker.search)
-            val filteredTargetTop = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            assertFalse("filtering removes nonmatching app rows in the same composition for search=${picker.search}",
-                mergedTagExists(selectedTag))
-
-            compose.onNodeWithTag("app_search").performTextReplacement("")
-            compose.mainClock.advanceTimeByFrame()
-            compose.mainClock.advanceTimeBy(240)
-            compose.waitForIdle()
-            val beforeSelection = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            compose.onNodeWithTag(selectedTag).performTouchInput { click() }
-            compose.mainClock.advanceTimeBy(80)
-            compose.waitForIdle()
-            val movingTop = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            assertTrue("the retained row is genuinely moving before filtering; baseline=$beforeSelection current=$movingTop",
-                kotlin.math.abs(movingTop - beforeSelection) > 1f)
-
-            compose.onNodeWithTag("app_search").performTextReplacement("a")
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            assertEquals("same-count filtering still reaches the model", "a", picker.search)
-            assertTrue("same-count filtering retains all keyed fixture rows",
-                mergedTagExists(retainedTag) && mergedTagExists(selectedTag) && mergedTagExists("picker_app_${packages[0]}"))
-            val sameCountFilterTop = compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top
-            compose.mainClock.advanceTimeBy(64)
-            compose.waitForIdle()
-            assertEquals("same-count filtering cancels rather than resumes the old placement",
-                sameCountFilterTop, compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top, .5f)
-
-            val beforeSecondSelection = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            compose.onNodeWithTag(selectedTag).performTouchInput { click() }
-            compose.mainClock.advanceTimeBy(80)
-            compose.waitForIdle()
-            val movingAgainTop = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            assertTrue("selection placement can resume after the same-count filter layout; " +
-                "before=$beforeSecondSelection current=$movingAgainTop",
-                kotlin.math.abs(movingAgainTop - beforeSecondSelection) > 1f)
-
-            compose.onNodeWithTag("app_search").performTextReplacement("Bravo")
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            assertEquals("the in-flight filter query reaches the model", "Bravo", picker.search)
-            assertTrue("filtering retains exactly the matching keyed row", mergedTagExists(retainedTag))
-            assertFalse("filtering removes the item driving the former reorder for search=${picker.search}",
-                mergedTagExists(selectedTag))
-            val immediatelyFilteredTop = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            assertEquals("the retained item occupies the filtered list slot immediately", filteredTargetTop, immediatelyFilteredTop, 1f)
-            captureComposePng("picker_filter_during_reorder")
-
-            compose.mainClock.advanceTimeBy(64)
-            compose.waitForIdle()
-            val afterFilterTop = compose.onNodeWithTag(retainedTag).fetchSemanticsNode().boundsInRoot.top
-            assertEquals("search does not inherit or wait for the old selection-placement animation",
-                immediatelyFilteredTop, afterFilterTop, .5f)
-
-            compose.onNodeWithTag("app_search").performTextReplacement("")
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            val selectedTopBeforeNextMove = compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top
-            compose.mainClock.advanceTimeBy(64)
-            compose.waitForIdle()
-            assertEquals("clearing search stays immediate before a later selection", selectedTopBeforeNextMove,
-                compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top, .5f)
-
-            compose.onNodeWithTag(selectedTag).performTouchInput { click() }
-            compose.mainClock.advanceTimeByFrame()
-            compose.waitForIdle()
-            val selectedTopFirstFrame = compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top
-            compose.mainClock.advanceTimeBy(80)
-            compose.waitForIdle()
-            val selectedTopMidpoint = compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top
-            compose.mainClock.advanceTimeBy(160)
-            compose.waitForIdle()
-            val selectedTopSettled = compose.onNodeWithTag(selectedTag).fetchSemanticsNode().boundsInRoot.top
-            val totalMove = selectedTopSettled - selectedTopBeforeNextMove
-            val moveDirection = kotlin.math.sign(totalMove)
-            val firstFrameProgress = (selectedTopFirstFrame - selectedTopBeforeNextMove) * moveDirection
-            val midpointProgress = (selectedTopMidpoint - selectedTopBeforeNextMove) * moveDirection
-            val totalDistance = kotlin.math.abs(totalMove)
-            instrumentation.addResults(Bundle().apply {
-                putString("picker_post_filter_selection_probe",
-                    "before=$selectedTopBeforeNextMove; first=$selectedTopFirstFrame; " +
-                        "mid=$selectedTopMidpoint; settled=$selectedTopSettled")
-            })
-            assertTrue("selection restores a continuous keyed placement from its retained coordinate; " +
-                "before=$selectedTopBeforeNextMove first=$selectedTopFirstFrame mid=$selectedTopMidpoint " +
-                "settled=$selectedTopSettled", totalDistance > 1f &&
-                firstFrameProgress < totalDistance * .75f &&
-                midpointProgress > firstFrameProgress && totalDistance > midpointProgress)
+            block(picker)
         } finally {
             compose.mainClock.autoAdvance = true
             preferences.edit().putStringSet(preferenceKey, priorSelection).commit()

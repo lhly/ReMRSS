@@ -1,11 +1,18 @@
 package top.zainzh.rearscreen
 
+import android.app.LocaleManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Handler
 import android.os.LocaleList
+import android.os.ParcelFileDescriptor
+import android.os.Looper
 import android.util.Base64
+import android.view.KeyEvent
+import android.view.PixelCopy
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,23 +29,35 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.activity.ComponentActivity
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -49,6 +68,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
@@ -242,17 +263,36 @@ class AiRearWallpaperStudioUiTest {
             list.performScrollToIndex(3)
             capture("launcher-shortcuts-available")
             val search = compose.onNodeWithTag("ai_rear_search")
+            fun finishTyping() {
+                scene.onActivity { activity ->
+                    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                        .hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+                }
+                compose.waitUntil(5_000) {
+                    var visible = false
+                    scene.onActivity { activity ->
+                        visible = androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)
+                            ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                    }
+                    !visible
+                }
+            }
             search.performTextReplacement(apps[6].component)
-            compose.onNodeWithTag("ai_rear_available_${apps[6].component}").performScrollTo().performTouchInput { click(center) }
+            finishTyping()
+            val addContact = "ai_rear_available_${apps[6].component}"
+            list.performScrollToKey("available:${apps[6].component}")
+            compose.onNodeWithTag(addContact).assertIsDisplayed().performClick()
             assertEquals(5, draft.value.entries.size)
+            compose.onNodeWithTag(addContact).assertIsDisplayed().assertIsNotEnabled()
             assertTrue("adding an app should not exit the configuration page", editing.value)
             list.performScrollToIndex(3)
             search.performTextReplacement(apps[7].component)
             scene.recreate()
             install()
-            val next = compose.onNodeWithTag("ai_rear_available_${apps[7].component}").assertExists()
             search.assertTextContains(apps[7].component)
-            next.performScrollTo().performTouchInput { click(center) }
+            finishTyping()
+            list.performScrollToKey("available:${apps[7].component}")
+            compose.onNodeWithTag("ai_rear_available_${apps[7].component}").assertIsDisplayed().performClick()
             assertEquals(6, draft.value.entries.size)
             assertEquals(apps[7].component, draft.value.entries[5].component)
             assertTrue(draft.value.parked(5))
@@ -269,9 +309,248 @@ class AiRearWallpaperStudioUiTest {
             install(dark = true, font = 1.6f)
             compose.onNodeWithTag("ai_rear_shortcuts").performScrollToIndex(0)
             compose.onNodeWithTag("ai_rear_library").assertIsDisplayed()
-            capture("launcher-shortcuts-dark-large")
             compose.onNodeWithTag("ai_rear_shortcuts").performScrollToIndex(3)
             compose.onNodeWithTag("ai_rear_search").assertIsDisplayed()
+            capture("launcher-shortcuts-dark-large", screenshot = captureActivityWindow(scene))
+        }
+    }
+
+    @Test fun launcherPreviewEditsAndAddsWithoutLeavingThePage() {
+        val context = instrument.targetContext
+        val localeManager = context.getSystemService(LocaleManager::class.java)
+        val originalLocales = localeManager.applicationLocales
+        val prefs = context.getSharedPreferences(AiRearWallpaperBinding.PREFS, Context.MODE_PRIVATE)
+        val keys = (0..5).map { "app_$it" }
+        val oldSlots = keys.map { prefs.getString(it, null) }
+        val oldAllApps = prefs.getBoolean("all_apps", false)
+        val hadAllApps = prefs.contains("all_apps")
+        val castable = AiRearAppCatalog.list(context).filter { it.canCast }
+        val preferred = listOf("com.android.settings", "com.google.android.apps.photos", "com.google.android.calculator")
+        val seeded = (preferred.mapNotNull { pkg ->
+            castable.firstOrNull { it.component.substringBefore('/') == pkg }
+        } + castable).distinctBy { it.component }.take(3)
+        assertEquals(3, seeded.size)
+        val seededComponents = seeded.map { it.component }
+        try {
+            localeManager.applicationLocales = LocaleList.forLanguageTags("zh-CN")
+            check(prefs.edit().apply {
+                keys.forEachIndexed { i, key -> putString(key, seededComponents.getOrNull(i)) }
+                putBoolean("all_apps", false)
+            }.commit())
+
+            ActivityScenario.launch(FixtureWallpaperEditorActivity::class.java).use { scene ->
+                val add = compose.onNodeWithTag("ai_rear_preview_add")
+                val allApps = compose.onNodeWithTag("ai_rear_preview_all_apps")
+                val sheet = compose.onNodeWithTag("ai_rear_picker_sheet")
+                val list = compose.onNodeWithTag("ai_rear_picker_list")
+                val search = compose.onNodeWithTag("ai_rear_search")
+                val done = compose.onNodeWithTag("ai_rear_picker_done")
+                val systemApps = compose.onNodeWithTag("ai_rear_picker_system_apps")
+                fun appRow(component: String) = compose.onNodeWithTag("ai_rear_available_$component")
+                fun closeThroughSystemBack() {
+                    instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    // When the search keyboard is open, Android handles Back before the sheet.
+                    if (compose.onAllNodesWithTag("ai_rear_picker_sheet").fetchSemanticsNodes().isNotEmpty()) {
+                        instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    }
+                    sheet.assertDoesNotExist()
+                }
+                add.performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("ai_rear_edit_shortcuts").assertDoesNotExist()
+                val first = compose.onNodeWithTag("ai_rear_tile_0").performScrollTo()
+                val second = compose.onNodeWithTag("ai_rear_tile_1")
+                first.performTouchInput { swipeUp() }
+                compose.onNodeWithTag("ai_rear_tile_replace").assertDoesNotExist()
+                first.performScrollTo()
+                val step = (second.fetchSemanticsNode().boundsInRoot.center -
+                    first.fetchSemanticsNode().boundsInRoot.center) / 8f
+                first.performTouchInput {
+                    down(center)
+                    advanceEventTime(650)
+                    repeat(8) { moveBy(step, delayMillis = 24) }
+                    cancel()
+                }
+                compose.runOnIdle { assertEquals(seededComponents[0], prefs.getString("app_0", null)) }
+                first.performTouchInput {
+                    down(center)
+                    advanceEventTime(650)
+                    repeat(8) { moveBy(step, delayMillis = 24) }
+                    up()
+                }
+                compose.runOnIdle {
+                    assertEquals(seededComponents[1], prefs.getString("app_0", null))
+                    assertEquals(seededComponents[0], prefs.getString("app_1", null))
+                }
+                compose.onNodeWithTag("ai_rear_tile_replace").assertDoesNotExist()
+                allApps.performScrollTo().performClick()
+                compose.onNodeWithTag("ai_rear_tile_5").assertHasNoClickAction()
+                add.performClick()
+                sheet.assertIsDisplayed()
+                done.assertDoesNotExist()
+                systemApps.assertIsOff().performClick()
+                capture("launcher-checkbox-sheet")
+                systemApps.assertIsOn().performClick()
+                compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
+                val existing = seeded.first { it.isSystem }
+                search.performTextReplacement(existing.component)
+                list.performScrollToKey(existing.component)
+                appRow(existing.component).assertIsOn()
+                val selected = castable.filter { it.isSystem && it.component !in seededComponents }.take(5)
+                assertEquals(5, selected.size)
+                search.performTextReplacement(selected[0].component)
+                compose.onNodeWithText("没有匹配的应用。").assertIsDisplayed()
+                appRow(selected[0].component).assertDoesNotExist()
+
+                systemApps.performClick().assertIsOn()
+                list.performScrollToKey(selected[0].component)
+                val row = appRow(selected[0].component).assertIsDisplayed().assertIsOff()
+                val rowPosition = row.fetchSemanticsNode().boundsInRoot.top - list.fetchSemanticsNode().boundsInRoot.top
+                row.performTouchInput { click(center) }
+                row.assertIsOn().assertIsEnabled()
+                assertEquals(rowPosition, row.fetchSemanticsNode().boundsInRoot.top -
+                    list.fetchSemanticsNode().boundsInRoot.top, 1f)
+                assertEquals(selected[0].component, prefs.getString("app_3", null))
+                row.performTouchInput { click(center) }
+                row.assertIsOff()
+                assertEquals(null, prefs.getString("app_3", null))
+                row.performClick()
+
+                scene.recreate()
+                search.assertTextContains(selected[0].component)
+                systemApps.assertIsOn()
+                row.assertIsOn()
+                search.performTextClearance()
+                search.performImeAction()
+                list.performScrollToIndex(0)
+                list.performScrollToKey(selected[1].component)
+                appRow(selected[1].component).performClick().assertIsOn()
+                list.performScrollToKey(selected[2].component)
+                appRow(selected[2].component).performClick().assertIsOn()
+                list.performScrollToKey(selected[3].component)
+                appRow(selected[3].component).assertIsOff().assertIsNotEnabled()
+                assertEquals(selected[2].component, prefs.getString("app_5", null))
+                closeThroughSystemBack()
+
+                // At capacity the same picker stays openable, and checked apps stay editable.
+                add.performScrollTo().assertIsEnabled().performClick()
+                search.performTextReplacement(selected[2].component)
+                list.performScrollToKey(selected[2].component)
+                systemApps.performClick().assertIsOff()
+                val sixth = appRow(selected[2].component).assertIsOn().assertIsEnabled()
+                sixth.performClick()
+                assertEquals(null, prefs.getString("app_5", null))
+                sixth.assertDoesNotExist()
+                systemApps.performClick().assertIsOn()
+                sixth.assertIsOff().assertIsEnabled().performClick()
+                assertEquals(selected[2].component, prefs.getString("app_5", null))
+                search.performImeAction()
+                closeThroughSystemBack()
+
+                val parked = compose.onNodeWithTag("ai_rear_preview_parked").performScrollTo().assertIsDisplayed()
+                allApps.performClick()
+                parked.assertDoesNotExist()
+                compose.onNodeWithTag("ai_rear_tile_5").assertHasClickAction()
+                assertEquals(selected[2].component, prefs.getString("app_5", null))
+                first.performScrollTo().performTouchInput { click(center) }
+                compose.onNodeWithTag("ai_rear_tile_replace").assertIsDisplayed().performClick()
+                sheet.assertIsDisplayed()
+                done.assertIsDisplayed()
+                systemApps.assertDoesNotExist()
+                search.performTextReplacement(selected[3].component)
+                compose.onNodeWithTag("ai_rear_available_${selected[3].component}").performClick()
+                sheet.assertDoesNotExist()
+                assertEquals(selected[3].component, prefs.getString("app_0", null))
+                assertEquals(selected[2].component, prefs.getString("app_5", null))
+                first.performTouchInput { click(center) }
+                compose.onNodeWithTag("ai_rear_tile_remove").performClick()
+                assertEquals(seededComponents[0], prefs.getString("app_0", null))
+
+                add.performScrollTo().assertIsEnabled().performClick()
+                search.performTextReplacement(selected[4].component)
+                compose.onNodeWithTag("ai_rear_available_${selected[4].component}").performClick()
+                closeThroughSystemBack()
+                add.performScrollTo().assertIsEnabled()
+                assertEquals(selected[4].component, prefs.getString("app_5", null))
+
+                first.performScrollTo().performTouchInput { click(center) }
+                compose.onNodeWithTag("ai_rear_tile_remove").performClick()
+                add.performScrollTo().performClick()
+                list.performTouchInput { swipeDown(startY = height * .14f, endY = height * .90f, durationMillis = 220) }
+                sheet.assertDoesNotExist()
+                compose.onNodeWithTag("ai_rear_tile_replace").assertDoesNotExist()
+                add.assertIsEnabled()
+                assertEquals(5, keys.count { prefs.getString(it, null) != null })
+            }
+        } finally {
+            prefs.edit().apply {
+                keys.forEachIndexed { i, key -> putString(key, oldSlots[i]) }
+                if (hadAllApps) putBoolean("all_apps", oldAllApps) else remove("all_apps")
+            }.commit()
+            localeManager.applicationLocales = originalLocales
+        }
+    }
+
+    @Test fun shortcutSheetKeepsSearchAndSystemFilterReachableInDarkLargeLandscape() {
+        val apps = demoApps()
+        val draft = mutableStateOf(AiRearShortcutDraft.fromGrid(AiRearGrid(List(AiRearShortcutDraft.LIMIT) { index ->
+            if (index < 3) apps[index].component else null
+        })))
+        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+            instrument.uiAutomation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText().trim() }
+        val oldFont = shell("settings get system font_scale")
+        val oldMode = shell("cmd uimode night").substringAfterLast(' ')
+        val locales = instrument.targetContext.getSystemService(LocaleManager::class.java)
+        val oldLocales = locales.applicationLocales
+        try {
+            shell("cmd uimode night yes")
+            shell("settings put system font_scale 1.6")
+            locales.applicationLocales = LocaleList.forLanguageTags("zh-CN")
+            ActivityScenario.launch(ComposeTestHostActivity::class.java).use { scene ->
+                scene.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                compose.waitUntil(10_000) {
+                    var ready = false
+                    scene.onActivity {
+                        val config = it.resources.configuration
+                        ready = config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                            config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES &&
+                            config.fontScale == 1.6f
+                    }
+                    ready
+                }
+                scene.onActivity { activity ->
+                    activity.miuixContent {
+                        AiRearArtworkScope {
+                            AiRearShortcutPickerSheet(show = true, replacing = false, draft.value, apps,
+                                loading = false, dismiss = {}) {
+                                draft.value = draft.value.toggleSelection(it)
+                            }
+                        }
+                    }
+                }
+                val search = compose.onNodeWithTag("ai_rear_search").assertIsDisplayed()
+                compose.onNodeWithTag("ai_rear_picker_system_apps").assertIsDisplayed()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("ai_rear_picker_done").assertDoesNotExist()
+                compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
+                val candidate = apps[3]
+                search.performTouchInput { click(center) }
+                search.performTextReplacement(candidate.label)
+                search.assertTextContains(candidate.label)
+                // Android Back first gives the landscape keyboard its own dismissal.
+                instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                val list = compose.onNodeWithTag("ai_rear_picker_list")
+                list.performScrollToKey(candidate.component)
+                compose.onNodeWithTag("ai_rear_available_${candidate.component}").assertIsOff().assertIsDisplayed()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("ai_rear_available_${candidate.component}").assertIsOn()
+                capture("launcher-checkbox-landscape")
+                compose.runOnIdle { assertEquals(candidate.component, draft.value.grid.apps[3]) }
+            }
+        } finally {
+            locales.applicationLocales = oldLocales
+            shell("cmd uimode night $oldMode")
+            shell(if (oldFont == "null") "settings delete system font_scale" else "settings put system font_scale $oldFont")
         }
     }
 
@@ -325,10 +604,110 @@ class AiRearWallpaperStudioUiTest {
             }
             compose.onNodeWithTag("ai_rear_shelf_grid").assertIsDisplayed()
             capture("wallpaper-rear-shelf", cropRear = true)
-            compose.onNodeWithTag("ai_rear_shelf_${apps.first().component}").performTouchInput { click(center) }
-            assertEquals(apps.first().component, selected)
-            compose.onNodeWithTag("ai_rear_shelf_grid").performScrollToIndex(apps.lastIndex)
-            compose.onNodeWithTag("ai_rear_shelf_${apps.last().component}").assertIsNotEnabled()
+            val eligible = apps.first()
+            val eligibleTag = "ai_rear_shelf_${eligible.component}"
+            compose.onNodeWithTag("ai_rear_shelf_grid").performScrollToNode(hasTestTag(eligibleTag))
+            compose.onNodeWithTag(eligibleTag).performTouchInput { click(center) }
+            assertEquals(eligible.component, selected)
+            val unavailableTag = "ai_rear_shelf_${apps.last().component}"
+            compose.onNodeWithTag("ai_rear_shelf_grid").performScrollToNode(hasTestTag(unavailableTag))
+            compose.onNodeWithTag(unavailableTag).assertIsNotEnabled()
+            compose.onNodeWithTag("ai_rear_shelf_back").performClick()
+            assertEquals(true, closed)
+        }
+    }
+
+    @Test fun rearAlphabetDragKeepsTheGridAndTapStillOpensLetterChoices() {
+        val names = listOf("Alpha", "Chrome", "Firefox", "Maps", "微信", "支付宝", "123")
+        val primaryApps = names.flatMapIndexed { index, name ->
+            List(3) { item -> AiRearApp("fixture.app.p${index}_$item/.Main", "$name $item", true) }
+        }
+        assertEquals(listOf("A", "C", "F", "M", "W", "Z", "#"), appLetterGroups(
+            primaryApps, { it.label }, { it.component }).map { it.letter })
+        val apps = primaryApps + ('A'..'Z').filterNot { it in "ACFMWZ" }.map { letter ->
+            AiRearApp("fixture.app.${letter.lowercaseChar()}/.Main", "$letter App", true)
+        }
+        val expected = apps.first { it.label == "微信 0" }
+        val letters = ('A'..'Z').toList() + '#'
+        var launched: String? = null
+        var closed = false
+        ActivityScenario.launch(ComposeTestHostActivity::class.java).use { scene ->
+            scene.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            compose.waitUntil(10_000) {
+                var landscape = false
+                scene.onActivity { landscape = it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+                landscape
+            }
+            scene.onActivity { activity ->
+                present(activity, dark = true, pageWindow = false) {
+                    CompositionLocalProvider(LocalDensity provides Density(2.8125f, 1f)) {
+                        Box(Modifier.fillMaxSize().background(AppPalette.background()), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(347.dp, 212.dp)) {
+                                AiRearAppShelf(RearCastViewport.safe(976, 596, 0, 450, 296, 0, 0, 0),
+                                    apps, loadFailed = false, selectionFailed = false, dismiss = { closed = true },
+                                    backDispatcher = activity.onBackPressedDispatcher) { launched = it.component }
+                            }
+                        }
+                    }
+                }
+            }
+            val handle = compose.onNodeWithTag("app_alphabet_open").assertIsDisplayed()
+            val grid = compose.onNodeWithTag("ai_rear_shelf_grid").assertIsDisplayed()
+            val bubble = compose.onNodeWithTag("ai_rear_alphabet_preview")
+            val originalGridBounds = grid.fetchSemanticsNode().boundsInRoot
+            val handleBounds = handle.fetchSemanticsNode().boundsInRoot
+            val shelfBottom = compose.onNodeWithTag("ai_rear_shelf").fetchSemanticsNode().boundsInRoot.bottom
+            val travel = shelfBottom - handleBounds.center.y
+            fun fraction(letter: Char) = (letters.indexOf(letter) + .5f) / letters.size
+
+            handle.performTouchInput {
+                down(center)
+                advanceEventTime(40)
+                moveTo(center + Offset(-30f, travel * fraction('W')))
+            }
+            bubble.assertIsDisplayed().assertTextContains("W")
+            grid.assertIsDisplayed()
+            compose.onNodeWithTag("app_alphabet_choices").assertDoesNotExist()
+            compose.onNodeWithTag("ai_rear_shelf_${expected.component}").assertIsDisplayed()
+            assertEquals(originalGridBounds, grid.fetchSemanticsNode().boundsInRoot)
+            assertEquals(null, launched)
+            capture("app-index-rear-drag", cropRear = true)
+
+            handle.performTouchInput { moveTo(center + Offset(-50f, travel * fraction('C'))) }
+            bubble.assertTextContains("C")
+            handle.performTouchInput {
+                moveTo(center + Offset(-50f, travel * fraction('W')))
+                up()
+            }
+            bubble.assertDoesNotExist()
+            compose.onNodeWithTag("ai_rear_shelf_${expected.component}").assertIsDisplayed()
+            assertEquals(null, launched)
+
+            handle.performTouchInput {
+                down(center)
+                moveTo(center + Offset(0f, travel * fraction('M')))
+                cancel()
+            }
+            bubble.assertDoesNotExist()
+            grid.assertIsDisplayed()
+            assertEquals(null, launched)
+
+            handle.performTouchInput { click(center) }
+            grid.assertDoesNotExist()
+            scene.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithTag("ai_rear_shelf_grid").assertIsDisplayed()
+            assertEquals(false, closed)
+
+            // Accessibility can still activate the same button without a gesture.
+            handle.performClick()
+            val jump = "app_alphabet_jump_W"
+            compose.onNodeWithTag("app_alphabet_choices").performScrollToNode(hasTestTag(jump))
+            compose.onNodeWithTag(jump).assertIsDisplayed().performClick()
+            val tile = compose.onNodeWithTag("ai_rear_shelf_${expected.component}")
+            tile.assertIsDisplayed()
+            assertEquals(null, launched)
+            tile.performTouchInput { click(center) }
+            assertEquals(expected.component, launched)
             compose.onNodeWithTag("ai_rear_shelf_back").performClick()
             assertEquals(true, closed)
         }
@@ -403,11 +782,29 @@ class AiRearWallpaperStudioUiTest {
         })
     }
 
-    private fun capture(name: String, cropRear: Boolean = false) {
+    private fun <A : ComponentActivity> captureActivityWindow(scene: ActivityScenario<A>): Bitmap {
         compose.waitForIdle()
-        val screenshot = requireNotNull(instrument.uiAutomation.takeScreenshot())
-        val area = if (cropRear) Bitmap.createBitmap(screenshot, (screenshot.width - 976) / 2,
-            (screenshot.height - 596) / 2, 976, 596) else screenshot
+        val ready = CountDownLatch(1)
+        var frame: Bitmap? = null
+        var status = PixelCopy.ERROR_UNKNOWN
+        scene.onActivity { activity ->
+            val window = activity.window
+            val destination = Bitmap.createBitmap(window.decorView.width, window.decorView.height, Bitmap.Config.ARGB_8888)
+            frame = destination
+            PixelCopy.request(window, destination, { result ->
+                status = result
+                ready.countDown()
+            }, Handler(Looper.getMainLooper()))
+        }
+        check(ready.await(5, TimeUnit.SECONDS) && status == PixelCopy.SUCCESS) { "Window frame copy failed: $status" }
+        return requireNotNull(frame)
+    }
+
+    private fun capture(name: String, cropRear: Boolean = false, screenshot: Bitmap? = null) {
+        compose.waitForIdle()
+        val frame = screenshot ?: requireNotNull(instrument.uiAutomation.takeScreenshot())
+        val area = if (cropRear) Bitmap.createBitmap(frame, (frame.width - 976) / 2,
+            (frame.height - 596) / 2, 976, 596) else frame
         val width = if (area.width > area.height) 700 else 460
         val preview = Bitmap.createScaledBitmap(area, width, area.height * width / area.width, true)
         try {
@@ -415,9 +812,9 @@ class AiRearWallpaperStudioUiTest {
             check(preview.compress(Bitmap.CompressFormat.JPEG, 86, buffer))
             instrument.addResults(Bundle().apply { putString(name, Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP)) })
         } finally {
-            preview.recycle()
-            if (area !== screenshot) area.recycle()
-            screenshot.recycle()
+            if (preview !== area) preview.recycle()
+            if (area !== frame) area.recycle()
+            frame.recycle()
         }
     }
 }

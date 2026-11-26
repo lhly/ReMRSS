@@ -10,6 +10,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,6 +132,7 @@ class RegisteredActionUiTest {
             settingsCandidate
         )
         openActionPage(owner, context)
+        compose.waitForIdle()
         val pageReady = waitForText(context.getString(R.string.registered_actions_add))
         val pageRoot = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
         val pageTree = treeText(pageRoot)
@@ -138,47 +145,24 @@ class RegisteredActionUiTest {
             "RegisteredActionProviderProbe",
             "afterOpen pageReady=$pageReady, window=${pageRoot?.packageName}, resumed=[$resumedActivities], tree=$pageTree"
         )
-        capture(context, "registered-actions-provider-page-before-assert.png")
         assertTrue(
             "RegisteredActionsActivity add-shortcut control missing; pageReady=$pageReady, " +
                 "window=${pageRoot?.packageName}, resumed=[$resumedActivities], tree=$pageTree",
             pageReady
         )
         clickText(context.getString(R.string.registered_actions_add))
-        val providerDeadline = SystemClock.uptimeMillis() + 6_000
-        var activeRoot = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
-        var providerTree = treeText(activeRoot)
-        val expectedProviderLabel = requireNotNull(settingsCandidate).label
-        while (!providerTree.contains(expectedProviderLabel, ignoreCase = true) &&
-            !providerTree.contains(context.getString(R.string.registered_actions_no_provider)) &&
-            !providerTree.contains(context.getString(R.string.registered_actions_provider_limit)) &&
-            SystemClock.uptimeMillis() < providerDeadline) {
-            swipeUp(context)
-            SystemClock.sleep(100)
-            activeRoot = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
-            providerTree = treeText(activeRoot)
+        // Catalog loading finishes off the main thread; wait on the rendered route, not the outgoing tree.
+        val providerList = compose.onNodeWithTag("registered_actions_provider_list")
+        compose.waitUntil(8_000) {
+            compose.onAllNodes(hasTestTag("registered_actions_provider_list")).fetchSemanticsNodes().isNotEmpty()
         }
-        val settingsVisible = providerTree.contains(expectedProviderLabel, ignoreCase = true)
-        val providerWindowPackage = activeRoot?.packageName?.toString()
-        val uiProbe = RegisteredActionsActivity.lastProviderUiProbe
-        android.util.Log.i(
-            "RegisteredActionProviderProbe",
-            "query=${query?.queriedCount}, eligible=${query?.eligibleCount}, candidates=[$candidateSummary], " +
-                "uiProbe=$uiProbe, window=$providerWindowPackage, tree=$providerTree"
-        )
-        capture(context, "registered-actions-provider-list-before-assert.png")
-        assertTrue(
-            "host Miuix provider list did not show Settings; query=${query?.queriedCount}, eligible=${query?.eligibleCount}, " +
-                "candidates=[$candidateSummary], uiProbe=$uiProbe, feedback/tree=$providerTree, activeWindowPackage=$providerWindowPackage",
-            settingsVisible
-        )
-        capture(context, "registered-actions-provider-list.png")
-        clickText(requireNotNull(settingsCandidate).label)
+        val providerTag = "registered_provider_${requireNotNull(settingsCandidate).component.flattenToString()}"
+        providerList.performScrollToNode(hasTestTag(providerTag))
+        compose.onNodeWithTag(providerTag).assertIsDisplayed().performTouchInput { click() }
 
         val providerChoiceVisible = waitForText("互联网") || waitForText("Internet")
         val settingsProviderRoot = InstrumentationRegistry.getInstrumentation().uiAutomation.rootInActiveWindow
         val settingsProviderTree = treeText(settingsProviderRoot)
-        capture(context, "registered-actions-settings-provider-choice.png")
         assertTrue(
             "selected Settings provider did not offer a concrete shortcut choice; " +
                 "window=${settingsProviderRoot?.packageName}, tree=$settingsProviderTree",
@@ -210,7 +194,6 @@ class RegisteredActionUiTest {
             "RegisteredActionProviderProbe",
             "resultCount=${records.size}, providerProbe=$providerProbe, window=$resultWindowPackage, tree=$resultTree"
         )
-        capture(context, "registered-actions-settings-provider-result.png")
         assertTrue(
             "Settings provider yielded neither one validated ref nor explicit invalid/cancel feedback; " +
                 "providerProbe=$providerProbe, window=$resultWindowPackage, tree=$resultTree",
@@ -264,30 +247,6 @@ class RegisteredActionUiTest {
         if (node.text?.toString()?.contains(expected, ignoreCase = true) == true) return node
         for (index in 0 until node.childCount) findTextNode(node.getChild(index), expected)?.let { return it }
         return null
-    }
-
-    private fun swipeUp(context: Context) {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        val metrics = context.resources.displayMetrics
-        val x = metrics.widthPixels / 2f
-        val startY = metrics.heightPixels * .82f
-        val endY = metrics.heightPixels * .35f
-        val start = SystemClock.uptimeMillis()
-        fun send(action: Int, eventTime: Long, y: Float) {
-            val event = android.view.MotionEvent.obtain(start, eventTime, action, x, y, 0)
-            automation.injectInputEvent(event, true)
-            event.recycle()
-        }
-        send(android.view.MotionEvent.ACTION_DOWN, start, startY)
-        val steps = 8
-        for (step in 1..steps) {
-            val fraction = step.toFloat() / steps
-            val y = startY + (endY - startY) * fraction
-            val eventTime = start + (450L * fraction).toLong()
-            send(android.view.MotionEvent.ACTION_MOVE, eventTime, y)
-        }
-        val end = start + 500L
-        send(android.view.MotionEvent.ACTION_UP, end, endY)
     }
 
     private fun treeText(node: AccessibilityNodeInfo?): String {

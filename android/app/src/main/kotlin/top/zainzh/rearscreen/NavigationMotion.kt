@@ -77,6 +77,7 @@ internal class NavigationMotion {
             DENSITY_SETTINGS_ROUTE -> 10
             WALLPAPER_STUDIO_ROUTE -> 0
             WALLPAPER_SHORTCUTS_ROUTE, WALLPAPER_THEMES_ROUTE, WALLPAPER_WORKS_ROUTE -> WALLPAPER_STUDIO_ROUTE
+            WALLPAPER_SHORTCUT_ADD_ROUTE -> WALLPAPER_SHORTCUTS_ROUTE
             in 20..21, 100 -> 1
             MOD_DETAIL_ROUTE -> MOD_MANAGEMENT_ROUTE
             MOD_CONFIG_ROUTE, MOD_PREVIEW_ROUTE, MOD_WALLPAPER_STUDIO_ROUTE -> MOD_DETAIL_ROUTE
@@ -118,6 +119,7 @@ internal const val WALLPAPER_STUDIO_ROUTE = 50
 internal const val WALLPAPER_SHORTCUTS_ROUTE = 51
 internal const val WALLPAPER_THEMES_ROUTE = 52
 internal const val WALLPAPER_WORKS_ROUTE = 53
+internal const val WALLPAPER_SHORTCUT_ADD_ROUTE = 54
 internal const val MOD_MANAGEMENT_ROUTE = 60
 internal const val MOD_CONFIG_ROUTE = 61
 internal const val MOD_WALLPAPER_STUDIO_ROUTE = 62
@@ -129,7 +131,7 @@ internal const val MOD_DETAIL_ROUTE = 66
 internal fun isModManagementRoute(route: Int) = route in MOD_MANAGEMENT_ROUTE..MOD_DETAIL_ROUTE
 internal fun isModWallpaperRoute(route: Int) = route in MOD_WALLPAPER_STUDIO_ROUTE..MOD_WALLPAPER_WORKS_ROUTE
 
-internal fun isWallpaperRoute(route: Int): Boolean = route in WALLPAPER_STUDIO_ROUTE..WALLPAPER_WORKS_ROUTE
+internal fun isWallpaperRoute(route: Int): Boolean = route in WALLPAPER_STUDIO_ROUTE..WALLPAPER_SHORTCUT_ADD_ROUTE
 
 internal fun tabProgressAt(
     x: Float,

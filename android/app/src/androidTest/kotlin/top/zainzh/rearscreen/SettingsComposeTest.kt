@@ -95,34 +95,82 @@ class SettingsComposeTest {
     @Test fun appSearchSystemFilterAndBulkActionsOnlyAffectVisibleApps() {
         val prefs = compose.activity.getSharedPreferences("mrss_settings", 0)
         val old = prefs.getStringSet("notification_selected_apps", emptySet())!!.toSet()
+        val locales = compose.activity.getSystemService(android.app.LocaleManager::class.java)
+        val oldLocales = locales.applicationLocales
         try {
+            locales.applicationLocales = android.os.LocaleList.forLanguageTags("zh-CN")
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.locales[0].language == "zh" }
             prefs.edit().putStringSet("notification_selected_apps", setOf("outside.app")).commit()
             tab("notifications_title"); row("notification_apps", "notifications_list").performClick()
-            compose.onNodeWithText(s("system_apps")).performClick()
+            val more = compose.onNodeWithTag("picker_more")
+            val searchButton = compose.onNodeWithTag("picker_open_search").assertIsDisplayed()
+            compose.onNodeWithTag("app_search").assertDoesNotExist()
+            assertTrue(searchButton.fetchSemanticsNode().boundsInRoot.right <= more.fetchSemanticsNode().boundsInRoot.left)
+            compose.onNodeWithTag("picker_select_visible").assertDoesNotExist()
+            more.performClick()
+            compose.onNodeWithTag("picker_system_apps_toggle").performClick().assertIsOn()
+            instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("picker_more_menu")).fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
+            compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
+            compose.onNodeWithTag("picker_selected").assertDoesNotExist()
+            compose.onNodeWithTag("picker_selected_heading").assertDoesNotExist()
+            captureNotificationPicker("notification-full")
+            searchButton.performClick()
             compose.onNodeWithTag("app_search").performTextReplacement("com.android.settings")
             compose.runOnIdle {
                 compose.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                     .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
             }
             compose.waitUntil(5000) { compose.onAllNodes(hasText("com.android.settings") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }
+            more.performClick()
             val selectVisible = compose.onNodeWithTag("picker_select_visible")
-            val visibleLabel = selectVisible.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+            selectVisible.assertTextContains(s(R.string.app_catalog_select_all))
+            compose.onNodeWithText(s(R.string.app_catalog_batch_search)).assertIsDisplayed()
+            captureNotificationPicker("notification-menu")
             selectVisible.performClick()
             compose.waitForIdle()
             val selected = prefs.getStringSet("notification_selected_apps", emptySet())!!
             assertTrue(selected.containsAll(setOf("outside.app", "com.android.settings")))
             assertTrue(selected.all { it == "outside.app" || it.contains("com.android.settings") })
-            val scopedCount = selected.size - 1
-            assertEquals(s("select_all").replace("{0}", scopedCount.toString()), visibleLabel)
+            compose.onNodeWithTag("picker_selected_heading").assertIsDisplayed()
+            compose.onNodeWithTag("picker_app_com.android.settings").assertIsOn()
             compose.activityRule.scenario.recreate()
             compose.onNodeWithTag("app_search").assertTextContains("com.android.settings")
-            compose.onNodeWithText(s("system_apps")).assertIsOn()
+            more.performClick()
+            compose.onNodeWithTag("picker_system_apps_toggle").assertIsOn()
             compose.onNodeWithTag("picker_clear_visible").assertTextContains(
-                s("deselect_all").replace("{0}", scopedCount.toString())
+                s(R.string.app_catalog_clear_all)
             ).performClick()
             assertEquals(setOf("outside.app"), prefs.getStringSet("notification_selected_apps", emptySet()))
-        } finally { prefs.edit().putStringSet("notification_selected_apps", old).commit() }
+            compose.onNodeWithTag("picker_selected_heading").assertDoesNotExist()
+            compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithTag("app_search").assertDoesNotExist()
+            compose.onNodeWithTag("app_picker_list").assertIsDisplayed()
+            searchButton.assertIsDisplayed()
+        } finally {
+            prefs.edit().putStringSet("notification_selected_apps", old).commit()
+            locales.applicationLocales = oldLocales
+        }
     }
+
+    private fun captureNotificationPicker(label: String) {
+        val full = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val scaled = Bitmap.createScaledBitmap(full, 400, full.height * 400 / full.width, true)
+        try {
+            val bytes = java.io.ByteArrayOutputStream().use {
+                check(scaled.compress(Bitmap.CompressFormat.JPEG, 76, it))
+                it.toByteArray()
+            }
+            instrumentation.addResults(android.os.Bundle().apply {
+                putString(label, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+            })
+        } finally {
+            if (scaled !== full) scaled.recycle()
+            full.recycle()
+        }
+    }
+
     @Test fun notificationTapModeKeepsLegacyChoicesAndPersistsRearChoice() {
         val prefs = NativePreferences(compose.activity)
         org.junit.Assume.assumeTrue(BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33

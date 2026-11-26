@@ -330,12 +330,15 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
     }
 }
 
-@Composable internal fun AppPageHeader(title: String, back: () -> Unit, backTag: String, modifier: Modifier = Modifier) {
+@Composable internal fun AppPageHeader(title: String, back: () -> Unit, backTag: String,
+    modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null,
+) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         AppBackButton(back, Modifier.testTag(backTag))
         Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppPalette.text(),
             modifier = Modifier.weight(1f).semantics { heading() })
+        action?.invoke()
     }
 }
 
@@ -356,6 +359,8 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
 @Composable internal fun AppPageContent(title: String, back: () -> Unit, backTag: String,
     modifier: Modifier = Modifier, scrollState: LazyListState? = null, gridState: LazyGridState? = null,
     bodyScrollState: ScrollState? = null, fadeEnabled: Boolean = true,
+    headerAction: (@Composable () -> Unit)? = null,
+    headerContent: (@Composable (Modifier) -> Unit)? = null,
     content: @Composable (Modifier, Dp) -> Unit) {
     val background = AppPalette.background()
     val density = LocalDensity.current
@@ -378,8 +383,10 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
     // A short restored list must not be clamped against the pre-insets viewport.
     if (!insetsReady) return
     Column(modifier.fillMaxSize().background(background), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppPageHeader(title, back, backTag, Modifier.widthIn(max = 680.dp)
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp))
+        val header = Modifier.widthIn(max = 680.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)
+        if (headerContent == null) AppPageHeader(title, back, backTag, header, action = headerAction)
+        else headerContent(header)
         CompositionLocalProvider(LocalBringIntoViewSpec provides PageBodyFocus) {
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds(), contentAlignment = Alignment.TopCenter) {
                 val viewport = Modifier.widthIn(max = 680.dp).fillMaxSize()

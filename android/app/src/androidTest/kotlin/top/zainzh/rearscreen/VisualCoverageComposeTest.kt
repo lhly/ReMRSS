@@ -338,8 +338,8 @@ class VisualCoverageComposeTest {
                         inList("home_list", text("nav_cast"))
                         toTag("rear_settings_10_list", "density_compatibility_entry")
                         tag("density_compatibility_entry").performTouchInput { click() }
-                        tag("density_app_search").assertIsDisplayed()
-                        compose.waitUntil(10_000) { has(hasTestTag("density_enabled_group")) || has(hasTestTag("density_disabled_group")) }
+                        tag("density_open_search").assertIsDisplayed()
+                        await(hasTestTag("density_app_list"))
                         capture("$name-density")
                         tag("density_back").performTouchInput { click() }
                         tag("cast_settings_back").assertIsDisplayed()
@@ -403,10 +403,10 @@ class VisualCoverageComposeTest {
                         label(res(R.string.rear_density_summary)).assertIsDisplayed()
                         capture("$prefix-$shape-entry")
                         tag("density_compatibility_entry").performClick()
-                        tag("density_app_search").assertIsDisplayed()
+                        tag("density_open_search").assertIsDisplayed()
 
                         val row = "density_app_$packageName"
-                        await(hasTestTag("density_disabled_group"))
+                        await(hasTestTag("density_app_list"))
                         toTag("density_app_list", row)
                         val toggle = compose.onNode(hasAnyAncestor(hasTestTag(row)) and isToggleable())
                         toggle.assertIsOff()
@@ -562,23 +562,18 @@ class VisualCoverageComposeTest {
                     rail.assertDoesNotExist()
                     capture("$prefix-$mode-studio")
 
-                    toTag("ai_rear_editor", "ai_rear_edit_shortcuts")
-                    val positionBeforePush = studio.scrollPosition()
-                    tag("ai_rear_edit_shortcuts").performTouchInput { click() }
-                    val child = compose.onNodeWithTag("navigation_motion_child", useUnmergedTree = true)
-                    val shortcutBack = tag("ai_rear_shortcuts_back").assertIsDisplayed()
+                    toTag("ai_rear_editor", "ai_rear_preview_add")
+                    val positionBeforePicker = studio.scrollPosition()
+                    tag("ai_rear_preview_add").performTouchInput { click() }
+                    tag("ai_rear_picker_sheet").assertIsDisplayed()
                     rail.assertDoesNotExist()
-                    check(shortcutBack.fetchSemanticsNode().boundsInRoot.top == titleBounds.top)
-                    capture("$prefix-$mode-shortcuts")
-                    if (!rotate && !dark) {
-                        checkWallpaperEdgeGesture(child, "$prefix-$mode-child", onCommit = {
-                            studio.assertIsDisplayed()
-                            rail.assertDoesNotExist()
-                        })
-                    } else shortcutBack.performTouchInput { click() }
-
+                    capture("$prefix-$mode-shortcut-picker")
+                    back()
+                    tag("ai_rear_picker_sheet").assertDoesNotExist()
                     studio.assertIsDisplayed()
-                    check(studio.scrollPosition() == positionBeforePush) { "Returning changed the studio scroll position" }
+                    check(studio.scrollPosition() == positionBeforePicker) { "Dismissing changed the studio scroll position" }
+                    check(titleBack.fetchSemanticsNode().boundsInRoot == titleBounds)
+                    val child = compose.onNodeWithTag("navigation_motion_child", useUnmergedTree = true)
                     toTag("ai_rear_editor", "ai_rear_theme_selector")
                     tag("ai_rear_theme_selector").performTouchInput { click() }
                     tag("ai_rear_theme_back").assertIsDisplayed()
@@ -641,14 +636,16 @@ class VisualCoverageComposeTest {
                 studio.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {
                     it(0f, 96f)
                 }
+                toTag("ai_rear_editor", "ai_rear_preview_add")
                 val before = studio.scrollPosition()
-                check(before > 0f) { "Set a nonzero reading position before testing restoration" }
-                tag("ai_rear_edit_shortcuts").performTouchInput { click() }
-                tag("ai_rear_shortcuts_back").assertIsDisplayed()
+                tag("ai_rear_preview_add").performTouchInput { click() }
+                tag("ai_rear_picker_sheet").assertIsDisplayed()
                 scenario.recreate()
-                tag("ai_rear_shortcuts_back").assertIsDisplayed().performTouchInput { click() }
+                tag("ai_rear_picker_sheet").assertIsDisplayed()
+                back()
+                tag("ai_rear_picker_sheet").assertDoesNotExist()
                 studio.assertIsDisplayed()
-                check(studio.scrollPosition() == before) { "Recreation lost the position of the actual parent" }
+                check(studio.scrollPosition() == before) { "Recreation lost the position behind the picker" }
                 tag("main_navigation").assertDoesNotExist()
                 tag("ai_rear_back").performTouchInput { click() }
                 tag("main_navigation").assertIsDisplayed()
@@ -1641,9 +1638,9 @@ class VisualCoverageComposeTest {
             toTag("ai_rear_editor", "ai_rear_appearance")
             capture("40-wallpaper-editor")
             tag("ai_rear_appearance").performClick(); capture("41-wallpaper-appearance"); back()
-            toTag("ai_rear_editor", "ai_rear_edit_shortcuts")
-            tag("ai_rear_edit_shortcuts").performClick(); await(hasTestTag("ai_rear_shortcuts"))
-            capture("42-wallpaper-shortcuts"); back()
+            toTag("ai_rear_editor", "ai_rear_preview_add")
+            tag("ai_rear_preview_add").performClick(); await(hasTestTag("ai_rear_picker_sheet"))
+            capture("42-wallpaper-shortcut-picker"); back()
             toTag("ai_rear_editor", "ai_rear_theme_selector")
             tag("ai_rear_theme_selector").performClick(); capture("43-wallpaper-themes")
         }) }
@@ -1670,13 +1667,13 @@ class VisualCoverageComposeTest {
                 }
             }
             await(hasTestTag("foreground_choice_list"))
-            tag("foreground_choice_cancel").assertIsDisplayed()
-            tag("foreground_choice_list").performScrollToIndex(12)
-            tag("foreground_choice_cancel").assertIsDisplayed()
+            tag("foreground_choice_back").assertIsDisplayed()
+            tag("foreground_choice_list").performScrollToNode(hasText(fakeChoices.last().label))
+            tag("foreground_choice_back").assertIsDisplayed()
             capture("45-select-cast-target")
             label(fakeChoices.last().label).performScrollTo().performClick()
             org.junit.Assert.assertEquals(fakeChoices.last().opaqueToken, selected)
-            tag("foreground_choice_cancel").performClick()
+            tag("foreground_choice_back").performClick()
             assertTrue(cancelled)
         }) }
     }
@@ -1849,18 +1846,22 @@ class VisualCoverageComposeTest {
         }) }
         page("notification") { open(MainActivity::class.java, {
             tab("notifications_title"); capture("05-alerts"); inList("notifications_list", text("notification_apps"))
-            tag("app_search").assertIsDisplayed(); capture("06-filter")
+            tag("picker_open_search").assertIsDisplayed(); capture("06-filter")
             if (landscape) {
                 tag("app_picker_list").performScrollToIndex(2)
                 capture("06-filter-scroll")
             } else {
+                tag("picker_more").performClick()
                 tag("picker_system_apps_toggle").performClick()
+                back()
+                tag("picker_open_search").performClick()
                 tag("app_search").performTextReplacement("com.android.settings")
                 compose.runOnIdle {
                     host.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                         .hideSoftInputFromWindow(host.window.decorView.windowToken, 0)
                 }
                 capture("06-filter-result")
+                tag("app_picker_back").performClick()
             }
             tag("app_picker_back").performClick(); await(hasTestTag("notifications_list"))
             inList("notifications_list", text("privacy_section")); await(hasTestTag("notification_privacy_back")); capture("07-privacy")
@@ -1898,8 +1899,8 @@ class VisualCoverageComposeTest {
             toTag("tutorial_scroll", "tutorial_add_tile_record"); capture("21-tutorial-tiles")
         }) }
         page("density") { open(DensityCompatibilityActivity::class.java, {
-            tag("density_app_search").assertIsDisplayed()
-            compose.waitUntil(10_000) { has(hasTestTag("density_enabled_group")) || has(hasTestTag("density_disabled_group")) }
+            tag("density_open_search").assertIsDisplayed()
+            await(hasTestTag("density_app_list"))
             capture("22-density")
             tag("density_app_list").performScrollToNode(hasTestTag("density_app_com.android.settings"))
             tag("density_app_com.android.settings").performScrollTo(); capture("22-density-scroll")
@@ -1928,8 +1929,8 @@ class VisualCoverageComposeTest {
             tag("ai_rear_editor").assertIsDisplayed(); capture("25-wallpaper-draft")
             toTag("ai_rear_editor", "ai_rear_appearance"); tag("ai_rear_appearance").performClick()
             capture("25-wallpaper-appearance"); back()
-            toTag("ai_rear_editor", "ai_rear_edit_shortcuts"); tag("ai_rear_edit_shortcuts").performClick()
-            tag("ai_rear_shortcuts").assertIsDisplayed(); capture("25-wallpaper-shortcuts"); back()
+            toTag("ai_rear_editor", "ai_rear_preview_add"); tag("ai_rear_preview_add").performClick()
+            tag("ai_rear_picker_sheet").assertIsDisplayed(); capture("25-wallpaper-shortcut-picker"); back()
             if (has(hasTestTag("ai_rear_theme_selector"))) {
                 tag("ai_rear_theme_selector").performClick(); capture("25-wallpaper-themes")
             }

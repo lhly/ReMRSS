@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_alphabet_index">App index</string>
+    <string name="app_alphabet_jump">Jump to %1$s</string>
+    <string name="app_catalog_all">All</string>
+    <string name="app_catalog_selected">Selected</string>
+    <string name="app_catalog_enabled">Enabled</string>
+    <string name="app_catalog_disabled">Disabled</string>
+    <string name="app_catalog_choose_main_target">Choose an app on the main screen</string>
+    <string name="app_catalog_task_number">Task %1$d</string>
+    <string name="app_catalog_locked_column">Open when locked</string>
+    <string name="app_catalog_locked_app">Open %1$s from the lock screen</string>
+    <string name="app_catalog_allow_locked">Allow</string>
+    <string name="app_catalog_select_all">Select all</string>
+    <string name="app_catalog_clear_all">Deselect all</string>
+    <string name="app_catalog_batch_search">Search results only</string>
+    <string name="app_catalog_batch_list">This list only</string>
+    <string name="app_catalog_selected_heading">Selected apps</string>
+    <string name="app_catalog_other_apps">Other apps</string>
+    <string name="app_catalog_locked_unsupported">Not supported</string>
+    <string name="app_catalog_allow_locked_title">Allow “%1$s” to open when locked?</string>
+</resources>

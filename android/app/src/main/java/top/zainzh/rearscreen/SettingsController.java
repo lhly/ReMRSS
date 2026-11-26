@@ -53,8 +53,7 @@ final class SettingsController {
     private int currentDpi, rotation;
     private String connectionSummary = "connection_help", connectionAction = "open_shizuku";
     private AppPickerModel picker;
-    private Bundle pickerState, homePickerState;
-    private boolean homePicker;
+    private Bundle pickerState;
     private final Runnable statusTick = new Runnable() {
         @Override public void run() {
             if (!resumed || destroyed) return;
@@ -105,10 +104,7 @@ final class SettingsController {
         if (page == NavigationMotionKt.MOD_MANAGEMENT_ROUTE && !modListFromThemes) page = 2;
         currentDpi = state == null ? 0 : state.getInt("native_dpi", 0);
         rotation = state == null ? -1 : state.getInt("native_rotation", -1);
-        homePicker = page == 100 && state != null && state.getBoolean("native_locked_home_picker", false)
-                && AiRearWallpaperSupport.supported();
-        if (homePicker) homePickerState = state;
-        else pickerState = state;
+        pickerState = state;
         Bundle composeState = state == null ? null : new Bundle(state);
         if (composeState != null) {
             composeState.putInt("native_page", page);
@@ -126,14 +122,7 @@ final class SettingsController {
             @Override public void toggle(String key, String method, boolean enabled) { SettingsController.this.toggle(key, method, enabled); }
             @Override public void tutorial() { navigate(NavigationMotionKt.TUTORIAL_ROUTE); }
             @Override public void automation() { showUri(); }
-            @Override public void apps() {
-                homePicker = false;
-                navigate(100);
-            }
-            @Override public void lockedHomeApps() {
-                homePicker = true;
-                navigate(100);
-            }
+            @Override public void apps() { navigate(100); }
             @Override public void lockedHomeExitMode() { showLockedHomeExitMode(); }
             @Override public void duration() { composeUi.showDurationSheet(preferences.getDuration(), preferences.isNotificationNeverAutoClose()); }
             @Override public void clickAction() { showNotificationClickAction(); }
@@ -226,7 +215,6 @@ final class SettingsController {
         state.putInt("native_route_version", 2);
         state.putInt("native_dpi", currentDpi);
         state.putInt("native_rotation", rotation);
-        state.putBoolean("native_locked_home_picker", homePicker && picker != null);
         if (picker != null) picker.saveState(state);
         modal.saveState(state);
         if (diagnosticsReport != null && modal.isShowing(s("diagnostics"))) state.putString("compatibility_report", diagnosticsReport);
@@ -243,6 +231,10 @@ final class SettingsController {
             composeUi.cancelBackPreview();
             return true;
         }
+        if (picker != null && picker.consumeSearchBack()) {
+            hideKeyboard();
+            return true;
+        }
         int target = backTarget();
         if (target < 0) return false;
         navigate(target);
@@ -250,7 +242,7 @@ final class SettingsController {
     }
 
     void startBackPreview(float progress) {
-        if (!composeUi.canPreviewBack()) return;
+        if (!composeUi.canPreviewBack() || (picker != null && picker.hasOpenSearch())) return;
         int target = backTarget();
         if (target >= 0) composeUi.startBackPreview(target, progress);
     }
@@ -269,8 +261,7 @@ final class SettingsController {
         if (picker != null && target != 100) {
             Bundle savedPicker = new Bundle();
             picker.saveState(savedPicker);
-            if (homePicker) homePickerState = savedPicker;
-            else pickerState = savedPicker;
+            pickerState = savedPicker;
             composeUi.showPickerExitSnapshot(picker.snapshotForExit());
             picker.destroy();
             picker = null;
@@ -280,8 +271,8 @@ final class SettingsController {
         updateDialog.setManualFeedbackVisible(page == 3);
         hideKeyboard();
         if (target == 100 && picker == null) {
-            picker = new AppPickerModel(activity, homePicker ? homePickerState : pickerState, this::closePicker,
-                    homePicker, modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE));
+            picker = new AppPickerModel(activity, pickerState, this::closePicker,
+                    modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE));
             composeUi.showPicker(picker);
             if (resumed) picker.onResume();
         }

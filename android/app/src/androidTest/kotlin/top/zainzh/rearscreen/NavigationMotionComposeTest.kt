@@ -198,12 +198,13 @@ class NavigationMotionComposeTest {
         }
     }
 
-    private fun visibleAppPackageBounds(): Rect {
-        val nodes = compose.onAllNodes(hasText("com.", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
-        return nodes.firstOrNull { node ->
-            node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text.startsWith("com.") } &&
-                node.boundsInRoot.width > 8f && node.boundsInRoot.height > 8f
-        }?.boundsInRoot ?: error("No visible package-name row is available for the exit touch test")
+    private fun visibleAppRowBounds(): Rect {
+        val rows = SemanticsMatcher("notification app row") {
+            it.config.getOrElse(SemanticsProperties.TestTag) { "" }.startsWith("picker_app_")
+        }
+        return compose.onAllNodes(rows).fetchSemanticsNodes().firstOrNull {
+            it.boundsInRoot.width > 8f && it.boundsInRoot.height > 48f
+        }?.boundsInRoot ?: error("No visible app row for the exit touch test")
     }
 
     private fun openHomeForEvidence() {
@@ -821,7 +822,7 @@ class NavigationMotionComposeTest {
             compose.onNodeWithText(NativeStrings.get(compose.activity, "notification_apps")).performClick()
             compose.mainClock.advanceTimeBy(320)
             val originalPicker = pickerModel() ?: error("Picker model was not created")
-            compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("app_search").assertIsDisplayed(); true }.getOrDefault(false) }
+            compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("picker_open_search").assertIsDisplayed(); true }.getOrDefault(false) }
             awaitStableRenderedFrames()
             compose.mainClock.autoAdvance = false
             val childBeforePreview = childBounds()
@@ -853,7 +854,7 @@ class NavigationMotionComposeTest {
                 childBeforePreview, childBounds())
             assertEquals("changing scale to zero cancels, rather than commits, the picker preview", 100, route())
             assertTrue("an uncommitted selector remains the live model", originalPicker === pickerModel())
-            compose.onNodeWithTag("app_search").assertExists()
+            compose.onNodeWithTag("picker_open_search").assertExists()
 
             onMain { dispatcher.onBackPressed() }
             compose.mainClock.advanceTimeBy(16)
@@ -939,37 +940,31 @@ class NavigationMotionComposeTest {
         }
         compose.waitUntil(10_000) { pickerModel()?.let { !it.loading } == true }
         val originalPicker = pickerModel() ?: error("Picker model was not created")
-        compose.onNodeWithText(NativeStrings.get(compose.activity, "system_apps")).performClick()
-        compose.waitUntil(10_000) { !originalPicker.loading && originalPicker.includeSystem }
-        compose.onNodeWithText(NativeStrings.get(compose.activity, "system_apps")).assertIsOn()
+        compose.onNodeWithTag("picker_more").performClick()
+        compose.onNodeWithTag("picker_system_apps_toggle").performClick().assertIsOn()
+        runDeviceShell("input keyevent KEYCODE_BACK")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("picker_more_menu")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("picker_open_search").performClick()
         compose.onNodeWithTag("app_search").performTextReplacement("com")
         val matchingApps = originalPicker.apps.count {
             it.name.contains("com", ignoreCase = true) || it.info.packageName.contains("com", ignoreCase = true)
         }
         assertTrue("including real system packages must provide enough matching rows to scroll", matchingApps >= 8)
-        compose.runOnIdle {
-            compose.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-                .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
-        }
-        compose.waitForIdle()
-        compose.onNodeWithTag("app_search").performTouchInput { click() }
-        compose.onNodeWithTag("app_search").assertIsFocused()
-        compose.runOnIdle {
-            compose.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
-                .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
-        }
-        compose.waitForIdle()
+        onMain { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("app_search").assertDoesNotExist()
+        compose.onNodeWithTag("picker_open_search").assertIsDisplayed()
+        assertEquals(100, route())
         val pickerField = SettingsController::class.java.getDeclaredField("picker").apply { isAccessible = true }
         val list = pickerList(originalPicker)
         compose.onNodeWithTag("app_picker_list").performTouchInput {
             swipe(start = Offset(width * .5f, height * .62f), end = Offset(width * .5f, height * .58f), durationMillis = 220)
         }
         compose.waitUntil(5_000) { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
-        compose.onNodeWithTag("app_search").assertIsDisplayed()
+        compose.onNodeWithTag("picker_open_search").assertIsDisplayed()
         compose.waitForIdle()
         val listBoundsAtRest = compose.onNodeWithTag("app_picker_list", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        val appBoundsAtRest = visibleAppPackageBounds()
+        val appBoundsAtRest = visibleAppRowBounds()
         val pickerChildAtRest = childBounds()
         val selectedBeforeExit = originalPicker.selected
         val scrollBeforeExit = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
@@ -993,10 +988,10 @@ class NavigationMotionComposeTest {
             assertTrue("preview must retain the active picker model", originalPicker === pickerField.get(ui))
             onMain { dispatcher.dispatchOnBackCancelled() }
             compose.mainClock.advanceTimeBy(360)
-            assertEquals("preview cancellation keeps the active search query", "com", originalPicker.search)
+            assertEquals("preview cancellation does not reopen the closed search", "", originalPicker.search)
             assertEquals("preview cancellation keeps the exact scrolled-list position", scrollBeforeExit,
                 list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
-            compose.onNodeWithTag("app_search").assertIsDisplayed()
+            compose.onNodeWithTag("picker_open_search").assertIsDisplayed()
             assertFalse("cancelling preview keeps tabs hidden while the picker is active",
                 hasVisibleAccessibilityText(notificationsTab))
 
@@ -1048,11 +1043,10 @@ class NavigationMotionComposeTest {
             val restoredPicker = pickerModel() ?: error("Reopened picker model was not created")
             compose.waitUntil(10_000) { !restoredPicker.loading }
             assertTrue("system apps remain included after committed exit", restoredPicker.includeSystem)
-            assertEquals("search state is restored after reopening the selector", "com", restoredPicker.search)
+            assertEquals("closed search stays closed after reopening the selector", "", restoredPicker.search)
             assertEquals("the scrolled list position is restored after reopening the selector", scrollBeforeExit,
                 pickerList(restoredPicker).firstVisibleItemIndex to pickerList(restoredPicker).firstVisibleItemScrollOffset)
-            compose.onNodeWithTag("app_picker_list").performScrollToNode(hasTestTag("app_search"))
-            compose.onNodeWithTag("app_search").assertTextContains("com")
+            compose.onNodeWithTag("picker_open_search").assertIsDisplayed()
         } finally {
             compose.mainClock.autoAdvance = true
         }

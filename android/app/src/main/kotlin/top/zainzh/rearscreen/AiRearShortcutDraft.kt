@@ -13,14 +13,48 @@ internal data class AiRearShortcutDraft(
     val grid get() = AiRearGrid(untouchedSlots ?: List(LIMIT) { entries.getOrNull(it)?.component }, allApps)
 
     fun parked(index: Int): Boolean {
-        val entry = entries.getOrNull(index) ?: return false
-        val slot = if (untouchedSlots == null) index else entry.key
-        return allApps && slot == LIMIT - 1
+        return allApps && index >= 0 && index == entryIndexAtSlot(LIMIT - 1)
+    }
+
+    private fun entryIndexAtSlot(slot: Int): Int {
+        val slots = grid.apps
+        if (slots.getOrNull(slot) == null) return -1
+        return slots.take(slot).count { it != null }
+    }
+
+    fun entryAtSlot(slot: Int): Entry? = entries.getOrNull(entryIndexAtSlot(slot))
+
+    fun replaceAtSlot(slot: Int, component: String): AiRearShortcutDraft {
+        val index = entryIndexAtSlot(slot)
+        if (index < 0 || entries.any { it.component == component }) return this
+        return copy(
+            entries = entries.toMutableList().apply { this[index] = this[index].copy(component = component) },
+            untouchedSlots = untouchedSlots?.toMutableList()?.apply { this[slot] = component },
+        )
+    }
+
+    fun reorderVisible(fromSlot: Int, toSlot: Int): AiRearShortcutDraft {
+        val from = entryIndexAtSlot(fromSlot)
+        val to = entryIndexAtSlot(toSlot)
+        if (from < 0 || to < 0 || from == to || parked(from) || parked(to)) return this
+        val reordered = entries.toMutableList().apply { add(to, removeAt(from)) }
+        val slots = untouchedSlots?.let { old ->
+            val order = reordered.iterator()
+            old.map { if (it == null) null else order.next().component }
+        }
+        return copy(entries = reordered, untouchedSlots = slots)
     }
 
     fun add(component: String): AiRearShortcutDraft =
         if (full || entries.any { it.component == component }) this
         else copy(entries = entries + Entry(nextKey, component), nextKey = nextKey + 1, untouchedSlots = null)
+
+    fun toggleSelection(component: String): AiRearShortcutDraft =
+        if (entries.any { it.component == component }) {
+            copy(entries = entries.filterNot { it.component == component }, untouchedSlots = null)
+        } else {
+            add(component)
+        }
 
     fun remove(key: Int): AiRearShortcutDraft =
         if (entries.none { it.key == key }) this
@@ -32,8 +66,9 @@ internal data class AiRearShortcutDraft(
         return copy(entries = entries.toMutableList().apply { add(to, removeAt(from)) }, untouchedSlots = null)
     }
 
-    fun withAllApps(enabled: Boolean): AiRearShortcutDraft =
-        if (enabled == allApps) this else copy(allApps = enabled, untouchedSlots = null)
+    fun withAllApps(enabled: Boolean, preserveSlots: Boolean = false): AiRearShortcutDraft =
+        if (enabled == allApps) this
+        else copy(allApps = enabled, untouchedSlots = untouchedSlots.takeIf { preserveSlots })
 
     companion object {
         const val LIMIT = 6
