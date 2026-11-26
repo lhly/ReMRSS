@@ -1,6 +1,5 @@
 package top.zainzh.rearscreen;
 
-import android.Manifest;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -41,7 +40,6 @@ final class SettingsController {
     private final UpdateDialogController updateDialog;
     private final boolean automaticChecksEnabled;
     private final UriConflictMonitor uriConflicts;
-    private java.util.List<String> uriConflictApps = Collections.emptyList();
     private boolean checkingUpdates;
     private boolean diagnosticsLoading;
     private String diagnosticsReport;
@@ -54,6 +52,9 @@ final class SettingsController {
     private String connectionSummary = "connection_help", connectionAction = "open_shizuku";
     private AppPickerModel picker;
     private Bundle pickerState;
+    private Runnable listenerContinuation, connectionContinuation;
+    private boolean resumeRequiresShizukuShell;
+    private long connectionDeadline;
     private final Runnable statusTick = new Runnable() {
         @Override public void run() {
             if (!resumed || destroyed) return;
@@ -122,6 +123,13 @@ final class SettingsController {
             @Override public void toggle(String key, String method, boolean enabled) { SettingsController.this.toggle(key, method, enabled); }
             @Override public void tutorial() { navigate(NavigationMotionKt.TUTORIAL_ROUTE); }
             @Override public void automation() { showUri(); }
+            @Override public void openNotificationAccess() { requestNotificationAccess(null); }
+            @Override public void recoverVirtualCast() {
+                modal.showGuideToggle(activity.getString(R.string.setting_enable_virtual),
+                        activity.getString(R.string.rear_cast_mode_next), activity.getString(R.string.rear_cast_mode_title),
+                        RearCastMode.useVirtual(activity), () -> RearCastMode.setVirtual(activity, true));
+            }
+            @Override public void recoverCharging() { openChargingPrerequisite(false); }
             @Override public void apps() { navigate(100); }
             @Override public void lockedHomeExitMode() { showLockedHomeExitMode(); }
             @Override public void duration() { composeUi.showDurationSheet(preferences.getDuration(), preferences.isNotificationNeverAutoClose()); }
@@ -195,6 +203,12 @@ final class SettingsController {
         handler.post(statusTick);
         if (picker != null) picker.onResume();
         updateHome();
+        Runnable next = listenerContinuation;
+        listenerContinuation = null;
+        int origin = page;
+        if (next != null && listenerGranted()) handler.post(() -> {
+            if (resumed && !destroyed && page == origin && !modal.isVisible()) next.run();
+        });
     }
 
     void onPause() { resumed = false; uriConflicts.stop(); updateDialog.onPause(); handler.removeCallbacks(statusTick); }
@@ -227,6 +241,7 @@ final class SettingsController {
     }
 
     boolean navigateBack() {
+        if (modal.isVisible()) { modal.dismiss(); cancelBackPreview(); return true; }
         if (composeUi.consumeOwnedBack()) {
             composeUi.cancelBackPreview();
             return true;
@@ -242,7 +257,7 @@ final class SettingsController {
     }
 
     void startBackPreview(float progress) {
-        if (!composeUi.canPreviewBack() || (picker != null && picker.hasOpenSearch())) return;
+        if (modal.isVisible() || !composeUi.canPreviewBack() || (picker != null && picker.hasOpenSearch())) return;
         int target = backTarget();
         if (target >= 0) composeUi.startBackPreview(target, progress);
     }
@@ -258,6 +273,7 @@ final class SettingsController {
     private void navigate(int target) {
         if (destroyed) return;
         target = normalizePage(target);
+        if (page != target) { listenerContinuation = null; connectionContinuation = null; }
         if (picker != null && target != 100) {
             Bundle savedPicker = new Bundle();
             picker.saveState(savedPicker);
@@ -273,6 +289,7 @@ final class SettingsController {
         if (target == 100 && picker == null) {
             picker = new AppPickerModel(activity, pickerState, this::closePicker,
                     modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE));
+            picker.setLockedHomeGuidance(this::guideLockedHome);
             composeUi.showPicker(picker);
             if (resumed) picker.onResume();
         }
@@ -295,6 +312,8 @@ final class SettingsController {
 
     private void onPageSettled(int target) {
         if (destroyed || page >= 10 || page == 100 || page == target) return;
+        listenerContinuation = null;
+        connectionContinuation = null;
         page = target;
         updateDialog.setManualFeedbackVisible(page == 3);
         composeUi.syncSettledPage(target);
@@ -326,7 +345,8 @@ final class SettingsController {
     }
 
     private boolean automaticOfferAllowed() {
-        return !destroyed && page >= 0 && page <= 3 && (modal == null || !modal.isVisible());
+        return !destroyed && page >= 0 && page <= 3 && (modal == null || !modal.isVisible())
+                && (composeUi == null || !composeUi.isAutomationOpen());
     }
 
 
@@ -342,11 +362,10 @@ final class SettingsController {
         int selected = activity.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE)
                 .getStringSet("notification_selected_apps", Collections.emptySet()).size();
         NotificationTapAction clickAction = preferences.notificationClickAction();
-        composeUi.updateSettings(selected, listenerGranted(), Build.VERSION.SDK_INT < 33 || activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-                preferences.getDuration(), updateSummaryText(), checkingUpdates, UpdateNetwork.proxyEnabled(activity),
+        composeUi.updateSettings(selected, listenerGranted(), preferences.getDuration(), updateSummaryText(), checkingUpdates, UpdateNetwork.proxyEnabled(activity),
                 preferences.isNotificationNeverAutoClose(), clickAction.usesRear(), preferences.showInRecents(),
                 activity.getString(RearNotificationExitMode.read(activity).label), activity.getString(clickAction.label),
-                notificationClickStatus(clickAction));
+                notificationClickRecovery(false), notificationClickRecovery(true));
     }
 
     private void updateRecentsVisibility(boolean shown) {
@@ -359,32 +378,73 @@ final class SettingsController {
     }
 
     private void toggle(String key, String method, boolean enabled) {
+        // A new explicit intent supersedes any pending connection retry.
+        connectionContinuation = null;
         if (key.equals("charging_always_on_enabled") && enabled
                 && !preferences.getBoolean("charging_animation_enabled")) {
-            if (offerConnectionIfNeeded()) return;
-            modal.show(s("charging_always_on"), activity.getString(R.string.ui_charging_enable_animation_confirm),
-                    new String[]{s("confirm"), s("cancel")},
-                    new Runnable[]{() -> {
-                        if (offerConnectionIfNeeded()) return;
-                        if (preferences.getBoolean("charging_animation_enabled")) {
-                            applyToggle(key, method, true, null);
-                        } else {
-                            boolean previous = preferences.getBoolean(key);
-                            // The newly started service reads the intended charging preference.
-                            applyToggle("charging_animation_enabled", "toggleChargingService", true, null,
-                                    () -> preferences.putBoolean(key, true),
-                                    () -> preferences.putBoolean(key, previous));
-                        }
-                    }, null});
+            openChargingPrerequisite(true);
             return;
         }
         if (key.equals("charging_animation_enabled") && !enabled && preferences.getBoolean("charging_always_on_enabled")) {
-            modal.show(s("charging_animation"), activity.getString(R.string.ui_charging_pause_always_confirm),
-                    new String[]{s("confirm"), s("cancel")},
-                    new Runnable[]{() -> applyToggle(key, method, false, null), null});
+            modal.showGuide(s("charging_animation"), activity.getString(R.string.ui_charging_pause_always_confirm),
+                    activity.getString(R.string.setting_close_anyway), () -> applyToggle(key, method, false, null));
             return;
         }
         applyToggle(key, method, enabled, null);
+    }
+
+    private void openChargingPrerequisite(boolean enableAlwaysOn) {
+        modal.showGuideToggle(enableAlwaysOn ? s("charging_always_on") : s("charging_animation"),
+                activity.getString(enableAlwaysOn ? R.string.setting_enable_charging_with_always
+                        : R.string.ui_charging_always_paused),
+                s("charging_animation"), preferences.getBoolean("charging_animation_enabled"), () -> {
+                    if (enableAlwaysOn) {
+                        boolean previous = preferences.getBoolean("charging_always_on_enabled");
+                        applyToggle("charging_animation_enabled", "toggleChargingService", true, null,
+                                () -> preferences.putBoolean("charging_always_on_enabled", true),
+                                () -> preferences.putBoolean("charging_always_on_enabled", previous));
+                    } else applyToggle("charging_animation_enabled", "toggleChargingService", true, null);
+                });
+    }
+
+    private void requestNotificationAccess(Runnable continuation) {
+        listenerContinuation = continuation;
+        if (!PermissionChecks.openSettings(activity, PermissionChecks.Item.LISTENER)) {
+            listenerContinuation = null;
+            toast(activity.getString(R.string.ui_permission_settings_unavailable));
+        }
+    }
+
+    private void guideNotificationAccess(String title, Runnable continuation) {
+        modal.showGuide(title, activity.getString(R.string.ui_notification_listener_missing),
+                activity.getString(R.string.ui_notification_open_listener), () -> requestNotificationAccess(continuation));
+    }
+
+    private void guideConnection(String title, Runnable continuation) {
+        modal.showGuide(title, activity.getString(R.string.ui_notification_connection_missing),
+                activity.getString(R.string.setting_connect), () -> {
+                    waitForConnection(continuation, false);
+                    connect();
+                });
+    }
+
+    private void waitForConnection(Runnable continuation, boolean needsShizukuShell) {
+        connectionContinuation = continuation;
+        resumeRequiresShizukuShell = needsShizukuShell;
+        connectionDeadline = android.os.SystemClock.uptimeMillis() + 30_000;
+    }
+
+    private void resumeWhenConnected(boolean ready) {
+        if (connectionContinuation == null) return;
+        if (android.os.SystemClock.uptimeMillis() > connectionDeadline) {
+            connectionContinuation = null;
+            return;
+        }
+        if (!ready || !resumed || modal.isVisible()
+                || resumeRequiresShizukuShell && !AiRearWallpaperSupport.shellReady(activity)) return;
+        Runnable next = connectionContinuation;
+        connectionContinuation = null;
+        next.run();
     }
 
     private void applyToggle(String key, String method, boolean enabled, Runnable afterSuccess) {
@@ -393,14 +453,17 @@ final class SettingsController {
 
     private void applyToggle(String key, String method, boolean enabled, Runnable afterSuccess,
             Runnable applyLinkedPreference, Runnable restoreLinkedPreference) {
+        Runnable retry = () -> applyToggle(key, method, enabled, afterSuccess, applyLinkedPreference, restoreLinkedPreference);
         if (enabled && key.equals("notification_service_enabled") && !listenerGranted()) {
             updateHome();
-            modal.show(s("permission_required"), s("notification_access_help"),
-                    new String[]{s("go_to_settings"), s("cancel")}, new Runnable[]{() -> action("openNotificationListenerSettings"), null});
+            guideNotificationAccess(s("notification_service"), retry);
             return;
         }
-        if (enabled && needsPrivilegeToEnable(method) && offerConnectionIfNeeded()) {
+        if (enabled && needsPrivilegeToEnable(method) && !activity.isTaskServiceReady()) {
             updateHome();
+            String title = key.equals("charging_animation_enabled") ? s("charging_animation")
+                    : key.equals("always_wakeup_enabled") ? s("always_wake_up") : s("notification_service");
+            guideConnection(title, retry);
             return;
         }
         boolean previous = preferences.getBoolean(key);
@@ -498,6 +561,7 @@ final class SettingsController {
             if (preferences.getBoolean("notification_service_enabled") && listenerGranted()) actionQuiet("startNotificationService", null);
         }
         updateHome();
+        resumeWhenConnected(ready);
     }
 
     private void readDisplay() {
@@ -520,15 +584,25 @@ final class SettingsController {
     }
 
     private void choosePrivilege() {
-        modal.show(activity.getString(R.string.privilege_source), activity.getString(R.string.privilege_source_help),
-                new String[]{"Shizuku", "Root", s("cancel")},
-                new Runnable[]{() -> selectPrivilege(PrivilegeMode.SHIZUKU), () -> selectPrivilege(PrivilegeMode.ROOT), null});
+        modal.showGuideChoices(activity.getString(R.string.privilege_source), activity.getString(R.string.privilege_source_help),
+                new String[]{"Shizuku", "Root"},
+                new Runnable[]{() -> selectPrivilege(PrivilegeMode.SHIZUKU), () -> selectPrivilege(PrivilegeMode.ROOT)},
+                TaskServiceManager.isRoot(activity) ? 1 : 0);
     }
-    private void selectPrivilege(PrivilegeMode mode) {
+    private void selectPrivilege(PrivilegeMode mode) { selectPrivilege(mode, null); }
+
+    private void selectPrivilege(PrivilegeMode mode, Runnable after) {
+        int origin = page;
         TaskServiceManager.switchMode(activity, mode, error -> {
             if (destroyed) return;
-            if (error != null) toast(activity.getString("busy".equals(error) ? R.string.privilege_switch_busy : R.string.privilege_switch_failed));
-            else { displayRead = false; restoringServices = false; }
+            if (error != null) {
+                connectionContinuation = null;
+                toast(activity.getString("busy".equals(error) ? R.string.privilege_switch_busy : R.string.privilege_switch_failed));
+            } else {
+                displayRead = false;
+                restoringServices = false;
+                if (after != null && resumed && page == origin && !activity.isTaskServiceReady()) after.run();
+            }
             refreshStatus();
         });
         refreshStatus();
@@ -684,76 +758,115 @@ final class SettingsController {
                 labels, choices, RearNotificationExitMode.read(activity).ordinal());
     }
 
-    private void showNotificationClickAction() {
-        NotificationTapAction[] modes = {
-                NotificationTapAction.MAIN, NotificationTapAction.REAR,
-                NotificationTapAction.REAR_IDLE, NotificationTapAction.DISMISS
-        };
-        String[] labels = new String[modes.length + 1];
-        Runnable[] choices = new Runnable[labels.length];
+    private void showNotificationClickAction() { showNotificationClickAction(false, null); }
+
+    private void showNotificationClickAction(boolean rearOnly, Runnable after) {
+        NotificationTapAction[] modes = rearOnly
+                ? new NotificationTapAction[]{NotificationTapAction.REAR, NotificationTapAction.REAR_IDLE}
+                : new NotificationTapAction[]{NotificationTapAction.MAIN, NotificationTapAction.REAR,
+                    NotificationTapAction.REAR_IDLE, NotificationTapAction.DISMISS};
+        String[] labels = new String[modes.length];
+        Runnable[] choices = new Runnable[modes.length];
         NotificationTapAction saved = preferences.notificationClickAction();
         int selected = -1;
         for (int i = 0; i < modes.length; i++) {
             NotificationTapAction mode = modes[i];
             labels[i] = activity.getString(mode.label);
-            choices[i] = () -> setNotificationClickAction(mode);
+            choices[i] = mode.usesRear() && !supportsRearNotificationClick() ? null
+                    : () -> setNotificationClickAction(mode, after);
             if (mode == saved) selected = i;
         }
-        labels[modes.length] = s("cancel");
-        modal.showChoice(s("notification_click_action"), s("notification_click_action_help"), labels, choices, selected);
+        modal.showGuideChoices(activity.getString(R.string.setting_notification_action),
+                rearOnly ? activity.getString(R.string.setting_notification_global_action) : s("notification_click_action_help"),
+                labels, choices, selected);
     }
 
-    private void setNotificationClickAction(NotificationTapAction mode) {
-        if (mode == NotificationTapAction.DISMISS) {
+    private void setNotificationClickAction(NotificationTapAction mode, Runnable after) {
+        if (mode.usesRear() && !supportsRearNotificationClick()) return;
+        Runnable save = () -> {
             saveNotificationClickAction(mode);
-            return;
-        }
-        if (mode.usesRear() && !supportsRearNotificationClick()) {
-            modal.show(s("notification_click_action"),
-                    activity.getString(R.string.ui_notification_click_rear_unsupported),
-                    new String[]{s("confirm")}, new Runnable[]{null});
-            return;
-        }
-        if (!checkNotificationClickAccess()) return;
-        if (preferences.getBoolean("notification_service_enabled")) {
-            saveNotificationClickAction(mode);
-            return;
-        }
-        modal.show(s("notification_click_action"), activity.getString(R.string.ui_notification_click_enable_service_confirm),
-                new String[]{s("confirm"), s("cancel")}, new Runnable[]{() -> {
-                    if (!checkNotificationClickAccess()) return;
-                    applyToggle("notification_service_enabled", "toggleNotificationService", true,
-                            () -> saveNotificationClickAction(mode));
-                }, null});
-    }
-
-    private boolean checkNotificationClickAccess() {
+            if (after != null) after.run();
+        };
+        if (mode == NotificationTapAction.DISMISS) { save.run(); return; }
+        Runnable retry = () -> setNotificationClickAction(mode, after);
+        String title = activity.getString(R.string.setting_notification_action);
         if (!listenerGranted()) {
-            modal.show(s("permission_required"), s("notification_access_help"),
-                    new String[]{s("go_to_settings"), s("cancel")},
-                    new Runnable[]{() -> action("openNotificationListenerSettings"), null});
-            return false;
-        }
-        if (offerConnectionIfNeeded()) return false;
-        if (!activity.isTaskServiceReady()) {
-            toast(activity.getString(R.string.ui_notification_click_paused_connection));
-            return false;
-        }
-        return true;
+            guideNotificationAccess(title, retry);
+        } else if (!activity.isTaskServiceReady()) {
+            guideConnection(title, retry);
+        } else if (!preferences.getBoolean("notification_service_enabled")) {
+            modal.showGuideToggle(title, activity.getString(R.string.setting_enable_notifications_with_choice,
+                    activity.getString(mode.label)), s("notification_service"), false,
+                    () -> applyToggle("notification_service_enabled", "toggleNotificationService", true, save));
+        } else save.run();
     }
 
     private boolean supportsRearNotificationClick() {
         return BuildConfig.VIRTUAL_CAST_ENABLED && Build.VERSION.SDK_INT >= 33;
     }
 
-    private String notificationClickStatus(NotificationTapAction mode) {
-        if (!listenerGranted()) return activity.getString(R.string.ui_notification_click_paused_access);
+    private void guideLockedHome(String pkg) {
+        AppPickerModel current = picker;
+        if (current == null || !current.isLockedHomeCandidate(pkg)) return;
+        Runnable next = () -> { if (picker == current) guideLockedHome(pkg); };
+        SettingRecovery recovery = notificationClickRecovery(true, next);
+        if (recovery == null) {
+            current.confirmLockedHome(pkg);
+        } else if (recovery.getAction() != null) {
+            if (recovery.getOpensControl()) {
+                recovery.getAction().run();
+            } else {
+                modal.showGuide(s("notification_apps"), recovery.getReason(), recovery.getLabel(), recovery.getAction());
+            }
+        }
+    }
+
+    private SettingRecovery notificationClickRecovery(boolean locked) { return notificationClickRecovery(locked, null); }
+
+    private SettingRecovery notificationClickRecovery(boolean locked, Runnable after) {
+        final String title = activity.getString(R.string.setting_notification_action);
+        if (locked && !AiRearWallpaperSupport.supported()) return null;
+        if (!listenerGranted()) return new SettingRecovery(activity.getString(R.string.ui_notification_listener_missing),
+                activity.getString(R.string.ui_notification_open_listener), () -> requestNotificationAccess(after));
+        if (locked && TaskServiceManager.isRoot(activity)) {
+            return new SettingRecovery(activity.getString(R.string.ui_notification_locked_home_shizuku_required),
+                    activity.getString(R.string.setting_switch_to_shizuku), after == null ? () -> {
+                        modal.showGuide(activity.getString(R.string.privilege_source),
+                                activity.getString(R.string.ui_notification_locked_home_shizuku_required),
+                                activity.getString(R.string.setting_switch_to_shizuku),
+                                () -> selectPrivilege(PrivilegeMode.SHIZUKU, this::connect));
+                    } : () -> {
+                        waitForConnection(after, true);
+                        selectPrivilege(PrivilegeMode.SHIZUKU, this::connect);
+                    });
+        }
+        if (!activity.isTaskServiceReady()) return new SettingRecovery(activity.getString(R.string.ui_notification_connection_missing),
+                activity.getString(R.string.setting_connect), () -> {
+                    waitForConnection(after, locked);
+                    connect();
+                });
+        if (locked && !AiRearWallpaperSupport.shellReady(activity))
+            return new SettingRecovery(activity.getString(R.string.ui_notification_locked_home_shizuku_required),
+                    activity.getString(R.string.setting_setup_shizuku), () -> {
+                        waitForConnection(after, true);
+                        if (!PermissionChecks.openSettings(activity, PermissionChecks.Item.SHIZUKU)) {
+                            connectionContinuation = null;
+                            toast(activity.getString(R.string.ui_permission_settings_unavailable));
+                        }
+                    });
         if (!preferences.getBoolean("notification_service_enabled"))
-            return activity.getString(R.string.ui_notification_click_paused_service);
-        if (!activity.isTaskServiceReady()) return activity.getString(R.string.ui_notification_click_paused_connection);
-        if (mode.usesRear() && !supportsRearNotificationClick())
-            return activity.getString(R.string.ui_notification_click_rear_unsupported);
-        return "";
+            return new SettingRecovery(s("notification_click_paused_service"), activity.getString(R.string.setting_enable_service),
+                    () -> showNotificationServicePrerequisite(title, after), true);
+        if (locked && !preferences.notificationClickAction().usesRear())
+            return new SettingRecovery(activity.getString(R.string.setting_locked_needs_rear), activity.getString(R.string.setting_change_notification_action),
+                    () -> showNotificationClickAction(true, after), true);
+        return null;
+    }
+
+    private void showNotificationServicePrerequisite(String title, Runnable after) {
+        modal.showGuideToggle(title, activity.getString(R.string.ui_notification_click_paused_service),
+                s("notification_service"), preferences.getBoolean("notification_service_enabled"),
+                () -> applyToggle("notification_service_enabled", "toggleNotificationService", true, after));
     }
 
     private void saveNotificationClickAction(NotificationTapAction action) {
@@ -795,26 +908,14 @@ final class SettingsController {
 
     private void showUri() {
         uriConflicts.refresh();
-        String uri = BuildConfig.URI_SCHEME + "://switch?current=1";
-        modal.show(s("uri_title"), uriMessage(), new String[]{s("uri_copy"), s("cancel")}, new Runnable[]{() -> {
-            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(ClipData.newPlainText("ReMRSS URI", uri)); toast(s("copied"));
-        }, null});
-    }
-
-    private String uriMessage() {
-        String warning = uriConflictApps.isEmpty() ? "" : s("uri_conflict_title") + "\n" + s("uri_conflict_details")
-                .replace("{0}", s("uri_conflict_help").replace("{0}", BuildConfig.URI_SCHEME + "://"))
-                .replace("{1}", android.text.TextUtils.join("\n", uriConflictApps)).replace("{2}", activity.getPackageName()) + "\n\n";
-        return warning + BuildConfig.URI_SCHEME + "://switch?current=1\n" + BuildConfig.URI_SCHEME + "://return?current=1\n"
-                + BuildConfig.URI_SCHEME + "://screenshot\n" + BuildConfig.URI_SCHEME + "://config?dpi=300&rotation=0";
+        composeUi.showAutomationSheet();
     }
 
     private void updateUriConflicts(java.util.List<String> apps) {
         if (destroyed) return;
-        uriConflictApps = apps;
-        composeUi.updateUriConflict(!apps.isEmpty());
-        modal.updateMessage(s("uri_title"), uriMessage());
+        composeUi.updateUriConflict(apps.isEmpty() ? "" : s("uri_conflict_title") + "\n" + s("uri_conflict_details")
+                .replace("{0}", s("uri_conflict_help").replace("{0}", BuildConfig.URI_SCHEME + "://"))
+                .replace("{1}", android.text.TextUtils.join("\n", apps)).replace("{2}", activity.getPackageName()));
     }
 
     void action(String method) {

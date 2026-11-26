@@ -2,6 +2,7 @@ package top.zainzh.rearscreen
 
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.foundation.selection.selectable
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.*
@@ -79,6 +80,12 @@ class MiuixDialogUi(private val activity: ComponentActivity) {
     private data class Model(val title: String, val message: String, val labels: List<String>, val actions: List<Runnable?>,
         val number: Boolean = false, val min: Int = 1, val max: Int = Int.MAX_VALUE, val save: java.util.function.IntConsumer? = null, val pinned: Int = 0, val selectedChoice: Int? = null)
     private var model by mutableStateOf<Model?>(null)
+    private data class Guide(
+        val title: String, val reason: String, val labels: List<String>, val actions: List<Runnable?>,
+        val selected: Int? = null, val switchState: Boolean? = null,
+    )
+    private var guide by mutableStateOf<Guide?>(null)
+    private var guideShowing by mutableStateOf(false)
     private var showing by mutableStateOf(false)
     private var generation = 0L
     private var draft by mutableStateOf("")
@@ -89,32 +96,50 @@ class MiuixDialogUi(private val activity: ComponentActivity) {
         setContent { AppTheme { Render() } }
     }
     fun show(title: String, message: String, labels: Array<String>, actions: Array<Runnable?>) {
-        kind = null; generation++; model = Model(title, message, labels.toList(), actions.toList()); showing = true
+        guideShowing = false; kind = null; generation++; model = Model(title, message, labels.toList(), actions.toList()); showing = true
     }
     fun showChoice(title: String, message: String, labels: Array<String>, actions: Array<Runnable?>, selected: Int) {
+        guideShowing = false
         kind = null
         generation++
         model = Model(title, message, labels.toList(), actions.toList(), selectedChoice = selected)
         showing = true
     }
     fun showWithPinnedActions(title: String, message: String, labels: Array<String>, actions: Array<Runnable?>) {
-        kind = null; generation++; model = Model(title, message, labels.toList(), actions.toList(), pinned = minOf(2, labels.size)); showing = true
+        guideShowing = false; kind = null; generation++; model = Model(title, message, labels.toList(), actions.toList(), pinned = minOf(2, labels.size)); showing = true
     }
     fun number(kind: String, title: String, help: String, value: Int, min: Int, max: Int, save: java.util.function.IntConsumer, reset: Runnable?) {
-        this.kind = kind; draft = value.toString(); error = false
+        guideShowing = false; this.kind = kind; draft = value.toString(); error = false
         val labels = mutableListOf(NativeStrings.get(activity, "apply"), NativeStrings.get(activity, "cancel"))
         val actions = mutableListOf<Runnable?>(null, null)
         if (reset != null) { labels += NativeStrings.get(activity, "reset_dpi"); actions += reset }
         generation++; model = Model(title, help, labels, actions, true, min, max, save); showing = true
     }
+    fun showGuide(title: String, reason: String, label: String, action: Runnable) =
+        publishGuide(Guide(title, reason, listOf(label), listOf(action)))
+
+    fun showGuideToggle(title: String, reason: String, label: String, checked: Boolean, action: Runnable) =
+        publishGuide(Guide(title, reason, listOf(label), listOf(action), switchState = checked))
+
+    fun showGuideChoices(title: String, reason: String, labels: Array<String>, actions: Array<Runnable?>, selected: Int) =
+        publishGuide(Guide(title, reason, labels.toList(), actions.toList(), selected = selected))
+
+    private fun publishGuide(next: Guide) {
+        showing = false
+        kind = null
+        generation++
+        guide = next
+        guideShowing = true
+    }
+
     fun restoreDraft(value: String) { draft = value }
     fun updateMessage(title: String, message: String) { model?.takeIf { it.title == title }?.let { model = it.copy(message = message) } }
     fun saveState(bundle: Bundle) {
         if (showing && model?.number == true) { bundle.putString("native_number_kind", kind); bundle.putString("native_number_draft", draft) }
     }
-    fun isShowing(title: String): Boolean = showing && model?.title == title
-    fun isVisible(): Boolean = showing
-    fun dismiss() { showing = false }
+    fun isShowing(title: String): Boolean = (showing && model?.title == title) || (guideShowing && guide?.title == title)
+    fun isVisible(): Boolean = showing || guideShowing
+    fun dismiss() { showing = false; guideShowing = false }
 
     private fun invoke(current: Model, index: Int, sessionGeneration: Long) {
         if (!showing || generation != sessionGeneration) return
@@ -159,6 +184,41 @@ class MiuixDialogUi(private val activity: ComponentActivity) {
         for (index in firstInBody until current.labels.size) DialogAction(current, index, sessionGeneration)
     }
     @Composable private fun Render() {
+        val guidance = guide
+        SettingGuideSheet(guideShowing, guidance?.title.orEmpty(), guidance?.reason.orEmpty(),
+            onDismiss = { if (guide === guidance) dismiss() }) {
+            if (guidance != null) key(guidance) {
+                fun run(index: Int) {
+                    if (!guideShowing || guide !== guidance) return
+                    dismiss()
+                    guidance.actions[index]?.run()
+                }
+                when {
+                    guidance.switchState != null -> {
+                        SettingGuideToggle(guidance.labels[0], guidance.switchState, Modifier.testTag("modal_action_0")) {
+                            if (it != guidance.switchState) run(0)
+                        }
+                        TextButton(NativeStrings.get(activity, "cancel"), { dismiss() },
+                            Modifier.fillMaxWidth().testTag("modal_action_1"), minHeight = 48.dp)
+                    }
+                    guidance.selected != null -> {
+                        AppCard {
+                            guidance.labels.forEachIndexed { index, label ->
+                                if (index > 0) AppDivider()
+                                val selected = guidance.selected == index
+                                val active = guidance.actions[index] != null
+                                AppRow(label, null, Modifier.testTag("modal_action_$index").selectable(selected,
+                                    enabled = active, role = Role.RadioButton, onClick = { run(index) }),
+                                    enabled = active, trailing = {
+                                        RadioButton(selected, onClick = null, modifier = Modifier.clearAndSetSemantics { })
+                                    })
+                            }
+                        }
+                    }
+                    else -> SettingGuideDecision(guidance.labels[0], { run(0) }, ::dismiss)
+                }
+            }
+        }
         val current = model
         val renderGeneration = generation
         val focusManager = LocalFocusManager.current

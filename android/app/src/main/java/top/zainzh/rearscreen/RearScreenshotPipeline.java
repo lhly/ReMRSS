@@ -13,6 +13,7 @@ import java.util.UUID;
 
 /** Capture first, then compose and publish; a failed shell must never lose a valid raw capture. */
 final class RearScreenshotPipeline {
+    static final String SAVE_LOCATION = "Pictures/RearDisplay";
     enum Result { ORIGINAL, SHELL, SHELL_AND_ORIGINAL, ORIGINAL_FALLBACK, SHELL_ORIGINAL_FAILED }
     interface Progress { void preparingShell(); }
     interface ShellLoader { RearShellRepository.Asset load(String style, String color) throws Exception; }
@@ -100,7 +101,7 @@ final class RearScreenshotPipeline {
         values.put(MediaStore.Images.Media.DISPLAY_NAME, "RD_" + System.currentTimeMillis() + "_"
                 + UUID.randomUUID().toString().substring(0, 8) + (shell ? "_shell" : "") + ".png");
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-        values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/RearDisplay");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, SAVE_LOCATION);
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri uri = context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IOException("Cannot create screenshot in media library");

@@ -204,6 +204,7 @@ internal class AiRearWallpaperEditor(
     private var apps by mutableStateOf(emptyList<AiRearApp>())
     private var loadingApps by mutableStateOf(true)
     private var appearance by mutableStateOf(false)
+    private var dependencyGuide by mutableStateOf<AiRearStudioAction?>(null)
     private var shortcutOverlay by mutableStateOf<ShortcutOverlay?>(null)
     private var shortcutSlot by mutableIntStateOf(-1)
 
@@ -242,6 +243,9 @@ internal class AiRearWallpaperEditor(
     private val lifecycle = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) {
             allowUnlocked = AiRearWallpaperSupport.unlockedLaunchEnabled(activity)
+            if (service == null && AiRearWallpaperSupport.shellReady(activity)) {
+                TaskServiceManager.acquire(activity, connection)
+            }
             refreshThemes()
         }
     }
@@ -309,10 +313,11 @@ internal class AiRearWallpaperEditor(
     }
 
     val canNavigateBack get() =
-        !applying && !preparing && !appearance && confirmReplace == null && shortcutOverlay == null
+        !applying && !preparing && !appearance && confirmReplace == null && shortcutOverlay == null && dependencyGuide == null
 
     fun consumeBack(): Boolean = when {
         applying || preparing -> true
+        dependencyGuide != null -> { dependencyGuide = null; true }
         confirmReplace != null -> { confirmReplace = null; true }
         appearance -> { appearance = false; true }
         shortcutOverlay != null -> { shortcutOverlay = null; true }
@@ -770,6 +775,13 @@ internal class AiRearWallpaperEditor(
                     AiRearStudioAction.PREPARE -> prepareShortcuts()
                     AiRearStudioAction.DISARM -> RearWallpaperStandby.disarm()
                     AiRearStudioAction.RESTORE -> changeWallpaper(true)
+                    AiRearStudioAction.RECOVER_CONNECTION, AiRearStudioAction.RECOVER_VIRTUAL -> dependencyGuide = action
+                    AiRearStudioAction.VIEW_THEME -> openModManagement(id)
+                    AiRearStudioAction.EDIT_BINDINGS -> if (id != null) navigate(WALLPAPER_SHORTCUTS_ROUTE)
+                        else {
+                            shortcutSlot = -1
+                            shortcutOverlay = ShortcutOverlay.ADD
+                        }
                 }
             },
             themeSelector = {
@@ -798,6 +810,32 @@ internal class AiRearWallpaperEditor(
             AppearanceSheet()
             ShortcutOverlays(appLookup)
         }
+        val guide = dependencyGuide
+        val virtualRecovery = guide == AiRearStudioAction.RECOVER_VIRTUAL
+        val root = TaskServiceManager.isRoot(activity)
+        val dismissGuide = { dependencyGuide = null }
+        SettingGuideSheet(guide != null, getString(if (virtualRecovery) R.string.setting_enable_virtual else R.string.setting_setup_shizuku),
+            getString(if (virtualRecovery) R.string.setting_prepare_needs_virtual
+                else if (root) R.string.setting_switch_to_shizuku_help else R.string.setting_setup_shizuku_help), dismissGuide) {
+            if (virtualRecovery) {
+                SettingGuideToggle(getString(R.string.rear_cast_mode_title), model.virtualCasting) { enabled ->
+                    if (enabled) {
+                        RearCastMode.setVirtual(activity, true)
+                        message = ""
+                        dismissGuide()
+                    }
+                }
+            } else if (guide != null) {
+                SettingGuideDecision(getString(if (root) R.string.setting_switch_to_shizuku else R.string.setting_setup_shizuku),
+                    apply = {
+                        dismissGuide()
+                        if (root) TaskServiceManager.switchMode(activity, PrivilegeMode.SHIZUKU) { error ->
+                            if (error == null) setupShizuku()
+                            else message = getString(R.string.privilege_switch_failed)
+                        } else setupShizuku()
+                    }, cancel = dismissGuide)
+            }
+        }
         val replacement = confirmReplace
         AiRearWallpaperReplaceDialog(
             show = replacement != null,
@@ -810,6 +848,22 @@ internal class AiRearWallpaperEditor(
                 }
             },
         )
+    }
+
+    private fun setupShizuku() {
+        if (AiRearWallpaperSupport.shellReady(activity)) {
+            TaskServiceManager.acquire(activity, connection)
+            return
+        }
+        val requested = runCatching {
+            if (rikka.shizuku.Shizuku.pingBinder() && rikka.shizuku.Shizuku.getUid() == 2000 &&
+                rikka.shizuku.Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                rikka.shizuku.Shizuku.requestPermission(701)
+                true
+            } else false
+        }.getOrDefault(false)
+        if (!requested && !PermissionChecks.openSettings(activity, PermissionChecks.Item.SHIZUKU))
+            message = getString(R.string.ui_permission_settings_unavailable)
     }
 
     @Composable

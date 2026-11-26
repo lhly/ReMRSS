@@ -5,9 +5,11 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.util.Base64
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -119,6 +121,39 @@ class ModSettingsCoverGuidanceTest {
             if (!authorWasTrusted) runCatching { ModPackageStore.revokeAuthorTrust(context, verified.authorFingerprint) }
             assertEquals("normal test-host inventory is restored after fixture teardown", beforeMods, ModPackageStore.list(context))
             assertEquals(authorWasTrusted, ModPackageStore.isAuthorTrusted(context, verified.authorFingerprint))
+        }
+    }
+
+    @Test fun disabledModOffersAnEnableSwitchWithoutChangingItOnBack() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val archive = instrumentation.context.assets.open("platform/mods/scene-info.zip").use { it.readBytes() }
+        val pkg = ModPackageReader.read(archive.inputStream())
+        val authorWasTrusted = ModPackageStore.isAuthorTrusted(context, pkg.authorFingerprint)
+        check(ModPackageStore.installed(context, pkg.id) == null)
+        ModPackageStore.install(context, archive,
+            ModInstallDecision(pkg.authorFingerprint, pkg.requiredCapabilities.map { it.name }.toSet()))
+        try {
+            ActivityScenario.launch(ModSettingsActivity::class.java).use { scenario ->
+                var enable = ""
+                scenario.onActivity { enable = it.getString(R.string.setting_mod_enable) }
+                openDetail(pkg.id)
+                compose.onNodeWithTag("mod_detail_scroll").performScrollToNode(hasTestTag("mod_config_${pkg.id}"))
+                compose.onNodeWithTag("mod_config_${pkg.id}").performClick()
+                compose.onNodeWithTag("setting_guide_sheet").assertIsDisplayed()
+                compose.onNode(hasText(enable) and isToggleable()).assertIsOff()
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                compose.onNodeWithTag("setting_guide_sheet").assertDoesNotExist()
+                assertTrue(ModPackageStore.installed(context, pkg.id)?.enabled == false)
+                compose.onNodeWithTag("mod_detail_scroll").performScrollToNode(hasTestTag("setting_recovery_link"))
+                compose.onNodeWithTag("setting_recovery_link").performClick()
+                compose.onNode(hasText(enable) and isToggleable()).assertIsOff().performClick()
+                compose.waitUntil(8_000) { ModPackageStore.installed(context, pkg.id)?.enabled == true }
+                compose.onNodeWithTag("mod_detail_scroll").assertIsDisplayed()
+            }
+        } finally {
+            ModPackageStore.uninstall(context, pkg.id)
+            if (!authorWasTrusted) ModPackageStore.revokeAuthorTrust(context, pkg.authorFingerprint)
         }
     }
 

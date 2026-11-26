@@ -84,19 +84,26 @@ class MiuixSettingsUi(
         fun proxy(enabled: Boolean)
         fun permissions()
         fun automation()
+        fun openNotificationAccess()
+        fun recoverVirtualCast()
+        fun recoverCharging()
     }
     private data class HomeState(
         val status: String = "check_shizuku", val summary: String = "connection_help",
         val action: String = "open_shizuku", val dpi: Int = 0, val rotation: Int = -1,
         val busy: Boolean = false, val values: Map<String, Boolean> = emptyMap(),
-    )
+    ) {
+        val connected get() = status == "connection_ready" || status == "privilege_root_ready"
+        val connecting get() = status in setOf("connection_binding", "privilege_root_authorizing", "privilege_switching")
+    }
     private data class SafeInsets(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0, val ime: Int = 0)
     private var state by mutableStateOf(HomeState())
-    private data class SettingsState(val selected: Int = 0, val listener: Boolean = false, val posting: Boolean = true,
+    private data class SettingsState(val selected: Int = 0, val listener: Boolean = false,
         val duration: Int = 8, val updates: String = "", val checking: Boolean = false, val proxy: Boolean = false,
         val neverAutoClose: Boolean = false, val openOnRear: Boolean = false,
         val showInRecents: Boolean = false, val lockedHomeExitLabel: String = "",
-        val notificationClickLabel: String = "", val notificationClickStatus: String = "")
+        val notificationClickLabel: String = "", val forwardingRecovery: SettingRecovery? = null,
+        val lockedRecovery: SettingRecovery? = null)
     private var settings by mutableStateOf(SettingsState())
     private var durationSheetVisible by mutableStateOf(false)
     private var durationValue by mutableIntStateOf(savedState?.getInt("notification_duration_draft_value", 10) ?: 10)
@@ -115,7 +122,10 @@ class MiuixSettingsUi(
     private val screenshotSettings = RearScreenshotPage(activity, savedState)
     private val densitySettings = DensityCompatibilityPage(activity, savedState)
     private val notificationDetailsLists = (20..21).associateWith { savedState.listState("notification_details_$it") }
-    private var uriConflict by mutableStateOf(false)
+    private var automationWarning by mutableStateOf("")
+    private val uriConflict get() = automationWarning.isNotEmpty()
+    private var automationOpen by mutableStateOf(savedState?.getBoolean("automation_sheet") == true)
+    private var automationVisit by mutableIntStateOf(0)
     private var navigationHeight by mutableIntStateOf(0)
     private var page by mutableIntStateOf(savedState?.getInt("native_page", 0)?.let {
         if (savedState.getInt("native_route_version", 0) >= 2) it
@@ -129,9 +139,14 @@ class MiuixSettingsUi(
 
     fun parentRoute(route: Int): Int? = wallpaperMods.parentRoute(route)
     fun canPreviewBack(): Boolean =
-        !(page == DENSITY_SETTINGS_ROUTE && densitySettings.searchOpen) && wallpaperMods.canPreviewBack()
-    fun consumeOwnedBack(): Boolean =
-        (page == DENSITY_SETTINGS_ROUTE && densitySettings.closeSearch()) || wallpaperMods.consumeOwnedBack()
+        !automationOpen && !(page == DENSITY_SETTINGS_ROUTE && densitySettings.searchOpen) && wallpaperMods.canPreviewBack()
+    fun consumeOwnedBack(): Boolean {
+        if (automationOpen) {
+            automationOpen = false
+            return true
+        }
+        return (page == DENSITY_SETTINGS_ROUTE && densitySettings.closeSearch()) || wallpaperMods.consumeOwnedBack()
+    }
 
     private val routeMotion = AppRouteMotion(activity, page, ::parentRoute)
     private val transitionPair get() = routeMotion.transitionPair
@@ -177,6 +192,7 @@ class MiuixSettingsUi(
                     navigation = { Navigation(pager, pair, progress) },
                     foreground = { SecondarySurfaces(pair, progress) },
                 )
+                AutomationCommandsSheet(automationOpen, automationWarning, automationVisit) { automationOpen = false }
             }
         }
     }
@@ -192,14 +208,20 @@ class MiuixSettingsUi(
     internal fun syncSettledPage(target: Int) {
         if (page in 0..3 && target in 0..3) page = target
     }
-    fun updateSettings(selected: Int, listener: Boolean, posting: Boolean, duration: Int, updates: String, checking: Boolean, proxy: Boolean,
+    fun updateSettings(selected: Int, listener: Boolean, duration: Int, updates: String, checking: Boolean, proxy: Boolean,
                        neverAutoClose: Boolean = false, openOnRear: Boolean = false,
                        showInRecents: Boolean = false, lockedHomeExitLabel: String = "",
-                       notificationClickLabel: String = "", notificationClickStatus: String = "") {
-        settings = SettingsState(selected, listener, posting, duration, updates, checking, proxy, neverAutoClose,
-            openOnRear, showInRecents, lockedHomeExitLabel, notificationClickLabel, notificationClickStatus)
+                       notificationClickLabel: String = "", forwardingRecovery: SettingRecovery? = null,
+                       lockedRecovery: SettingRecovery? = null) {
+        settings = SettingsState(selected, listener, duration, updates, checking, proxy, neverAutoClose,
+            openOnRear, showInRecents, lockedHomeExitLabel, notificationClickLabel, forwardingRecovery, lockedRecovery)
     }
-    fun updateUriConflict(conflict: Boolean) { uriConflict = conflict }
+    fun updateUriConflict(warning: String) { automationWarning = warning }
+    fun showAutomationSheet() {
+        automationVisit++
+        automationOpen = true
+    }
+    fun isAutomationOpen() = automationOpen
     fun showPage(target: Int) {
         val previous = page
         wallpaperMods.prepare(target)
@@ -219,6 +241,7 @@ class MiuixSettingsUi(
     fun saveState(bundle: Bundle) {
         wallpaperMods.save(bundle)
         bundle.putBoolean("notification_duration_sheet", durationSheetVisible)
+        bundle.putBoolean("automation_sheet", automationOpen)
         bundle.putInt("notification_duration_draft_value", durationValue)
         bundle.putBoolean("notification_duration_draft_minutes", durationUnitMinutes)
         bundle.putBoolean("notification_duration_draft_never", durationNeverAutoClose)
@@ -336,7 +359,7 @@ class MiuixSettingsUi(
                 100 -> AppPickerSlot(
                     model = if (active) picker else null,
                     snapshot = if (active) null else pickerExitSnapshot,
-                    lockedPausedReason = lockedHomePausedReason(),
+                    lockedRecovery = settings.lockedRecovery,
                 )
                 in 10..12 -> BackSubpage(route)
                 SCREENSHOT_SETTINGS_ROUTE -> screenshotSettings.Content({ actions.navigate(0) }, active)
@@ -400,7 +423,7 @@ class MiuixSettingsUi(
                     dark = dark,
                     status = state.status,
                     summary = state.summary,
-                    action = if (state.status == "connection_ready") "refresh" else state.action,
+                    action = state.action,
                 )
             }
             item("cast") { EntryCard("nav_cast", s(if (virtualRearCast) "nav_cast_virtual" else "nav_cast_direct"), "cast_settings_entry") { actions.navigate(10) } }
@@ -549,9 +572,7 @@ class MiuixSettingsUi(
                                         })
                                 }
                                 AppDivider()
-                                RearCameraGapBatteryToggle()
-                                AppDivider()
-                                RearCameraStatusToggle()
+                                RearCameraAreaSettings(virtual, actions::recoverVirtualCast)
                             }
                             Box(Modifier.fillMaxWidth().testTag("physical_settings_reveal")) {
                                 AppSettingsReveal(!virtual) {
@@ -583,25 +604,33 @@ class MiuixSettingsUi(
                             AppCard { SettingsToggle("proximity_sensor", "proximity_help", "proximity_sensor_enabled", "setProximitySensorEnabled") }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 AppSection(activity.getString(R.string.ui_wake_behavior))
-                                AppCard { WakeModeChoices() }
+                                AppCard {
+                                    WakeModeChoices()
+                                    if (state.values["always_wakeup_enabled"] == true && !state.connected)
+                                        SettingRecoveryLine(connectionRecovery(), Modifier.padding(horizontal = 18.dp, vertical = 3.dp))
+                                }
                                 Text(s("warning_burn_in"), Modifier.padding(horizontal = 16.dp), fontSize = 13.sp, color = AppPalette.secondary())
                             }
                         }
                     }
                     12 -> item("charging_options") {
                         AppCard {
-                            SettingsToggle("charging_animation", "charging_help", "charging_animation_enabled", "toggleChargingService")
-                            AppDivider()
                             val animationOn = state.values["charging_animation_enabled"] == true
                             val alwaysOn = state.values["charging_always_on_enabled"] == true
-                            val detail = when {
-                                animationOn -> s("charging_always_help")
-                                alwaysOn -> activity.getString(R.string.ui_charging_always_paused)
-                                else -> activity.getString(R.string.ui_charging_requires_animation)
+                            SettingsToggle("charging_animation", "charging_help", "charging_animation_enabled", "toggleChargingService")
+                            if (animationOn && !state.connected) {
+                                SettingRecoveryLine(connectionRecovery(), Modifier.padding(horizontal = 18.dp, vertical = 3.dp))
                             }
-                            AppToggle(s("charging_always_on"), detail, alwaysOn,
-                                modifier = Modifier.testTag("charging_always_on_enabled"),
+                            AppDivider()
+                            val recovery = if (alwaysOn && !animationOn) {
+                                SettingRecovery(activity.getString(R.string.ui_charging_always_paused),
+                                    activity.getString(R.string.setting_enable_charging), Runnable(actions::recoverCharging), true)
+                            } else null
+                            AppToggle(s("charging_always_on"), if (recovery != null) null else
+                                if (animationOn) s("charging_always_help") else activity.getString(R.string.ui_charging_requires_animation),
+                                alwaysOn, modifier = Modifier.testTag("charging_always_on_enabled"),
                                 onChange = { actions.toggle("charging_always_on_enabled", "setChargingAlwaysOnEnabled", it) })
+                            recovery?.let { SettingRecoveryLine(it, Modifier.padding(horizontal = 18.dp, vertical = 3.dp)) }
                         }
                     }
                 }
@@ -613,41 +642,104 @@ class MiuixSettingsUi(
         wallpaperMods.ModTab(modifier, modulesList, tailPadding, active, heading = { PageTitle(s("nav_modules")) })
     }
 
-    private fun lockedHomePausedReason(): String = settings.notificationClickStatus.ifEmpty {
-        if (settings.openOnRear) "" else activity.getString(R.string.ui_notification_locked_home_paused_action)
-    }
+    private fun connectionRecovery() = SettingRecovery(
+        if (state.connecting) s(state.status) else activity.getString(R.string.ui_notification_connection_missing),
+        if (state.connecting) null else s(state.action),
+        if (state.connecting) null else Runnable(actions::connect),
+    )
 
     @Composable private fun Notifications(modifier: Modifier, tailPadding: Dp) {
         LazyColumn(modifier.testTag("notifications_list"), state = notificationsList,
             contentPadding = PaddingValues(20.dp, 22.dp, 20.dp, tailPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item("title") { PageTitle(s("notifications_title"), s("notifications_subtitle")) }
+            item("title") { PageTitle(s("notifications_title")) }
+            item("service") { NotificationServiceCard() }
+            item("behavior") {
+                AppCard {
+                    AppRow(activity.getString(R.string.setting_notification_action), null,
+                        Modifier.testTag("notification_click_action_entry"), action = actions::clickAction,
+                        value = settings.notificationClickLabel)
+                    if (AiRearWallpaperSupport.supported() && settings.openOnRear) {
+                        AppDivider()
+                        AppRow(activity.getString(R.string.ui_locked_home_exit_title), null,
+                            modifier = Modifier.testTag("notification_locked_home_exit_mode"),
+                            action = actions::lockedHomeExitMode, value = settings.lockedHomeExitLabel)
+                    }
+                }
+            }
             item("delivery") {
                 AppCard {
-                    SettingsToggle("notification_service", "notification_help", "notification_service_enabled", "toggleNotificationService")
-                    AppDivider()
                     AppRow(s("notification_apps"), s("selected_count").replace("{0}", settings.selected.toString()),
                         modifier = Modifier.testTag("notification_apps_entry"), action = actions::apps)
-                    if (AiRearWallpaperSupport.supported()) {
-                        val lockedHomePaused = lockedHomePausedReason()
-                        AppDivider()
-                        AppRow(activity.getString(R.string.ui_locked_home_exit_title),
-                            if (lockedHomePaused.isEmpty()) settings.lockedHomeExitLabel
-                            else "${settings.lockedHomeExitLabel}\n$lockedHomePaused",
-                            modifier = Modifier.testTag("notification_locked_home_exit_mode"),
-                            action = actions::lockedHomeExitMode)
-                    }
-                    AppDivider()
-                    AppRow(s("notification_access"), s("notification_access_help"), action = { actions.action("openNotificationListenerSettings") },
-                        value = s(if (settings.listener) "access_granted" else "access_pending"))
-                    if (!settings.posting) {
-                        AppDivider()
-                        AppRow(s("notification_permission"), s("notification_permission_help"), action = { actions.action("requestNotificationPermission") })
-                    }
                 }
             }
             item("privacy") { AppCard { AppRow(s("privacy_section"), null, action = { actions.navigate(20) }) } }
             item("rules") { AppCard { AppRow(s("notification_rules"), s("duration_help"),
                 Modifier.testTag("notification_rules_entry"), action = { actions.navigate(21) }) } }
+        }
+    }
+
+    @Composable private fun NotificationServiceCard() {
+        val enabled = state.values["notification_service_enabled"] == true
+        val connected = state.connected
+        val title: String
+        val detail: String?
+        val button: String?
+        val onButton: () -> Unit
+        when {
+            !settings.listener -> {
+                title = activity.getString(if (enabled) R.string.ui_notification_forwarding_paused
+                    else R.string.ui_notification_listener_missing)
+                detail = if (enabled) activity.getString(R.string.ui_notification_listener_missing) else null
+                button = activity.getString(R.string.ui_notification_open_listener)
+                onButton = actions::openNotificationAccess
+            }
+            enabled && !connected -> {
+                title = activity.getString(R.string.ui_notification_forwarding_paused)
+                detail = activity.getString(R.string.ui_notification_connection_missing)
+                button = if (state.connecting) null else s(state.action)
+                onButton = actions::connect
+            }
+            else -> {
+                title = if (enabled) activity.getString(R.string.ui_notification_forwarding_ready) else s("access_granted")
+                detail = if (enabled) null else s("notification_access")
+                button = activity.getString(R.string.ui_notification_manage_listener)
+                onButton = actions::openNotificationAccess
+            }
+        }
+        val blocked = !settings.listener || enabled && !connected
+        AppCard {
+            AppToggle(s("notification_service"), null, enabled,
+                modifier = Modifier.testTag("notification_service_switch")) {
+                actions.toggle("notification_service_enabled", "toggleNotificationService", it)
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (blocked) AppPalette.accent().copy(alpha = .07f) else AppPalette.background())
+                .padding(horizontal = 12.dp, vertical = 5.dp)) {
+                val status: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(modifier.padding(vertical = 5.dp).testTag("notification_forwarding_status")
+                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = AppPalette.text())
+                        detail?.let { Text(it, fontSize = 13.sp, color = AppPalette.secondary()) }
+                    }
+                }
+                val action: @Composable (Modifier) -> Unit = { modifier ->
+                    if (button != null) TextButton(button, onButton,
+                        modifier.testTag(if (!settings.listener) "notification_grant_listener" else "notification_status_action"),
+                        minHeight = 48.dp, colors = if (blocked) ButtonDefaults.textButtonColorsPrimary() else
+                            ButtonDefaults.textButtonColors().copy(color = Color.Transparent, textColor = AppPalette.accent()),
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp))
+                }
+                if (button != null && maxWidth / LocalDensity.current.fontScale < 270.dp) {
+                    Column { status(Modifier); action(Modifier.align(Alignment.End)) }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        status(Modifier.weight(1f))
+                        action(Modifier)
+                    }
+                }
+            }
         }
     }
 
@@ -658,6 +750,11 @@ class MiuixSettingsUi(
         AppPageContent(title, { actions.navigate(1) }, if (privacy) "notification_privacy_back" else "notification_rules_back", scrollState = list) { modifier, header ->
             LazyColumn(modifier.testTag(if (privacy) "notification_privacy_list" else "notification_rules_list"), state = list,
                 contentPadding = PaddingValues(20.dp, header + 12.dp, 20.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                settings.forwardingRecovery?.let { recovery ->
+                    item("forwarding_status") {
+                        SettingRecoveryLine(recovery, Modifier.padding(horizontal = 4.dp))
+                    }
+                }
                 item {
                     AppCard {
                         if (privacy) {
@@ -673,9 +770,6 @@ class MiuixSettingsUi(
                             AppDivider()
                             AppRow(s("notification_duration_title"), activity.getString(R.string.ui_notification_duration_scope), action = actions::duration,
                                 value = durationSummary(settings.duration))
-                            AppDivider()
-                            AppRow(s("notification_click_action"), settings.notificationClickStatus.ifEmpty { null }, action = actions::clickAction,
-                                value = settings.notificationClickLabel)
                         }
                     }
                 }

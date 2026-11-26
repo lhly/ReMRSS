@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_close_anyway">仍然關閉</string>
+    <string name="setting_enable_charging_with_always">開啟充電動畫，也會一併開啟恆亮。</string>
+    <string name="setting_connect">前往連線</string>
+    <string name="setting_notification_action">點通知後</string>
+    <string name="setting_notification_global_action">這會更改所有應用程式的通知點按行為。鎖定時開啟仍需逐一確認。</string>
+    <string name="setting_enable_notifications_with_choice">開啟通知服務後，將使用「%1$s」。</string>
+    <string name="setting_enable_service">開啟通知服務</string>
+    <string name="setting_locked_needs_rear">鎖定時開啟需要將點按行為設為在背螢幕開啟。</string>
+    <string name="setting_change_notification_action">改點按行為</string>
+    <string name="setting_enable_charging">開啟充電動畫</string>
+    <string name="setting_enable_virtual">開啟虛擬投放</string>
+    <string name="setting_prepare_needs_virtual">準備捷徑啟動需要虛擬投放，修改投放模式從下次投放生效。</string>
+    <string name="setting_setup_shizuku">設定 Shizuku</string>
+    <string name="setting_setup_shizuku_help">開啟或安裝 Shizuku，並允許 ReMRSS 連線。</string>
+    <string name="setting_edit_shortcuts">編輯捷徑</string>
+    <string name="setting_view_mod">查看 Mod</string>
+    <string name="setting_switch_to_shizuku_help">準備快捷啟動需要連接以 ADB 模式執行的 Shizuku。</string>
+    <string name="setting_switch_to_shizuku">切換至 Shizuku</string>
+    <string name="setting_screenshot_original_paused">開啟手機殼後才會同時儲存原圖。</string>
+    <string name="setting_mod_import_update">匯入更新</string>
+    <string name="setting_mod_required">啟用此 Mod 後可用。</string>
+    <string name="setting_mod_enable">啟用 Mod</string>
+    <string name="setting_mod_required_capability">請匯入新版本並審查所需能力。</string>
+    <string name="setting_mod_author_untrusted">作者信任已撤銷。匯入新版本可重新審查。</string>
+    <string name="setting_mod_scene_missing">需要允許此 Mod 顯示至背屏。</string>
+    <string name="setting_camera_virtual_only">鏡頭區資訊僅在虛擬投放時顯示。</string>
+</resources>

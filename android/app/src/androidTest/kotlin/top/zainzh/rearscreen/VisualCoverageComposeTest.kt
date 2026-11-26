@@ -728,7 +728,7 @@ class VisualCoverageComposeTest {
     }
 
     @Test fun captureModRearAvailabilityInDetails() {
-        val prefix = "remrss-validation-20261122-mod-rear-availability-r02"
+        val prefix = "remrss-validation-20261126-setting-recovery-r01-mod-rear"
         fun asset(name: String) = instrument.context.assets.open("platform/mods/$name").use { it.readBytes() }
         val unsupportedZip = asset("generic-counter.zip")
         val supportedZip = optionalRearSceneTestArchive(asset("config-derived-counter.zip"))
@@ -772,20 +772,24 @@ class VisualCoverageComposeTest {
                         }
 
                         showRear()
-                        rear.assertIsDisplayed().assertHasNoClickAction()
-                        label("在「能力与权限」开启「背屏显示」，再启用 Mod。").assertIsDisplayed()
+                        rear.assertIsDisplayed().assertHasClickAction().performClick()
+                        tag("setting_guide_sheet").assertIsDisplayed()
+                        compose.onNode(hasText(grantTitle) and isToggleable() and hasAnyAncestor(hasTestTag("setting_guide_sheet"))).assertIsOff()
                         capture("$prefix-$mode-needs-both")
-                        scrollToTitle(grantTitle)
-                        label("$grantTitle v1").assertDoesNotExist()
-                        label(grantTitle).assertIsOff().performTouchInput { click() }
-                        waitForGrant(true)
-                        label(grantTitle).assertIsOn()
-
+                        back()
+                        check(!ModPackageStore.installed(target, supported.id)!!.enabled)
+                        check(capability !in ModPackageStore.installed(target, supported.id)!!.grantedCapabilities)
                         showRear()
-                        rear.assertHasNoClickAction()
-                        label("打开上方「启用」开关。").assertIsDisplayed()
-                        scrollToTitle("启用")
-                        label("启用").performTouchInput { click() }
+                        details.performScrollToNode(hasTestTag("setting_recovery_link") and hasText(grantTitle))
+                        compose.onNode(hasTestTag("setting_recovery_link") and hasText(grantTitle)).performClick()
+                        compose.onNode(hasText(grantTitle) and isToggleable() and hasAnyAncestor(hasTestTag("setting_guide_sheet"))).assertIsOff().performClick()
+                        waitForGrant(true)
+                        val enableLabel = host.getString(R.string.setting_mod_enable)
+                        val enableLink = hasTestTag("setting_recovery_link") and hasText(enableLabel)
+                        details.performScrollToNode(enableLink)
+                        compose.onNode(enableLink).performClick()
+                        tag("setting_guide_sheet").assertIsDisplayed()
+                        compose.onNode(hasText(enableLabel) and isToggleable()).assertIsOff().performClick()
                         compose.waitUntil(8_000) { ModPackageStore.installed(target, supported.id)?.enabled == true }
                         showRear()
                         rear.assertIsDisplayed().assertHasClickAction().assertIsEnabled()
@@ -797,8 +801,9 @@ class VisualCoverageComposeTest {
                         label(grantTitle).performTouchInput { click() }
                         waitForGrant(false)
                         showRear()
-                        rear.assertHasNoClickAction()
-                        label("在「能力与权限」开启「背屏显示」。").assertIsDisplayed()
+                        rear.assertHasClickAction()
+                        details.performScrollToNode(hasTestTag("setting_recovery_link") and hasText(grantTitle))
+                        compose.onNode(hasTestTag("setting_recovery_link") and hasText(grantTitle)).assertIsDisplayed()
                         capture("$prefix-$mode-needs-grant")
                         tag("mod_detail_back").performTouchInput { click() }
                         tag("main_navigation").assertIsDisplayed()
@@ -1867,10 +1872,12 @@ class VisualCoverageComposeTest {
             inList("notifications_list", text("privacy_section")); await(hasTestTag("notification_privacy_back")); capture("07-privacy")
             tag("notification_privacy_back").performClick(); await(hasTestTag("notifications_list"))
             inList("notifications_list", text("notification_rules")); await(hasTestTag("notification_rules_back")); capture("08-rules")
-            label(text("notification_click_action")).performScrollTo().performClick()
-            capture("09-alert-click"); back()
             label(text("notification_duration_title")).performScrollTo().performClick()
             capture("10-duration"); back()
+            tag("notification_rules_back").performClick(); await(hasTestTag("notifications_list"))
+            toTag("notifications_list", "notification_click_action_entry")
+            tag("notification_click_action_entry").performClick()
+            capture("09-alert-click"); back()
         }) }
         page("tabs-settings") { open(MainActivity::class.java, {
             tab("nav_modules"); capture("11-modules")
@@ -1917,10 +1924,10 @@ class VisualCoverageComposeTest {
         page("screenshot") { open(FixtureRearScreenshotActivity::class.java, {
             if (!RearScreenshotPreferences.read(host).shell) label(res(R.string.rear_screenshot_shell)).performClick()
             tag("screenshot_style").assertExists(); capture("23-screenshot-tool")
-            toTag("screenshot_scroll", "screenshot_style"); tag("screenshot_style").performClick()
-            capture("23-screenshot-style"); back()
-            toTag("screenshot_scroll", "screenshot_color"); tag("screenshot_color").performClick()
-            capture("23-screenshot-color"); back()
+            toTag("screenshot_scroll", "screenshot_style_half"); tag("screenshot_style_half").performClick()
+            capture("23-screenshot-style")
+            toTag("screenshot_scroll", "screenshot_color_LG"); tag("screenshot_color_LG").performClick()
+            capture("23-screenshot-color")
             val preview = host.getString(R.string.rear_screenshot_preview)
             findIn("screenshot_scroll", preview)
             capture("23-screenshot-preview")

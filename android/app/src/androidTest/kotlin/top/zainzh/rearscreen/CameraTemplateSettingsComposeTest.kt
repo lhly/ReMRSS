@@ -35,6 +35,8 @@ class CameraTemplateSettingsComposeTest {
         val keys = listOf(RearCameraGapPreferences.ENABLED, RearCameraGapPreferences.STATUS_ENABLED)
         val saved = keys.associateWith { preferences.all[it] }
         val device = mutableStateOf("pandora")
+        val virtual = mutableStateOf(true)
+        var recovered = false
         val titles = listOf(context.getString(R.string.camera_gap_battery_title), context.getString(R.string.camera_status_title))
         val note = context.getString(R.string.camera_area_template_unverified)
         try {
@@ -44,9 +46,7 @@ class CameraTemplateSettingsComposeTest {
                     setContent { AppTheme {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
                             AppCard {
-                                RearCameraGapBatteryToggle(device.value)
-                                AppDivider()
-                                RearCameraStatusToggle(device.value)
+                                RearCameraAreaSettings(virtual.value, { recovered = true }, device.value)
                             }
                         }
                     } }
@@ -62,7 +62,14 @@ class CameraTemplateSettingsComposeTest {
                 compose.onAllNodesWithText(note, substring = true).assertCountEquals(if (model in listOf("popsicle", "unknown")) 0 else 2)
                 if (model == "pandora") {
                     titles.forEach { compose.onNode(hasText(it) and isToggleable()).performScrollTo().performClick().assertIsOn() }
-                    compose.runOnIdle { assertTrue(RearCameraGapPreferences.enabled(context)); assertTrue(RearCameraGapPreferences.statusEnabled(context)) }
+                    compose.runOnIdle {
+                        assertTrue(RearCameraGapPreferences.enabled(context))
+                        assertTrue(RearCameraGapPreferences.statusEnabled(context))
+                        virtual.value = false
+                    }
+                    compose.onNodeWithTag("setting_recovery_link").performScrollTo().performClick()
+                    compose.runOnIdle { assertTrue(recovered); virtual.value = true }
+                    compose.onNodeWithTag("setting_recovery_link").assertDoesNotExist()
                 }
                 val suffix = InstrumentationRegistry.getArguments().getString("snapshot", "default")!!.replace(Regex("[^A-Za-z0-9_-]"), "")
                 val bitmap = inst.uiAutomation.takeScreenshot()

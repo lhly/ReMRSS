@@ -89,7 +89,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 
-internal enum class AiRearStudioAction { APPEARANCE, PICK_WORK, REPLACE, PREPARE, DISARM, RESTORE }
+internal enum class AiRearStudioAction {
+    APPEARANCE, PICK_WORK, REPLACE, PREPARE, DISARM, RESTORE, RECOVER_CONNECTION, RECOVER_VIRTUAL, EDIT_BINDINGS, VIEW_THEME,
+}
 internal data class AiRearStudioWork(val title: String, val detail: String)
 
 internal data class AiRearPreviewShortcuts(
@@ -280,7 +282,7 @@ internal data class AiRearStudioModel(
             }))
         Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StudioStatus(model)
+            StudioStatus(model, action)
             when {
                 model.installed -> AppActionPair(
                     stringResource(R.string.ai_rear_restore), { action(AiRearStudioAction.RESTORE) },
@@ -303,7 +305,7 @@ internal data class AiRearStudioModel(
     }
 }
 
-@Composable private fun StudioStatus(model: AiRearStudioModel) {
+@Composable private fun StudioStatus(model: AiRearStudioModel, action: (AiRearStudioAction) -> Unit) {
     val id = when {
         model.checkingWork -> R.string.ai_rear_checking_work
         model.applying -> if (model.installed) R.string.ai_rear_restoring else R.string.ai_rear_replacing
@@ -325,7 +327,20 @@ internal data class AiRearStudioModel(
     }
     val label = model.message.takeIf { !model.applying && !model.preparing && it.isNotBlank() }
         ?: stringResource(id)
-    Text(label, Modifier.testTag("ai_rear_status").semantics { liveRegion = LiveRegionMode.Polite },
+    val recovery = when {
+        model.busy || model.message.isNotBlank() -> null
+        id == R.string.ai_rear_theme_paused -> R.string.setting_view_mod to AiRearStudioAction.VIEW_THEME
+        id == R.string.ai_rear_connect -> R.string.setting_setup_shizuku to AiRearStudioAction.RECOVER_CONNECTION
+        id == R.string.ai_rear_virtual_required -> R.string.setting_enable_virtual to AiRearStudioAction.RECOVER_VIRTUAL
+        id == R.string.ai_rear_minimum_shortcut || id == R.string.ai_rear_theme_bindings ||
+            id == R.string.ai_rear_complete_grid || id == R.string.ai_rear_unavailable_shortcuts ->
+            R.string.setting_edit_shortcuts to AiRearStudioAction.EDIT_BINDINGS
+        else -> null
+    }
+    if (recovery != null) {
+        SettingRecoveryLine(SettingRecovery(label, stringResource(recovery.first),
+            Runnable { action(recovery.second) }), Modifier.testTag("ai_rear_status"))
+    } else Text(label, Modifier.testTag("ai_rear_status").semantics { liveRegion = LiveRegionMode.Polite },
         fontSize = 14.sp, lineHeight = 20.sp,
         color = if (model.ready && model.message.isEmpty()) AppPalette.accent() else AppPalette.secondary())
 }

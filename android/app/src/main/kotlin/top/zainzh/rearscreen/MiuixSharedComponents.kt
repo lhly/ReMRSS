@@ -226,22 +226,23 @@ internal const val SETTINGS_EXIT_MS = 150
 @Composable internal fun AppRow(title: String, summary: String?, modifier: Modifier = Modifier,
     enabled: Boolean = true, action: (() -> Unit)? = null, value: String? = null, trailing: @Composable (() -> Unit)? = null) {
     val interactionSource = remember { MutableInteractionSource() }
-    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, trailing)
+    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, trailing = trailing)
 }
 
 @Composable internal fun AppToggle(title: String, summary: String?, checked: Boolean, enabled: Boolean = true,
-    modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    modifier: Modifier = Modifier, compact: Boolean = false, onChange: (Boolean) -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val toggleModifier = modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch,
         interactionSource = interactionSource, indication = null, onValueChange = onChange)
-    AppRowContent(title, summary, toggleModifier, enabled, interactionSource, action = null, observePress = true, value = null) {
+    AppRowContent(title, summary, toggleModifier, enabled, interactionSource, action = null,
+        observePress = true, value = null, compact = compact) {
         Switch(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
 @Composable private fun AppRowContent(title: String, summary: String?, modifier: Modifier,
     enabled: Boolean, interactionSource: MutableInteractionSource, action: (() -> Unit)?,
-    observePress: Boolean, value: String?, trailing: @Composable (() -> Unit)?) {
+    observePress: Boolean, value: String?, compact: Boolean = false, trailing: @Composable (() -> Unit)?) {
     val pressed by interactionSource.collectIsPressedAsState()
     var pointerPressed by remember { mutableStateOf(false) }
     val pointerPressObserver = if (observePress) Modifier.pointerInput(enabled) {
@@ -283,7 +284,9 @@ internal const val SETTINGS_EXIT_MS = 150
         Modifier.background(AppPalette.text().copy(alpha = .055f * pressProgress), RoundedCornerShape(20.dp))
     ).then(if (action != null) Modifier.clickable(enabled = enabled, interactionSource = interactionSource,
         indication = null, onClick = action) else Modifier)
-        .heightIn(min = 64.dp).padding(18.dp, 16.dp), verticalAlignment = Alignment.CenterVertically,
+        .heightIn(min = if (compact) 48.dp else 64.dp)
+        .padding(horizontal = if (compact) 0.dp else 18.dp, vertical = if (compact) 8.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())

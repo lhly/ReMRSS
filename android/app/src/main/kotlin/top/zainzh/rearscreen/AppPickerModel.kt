@@ -58,6 +58,13 @@ class AppPickerModel @JvmOverloads constructor(
     internal data class App(val info: ApplicationInfo, val name: String, val system: Boolean)
     private val preferences = activity.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE)
     private val selectedKey = "notification_selected_apps"
+    private var lockedHomeRequest: java.util.function.Consumer<String>? = null
+
+    fun setLockedHomeGuidance(request: java.util.function.Consumer<String>) { lockedHomeRequest = request }
+
+    fun isLockedHomeCandidate(pkg: String): Boolean =
+        !destroyed && pkg in selected && lockedHomeSupported && pkg in lockEligible
+
     private val executor = Executors.newFixedThreadPool(2)
     private val icons = LruCache<String, Drawable>(64)
     private var destroyed = false
@@ -176,12 +183,17 @@ class AppPickerModel @JvmOverloads constructor(
             saveLockedHome(pkg, false)
             return
         }
-        if (!validateLockedHomeGrant(pkg)) return
+        val request = lockedHomeRequest
+        if (request != null) request.accept(pkg) else confirmLockedHome(pkg)
+    }
+
+    fun confirmLockedHome(pkg: String) {
+        if (destroyed || !validateLockedHomeGrant(pkg)) return
         val name = apps.firstOrNull { it.info.packageName == pkg }?.name ?: pkg
-        modal?.show(activity.getString(R.string.app_catalog_allow_locked_title, name),
+        modal?.showGuide(activity.getString(R.string.app_catalog_allow_locked_title, name),
             activity.getString(R.string.ui_notification_locked_home_warning),
-            arrayOf(activity.getString(R.string.app_catalog_allow_locked), activity.getString(R.string.ui_cancel)),
-            arrayOf(Runnable { if (!destroyed && validateLockedHomeGrant(pkg)) saveLockedHome(pkg, true) }, null))
+            activity.getString(R.string.app_catalog_allow_locked),
+            Runnable { if (!destroyed && validateLockedHomeGrant(pkg)) saveLockedHome(pkg, true) })
     }
 
     private fun validateLockedHomeGrant(pkg: String): Boolean {
@@ -206,15 +218,14 @@ class AppPickerModel @JvmOverloads constructor(
         val requested = packages.toSet()
         val affected = if (enabled) emptySet() else retainedLockedHomes().intersect(requested)
         if (affected.isNotEmpty()) {
-            modal?.show(activity.getString(R.string.ui_notification_apps),
+            modal?.showGuide(activity.getString(R.string.ui_notification_apps),
                 activity.getString(R.string.ui_notification_disable_source_revokes_home),
-                arrayOf(activity.getString(R.string.ui_notification_disable_source_confirm),
-                    activity.getString(R.string.ui_cancel)),
-                arrayOf(Runnable {
+                activity.getString(R.string.ui_notification_disable_source_confirm),
+                Runnable {
                     if (destroyed) return@Runnable
                     if (!affected.containsAll(retainedLockedHomes().intersect(requested))) choose(packages, false)
                     else applySelection(requested, false)
-                }, null))
+                })
             return
         }
         applySelection(requested, enabled)
@@ -292,7 +303,7 @@ internal data class AppPickerRenderState(
 }
 
 @Composable internal fun AppPickerSlot(
-    model: AppPickerModel?, snapshot: AppPickerExitSnapshot?, lockedPausedReason: String = "",
+    model: AppPickerModel?, snapshot: AppPickerExitSnapshot?, lockedRecovery: SettingRecovery? = null,
 ) {
     val state = model?.renderState() ?: snapshot?.let {
         val input = remember(it) { TextFieldState(it.search) }
@@ -305,7 +316,7 @@ internal data class AppPickerRenderState(
         state = state,
         interactive = interactive,
         granted = granted,
-        lockedPausedReason = lockedPausedReason,
+        lockedRecovery = lockedRecovery,
         onBack = { model?.takeIf { it.canInteract }?.let { if (!it.consumeSearchBack()) it.backFromContent() } },
         onOpenSearch = { model?.takeIf { it.canInteract }?.openSearch() },
         onIncludeSystem = { included -> model?.takeIf { it.canInteract }?.let { it.includeSystem = included } },
@@ -328,7 +339,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
     state: AppPickerRenderState,
     interactive: Boolean,
     granted: Boolean,
-    lockedPausedReason: String,
+    lockedRecovery: SettingRecovery?,
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
     onIncludeSystem: (Boolean) -> Unit,
@@ -438,9 +449,9 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
                             if (state.lockedHomeSupported) Text(stringResource(R.string.app_catalog_locked_column),
                                 Modifier.semantics { heading() }, fontSize = 13.sp, color = AppPalette.secondary())
                         }
-                        if (state.lockedHomeSupported && lockedPausedReason.isNotBlank()) {
-                            Text(lockedPausedReason, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
-                                fontSize = 12.sp, color = AppPalette.secondary())
+                        if (state.lockedHomeSupported && lockedRecovery != null) {
+                            SettingRecoveryLine(lockedRecovery, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
+                                interactive = interactive)
                         }
                     }
                 }
