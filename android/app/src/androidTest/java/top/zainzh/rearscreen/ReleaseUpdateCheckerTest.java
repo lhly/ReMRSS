@@ -274,4 +274,22 @@ public class ReleaseUpdateCheckerTest {
             fail("Proxy failure must be reported");
         } catch (IOException expected) { assertEquals(1, attempts.get()); }
     }
+
+    @Test public void historicalBrandAndProjectLinkAreLocalizedOnlyForDisplay() {
+        String item = "ReMRSS: see (" + ProjectInfo.RELEASES + ")";
+        org.json.JSONObject manifest = new org.json.JSONObject();
+        org.json.JSONObject notes = new org.json.JSONObject();
+        try {
+            notes.put("added", new org.json.JSONArray().put(item));
+            notes.put("improved", new org.json.JSONArray());
+            notes.put("fixed", new org.json.JSONArray());
+            manifest.put("releaseNotes", notes);
+        } catch (org.json.JSONException error) {
+            throw new AssertionError(error);
+        }
+        ReleaseNotes original = ReleaseNotes.parseOptional(manifest);
+        assertArrayEquals(new String[]{"映桥: see (查看发布页)"},
+                original.forDisplay("映桥", "查看发布页").getAdded());
+        assertArrayEquals(new String[]{item}, original.getAdded());
+    }
 }

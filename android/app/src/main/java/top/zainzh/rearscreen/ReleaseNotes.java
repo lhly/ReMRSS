@@ -2,6 +2,8 @@ package top.zainzh.rearscreen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -12,6 +14,9 @@ final class ReleaseNotes {
     static final int MAX_ITEM_LENGTH = 500;
     static final int MAX_TOTAL_LENGTH = 6000;
     static final ReleaseNotes EMPTY = new ReleaseNotes(new String[0], new String[0], new String[0]);
+
+    private static final Pattern LEGACY_BRAND_URL =
+            Pattern.compile("https?://[^\\s<>\\[\\]()]*(?i:remrss)[^\\s<>\\[\\]()]*");
 
     private final String[] added;
     private final String[] improved;
@@ -27,6 +32,21 @@ final class ReleaseNotes {
     String[] getImproved() { return improved.clone(); }
     String[] getFixed() { return fixed.clone(); }
     boolean isEmpty() { return added.length == 0 && improved.length == 0 && fixed.length == 0; }
+
+    ReleaseNotes forDisplay(String appName, String releasePage) {
+        return new ReleaseNotes(displayGroup(added, appName, releasePage),
+                displayGroup(improved, appName, releasePage), displayGroup(fixed, appName, releasePage));
+    }
+
+    private static String[] displayGroup(String[] notes, String appName, String releasePage) {
+        String[] displayed = new String[notes.length];
+        for (int index = 0; index < notes.length; index++) {
+            // Keep historical metadata intact; the dialog already provides a working release link.
+            displayed[index] = LEGACY_BRAND_URL.matcher(notes[index])
+                    .replaceAll(Matcher.quoteReplacement(releasePage)).replace("ReMRSS", appName);
+        }
+        return displayed;
+    }
 
     JSONObject toJson() {
         try {

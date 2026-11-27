@@ -24,7 +24,7 @@ public final class RearImeStartupFocusTest {
     }
 
     @Test public void lockScreenSeedCannotUsePrimaryOrAnotherDisplayAndDoesNotChangeOrdinaryHandoff() {
-        String displayName = "ReMRSS-virtual-test";
+        String displayName = RearVirtualIme.DISPLAY_NAME_PREFIX + "test";
         assertTrue(RearImeStartupFocus.canHostHelper(42, displayName, 42, displayName, true, true));
         assertFalse(RearImeStartupFocus.canHostHelper(0, displayName, 0, displayName, true, true));
         assertFalse(RearImeStartupFocus.canHostHelper(42, displayName, 43, displayName, true, true));

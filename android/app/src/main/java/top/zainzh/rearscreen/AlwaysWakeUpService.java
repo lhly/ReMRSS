@@ -76,16 +76,17 @@ public class AlwaysWakeUpService extends Service {
         if (!taskServiceReleased) TaskServiceManager.acquire(this, taskServiceConnection);
     }
     
+    static final String CHANNEL_ID = "mrss_core_service";
+
     private void createForegroundNotification() {
-        String channelId = "mrss_core_service";
         
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                channelId,
-                "ReMRSS内核服务",
+                CHANNEL_ID,
+                getString(R.string.notif_kernel_service),
                 NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("ReMRSS目前正在运行");
+            channel.setDescription(getString(R.string.notif_mrss_running));
             channel.setShowBadge(false);
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {
@@ -101,14 +102,14 @@ public class AlwaysWakeUpService extends Service {
         
         Notification.Builder builder;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            builder = new Notification.Builder(this, channelId);
+            builder = new Notification.Builder(this, CHANNEL_ID);
         } else {
             builder = new Notification.Builder(this);
         }
         
         Notification notification = builder
-            .setContentTitle("ReMRSS内核服务")
-            .setContentText("ReMRSS目前正在运行")
+            .setContentTitle(getString(R.string.notif_kernel_service))
+            .setContentText(getString(R.string.notif_mrss_running))
             .setSmallIcon(R.drawable.ic_stat_mrss)
             .setContentIntent(pendingIntent)
             .setOngoing(true)

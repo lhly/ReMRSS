@@ -140,7 +140,7 @@ final class VirtualCastUriFlow {
                 // This receiver is exported; query parameters cannot authorize teardown of a
                 // controlled physical owner. Recovery is available only through its private,
                 // generation-bound Keeper notification action.
-                throw new IllegalStateException("直接投放恢复请使用 ReMRSS 通知中的“返回主屏”操作");
+                throw new IllegalStateException(context.getString(R.string.ui_direct_cast_return_notification));
             }
             if (physicalTask != null) {
                 String[] parts = physicalTask.split(":", 2);

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ui_permissions_title">Permission checks</string>
-    <string name="ui_permissions_help">No permissions are needed to open ReMRSS. Grant only what you use; status refreshes when you return from system settings.</string>
+    <string name="ui_permissions_help">No permissions are needed to open Yingqiao. Grant only what you use; status refreshes when you return from system settings.</string>
     <string name="ui_permissions_background_title">Background recommendations</string>
     <string name="ui_permission_shizuku">Shizuku</string>
     <string name="ui_permission_shizuku_help">Screen switching, screenshots, recording, display settings, rear notifications and charging animations need Shizuku running and authorized.</string>
@@ -19,8 +19,8 @@
     <string name="ui_permission_background_help">For ongoing background features, choose Unrestricted in Xiaomi app battery settings. No reliable status API is available. On other systems, check App info.</string>
     <string name="ui_permission_autostart">Autostart</string>
     <string name="ui_permission_autostart_help">Recommended for ongoing background features. No reliable status API is available. Allowing autostart does not automatically restore services after reboot.</string>
-    <string name="ui_permissions_background_note">ReMRSS does not need to be locked in Recents. After a reboot, start Shizuku if it is not running, then open ReMRSS.</string>
-    <string name="ui_permissions_root_background_note">ReMRSS does not need to be locked in Recents. If your Root session has ended, tap Authorize and connect on the home page.</string>
+    <string name="ui_permissions_background_note">Yingqiao does not need to be locked in Recents. After a reboot, start Shizuku if it is not running, then open Yingqiao.</string>
+    <string name="ui_permissions_root_background_note">Yingqiao does not need to be locked in Recents. If your Root session has ended, tap Authorize and connect on the home page.</string>
     <string name="ui_permission_granted">Granted</string>
     <string name="ui_permission_denied">Not granted</string>
     <string name="ui_permission_not_running">Shizuku not running or disconnected</string>

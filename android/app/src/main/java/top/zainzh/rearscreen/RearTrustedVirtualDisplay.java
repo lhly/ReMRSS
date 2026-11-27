@@ -44,7 +44,7 @@ final class RearTrustedVirtualDisplay implements AutoCloseable {
                         case "asBinder": return token;
                         case "hashCode": return System.identityHashCode(proxy);
                         case "equals": return proxy == args[0];
-                        case "toString": return "ReMRSS display callback";
+                        case "toString": return "Rear cast display callback";
                         default: return null;
                     }
                 });

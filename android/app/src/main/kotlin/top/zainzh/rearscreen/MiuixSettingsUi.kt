@@ -837,15 +837,14 @@ class MiuixSettingsUi(
                         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_app_logo),
                             contentDescription = null, modifier = Modifier.size(64.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("ReMRSS", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppPalette.text())
+                            Text(stringResource(R.string.app_name), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppPalette.text())
                             Text(s("version_label").replace("{0}", BuildConfig.VERSION_NAME), fontSize = 14.sp, color = AppPalette.secondary())
                         }
                     }
                 }
                 item("project") {
                     AppCard {
-                        AppRow(s("project_repository"), "GitHub · ${ProjectInfo.REPOSITORY_NAME}\n" +
-                            s("project_maintainer").replace("{0}", ProjectInfo.MAINTAINER), action = { actions.action("openProject") })
+                        AppRow(s("project_repository"), s("project_maintainer").replace("{0}", ProjectInfo.MAINTAINER), action = { actions.action("openProject") })
                         AppDivider()
                         AppRow(s("issue_feedback"), "GitHub Issues", action = { actions.action("openFeedback") })
                         AppDivider()

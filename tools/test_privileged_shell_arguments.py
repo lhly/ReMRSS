@@ -43,7 +43,10 @@ public class ShellArgumentChecks {
   PrivilegedShellArguments.validateTargets("com.test_app","com.test_app/.Main$Inner");
   PrivilegedShellArguments.validateTargets(null,null);
   reject(()->PrivilegedShellArguments.quote("a\0b"));
-  String output="/storage/emulated/0/Movies/ReMRSS_20261102_120000.mp4";
+  String output="/storage/emulated/0/Movies/Yingqiao_20261102_120000_123abcde.mp4";
+  String legacy="/storage/emulated/0/Movies/ReMRSS_20261102_120000.mp4";
+  check(PrivilegedShellArguments.stopRecording(123,legacy,2).contains(legacy),"keep accepting exact legacy paths");
+  reject(()->PrivilegedShellArguments.stopRecording(123,"/storage/emulated/0/Movies/Other_20261102_120000.mp4",2));
   reject(()->PrivilegedShellArguments.stopRecording(-1,output,2));
   reject(()->PrivilegedShellArguments.stopRecording(123,output,9));
   reject(()->PrivilegedShellArguments.stopRecording(123,"/tmp/video;id",2));

@@ -23,7 +23,7 @@
     <string name="ai_rear_restore">恢复原壁纸</string>
     <string name="ai_rear_restored">原文件已恢复。请在妙享背屏重选原壁纸。</string>
     <string name="ai_rear_conflict">原位置已有其他修改，未覆盖。原始备份仍保留。</string>
-    <string name="ai_rear_write_error">未确认写入或恢复完成。请保持 Shizuku 连接，从这里重试恢复；恢复前请勿卸载 ReMRSS。</string>
+    <string name="ai_rear_write_error">未确认写入或恢复完成。请保持 Shizuku 连接，从这里重试恢复；恢复前请勿卸载 映桥。</string>
 
     <string name="ai_rear_allow_unlocked">主屏解锁时也可启动</string>
     <string name="ai_rear_allow_unlocked_hint">适用于所有背屏快捷键。关闭时，仅主屏锁定时可用。</string>
@@ -38,11 +38,11 @@
     <string name="ai_rear_grid_cast_title">快捷启动设置</string>
     <string name="ai_rear_checking_work">正在检查这张壁纸…</string>
     <string name="ai_rear_legacy_title">替换这张壁纸上的旧主题？</string>
-    <string name="ai_rear_legacy_confirm">这张壁纸曾由 ReMRSS 替换。继续会用当前配置更新背屏启动器，原画备份会保留。</string>
+    <string name="ai_rear_legacy_confirm">这张壁纸曾由 映桥 替换。继续会用当前配置更新背屏启动器，原画备份会保留。</string>
     <string name="ai_rear_legacy_continue">继续替换</string>
-    <string name="ai_rear_legacy_owner_installed">这张壁纸仍由已安装的另一版本 ReMRSS 使用。请选择其他壁纸，或在原版本中恢复原画。</string>
+    <string name="ai_rear_legacy_owner_installed">这张壁纸仍由已安装的另一版本 映桥 使用。请选择其他壁纸，或在原版本中恢复原画。</string>
     <string name="ai_rear_legacy_backup_invalid">这张壁纸的原画备份无法确认。请选择其他壁纸。</string>
-    <string name="ai_rear_legacy_unverified">无法确认这张壁纸上的旧主题来自 ReMRSS。请选择其他壁纸。</string>
+    <string name="ai_rear_legacy_unverified">无法确认这张壁纸上的旧主题来自 映桥。请选择其他壁纸。</string>
     <string name="ai_rear_legacy_changed">确认期间这张壁纸发生了变化。请重新检查后再替换。</string>
     <string name="ai_rear_legacy_not_written">无法写入这张壁纸，旧主题和原画备份均未改动。</string>
     <string name="ai_rear_grid_confirm">只替换选中的作品，并保留原作备份。替换后请在妙享背屏重新应用。锁屏时也能点按快捷键，请选择适合在锁屏使用的应用。</string>

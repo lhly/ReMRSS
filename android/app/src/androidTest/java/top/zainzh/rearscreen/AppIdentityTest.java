@@ -20,7 +20,9 @@ public class AppIdentityTest {
     @Test public void applicationComponentsProvidersAndAidlUseTheNewIdentity() throws Exception {
         String id = "top.zainzh.rearscreen.debug";
         assertEquals(id, context.getPackageName());
-        assertEquals("ReMRSS 调试版", context.getApplicationInfo().loadLabel(context.getPackageManager()).toString());
+        assertEquals(R.string.app_name_debug, context.getApplicationInfo().labelRes);
+        assertEquals(context.getString(R.string.app_name_debug),
+                context.getApplicationInfo().loadLabel(context.getPackageManager()).toString());
         assertEquals("top.zainzh.rearscreen.MyApplication", context.getApplicationInfo().className);
         assertEquals("top.zainzh.rearscreen.ITaskService", ITaskService.class.getName());
         assertEquals("top.zainzh.rearscreen.ITaskService$Stub", ITaskService.Stub.class.getName());

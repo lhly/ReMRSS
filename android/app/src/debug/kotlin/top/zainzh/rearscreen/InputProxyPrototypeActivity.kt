@@ -103,7 +103,7 @@ class InputProxyPrototypeActivity : ComponentActivity() {
                         AppDivider()
                         AppRow("投放状态", if (virtualRunning) "虚拟显示：${virtual?.optString("package")}"
                             else if (RearScreenKeeperService.isPhysicalCastRunning()) "原有直接投放运行中" else "当前没有投放会话")
-                        AppRow("磁铁自动化", "吸附：mrss-debug://switch?current=1\n移除：mrss-debug://return?current=1\n需指定「ReMRSS 调试版」；mrss:// 仍使用正式版。")
+                        AppRow("磁铁自动化", "吸附：mrss-debug://switch?current=1\n移除：mrss-debug://return?current=1\n需指定「${getString(R.string.app_name_debug)}」；mrss:// 仍使用正式版。")
                         if (virtualRunning) AppRow("实际转发", "已读取 ${virtualInput?.optLong("frames")} 帧，转发 ${virtualInput?.optLong("events")} 个触摸事件")
                         AppRow("使用范围", "磁铁与「背屏投放（调试版）」磁贴统一按模式开关运行。虚拟模式当前仅支持原始方向，DPI 参数只作用于虚拟显示。")
                     }

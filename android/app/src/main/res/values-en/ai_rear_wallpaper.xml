@@ -23,7 +23,7 @@
     <string name="ai_rear_restore">Restore original wallpaper</string>
     <string name="ai_rear_restored">Original files restored. Reselect the original wallpaper in the system rear screen settings.</string>
     <string name="ai_rear_conflict">Another edit was detected. Nothing was overwritten and the backup was kept.</string>
-    <string name="ai_rear_write_error">The file change could not be verified. Keep Shizuku connected and retry Restore here before uninstalling ReMRSS.</string>
+    <string name="ai_rear_write_error">The file change could not be verified. Keep Shizuku connected and retry Restore here before uninstalling Yingqiao.</string>
 
     <string name="ai_rear_allow_unlocked">Open with main screen unlocked</string>
     <string name="ai_rear_allow_unlocked_hint">Applies to all rear-screen shortcuts. When off, shortcuts only work while the main screen is locked.</string>
@@ -38,11 +38,11 @@
     <string name="ai_rear_grid_cast_title">Shortcut setup</string>
     <string name="ai_rear_checking_work">Checking this wallpaper…</string>
     <string name="ai_rear_legacy_title">Replace the previous theme?</string>
-    <string name="ai_rear_legacy_confirm">ReMRSS has already replaced this wallpaper. Continue to use your current launcher settings and keep the original backup.</string>
+    <string name="ai_rear_legacy_confirm">Yingqiao has already replaced this wallpaper. Continue to use your current launcher settings and keep the original backup.</string>
     <string name="ai_rear_legacy_continue">Continue</string>
-    <string name="ai_rear_legacy_owner_installed">Another installed version of ReMRSS still uses this wallpaper. Pick another one or restore it in that version.</string>
+    <string name="ai_rear_legacy_owner_installed">Another installed version of Yingqiao still uses this wallpaper. Pick another one or restore it in that version.</string>
     <string name="ai_rear_legacy_backup_invalid">The original backup could not be verified. Pick another wallpaper.</string>
-    <string name="ai_rear_legacy_unverified">ReMRSS could not verify the previous theme on this wallpaper. Pick another wallpaper.</string>
+    <string name="ai_rear_legacy_unverified">Yingqiao could not verify the previous theme on this wallpaper. Pick another wallpaper.</string>
     <string name="ai_rear_legacy_changed">This wallpaper changed while you were confirming. Check it and try again.</string>
     <string name="ai_rear_legacy_not_written">Could not write this wallpaper. The previous theme and the original backup are unchanged.</string>
     <string name="ai_rear_grid_confirm">Only the selected work is replaced, with a backup. Apply it again in Xiaomi rear screen settings. Choose apps you are comfortable using while the main screen is locked.</string>

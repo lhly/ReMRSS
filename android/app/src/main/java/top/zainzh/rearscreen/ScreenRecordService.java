@@ -58,7 +58,7 @@ import java.util.concurrent.Executors;
  */
 public class ScreenRecordService extends Service {
     private static final String TAG = "ScreenRecordService";
-    private static final String CHANNEL_ID = "rear_screen_keeper"; // 使用ReMRSS内核服务通道
+    private static final String CHANNEL_ID = RearScreenKeeperService.CHANNEL_ID;
     private static final int NOTIFICATION_ID = 10004; // 避免与KeeperService冲突
     
     private static volatile ScreenRecordService instance = null;
@@ -193,7 +193,6 @@ public class ScreenRecordService extends Service {
             this, 0, intent, PendingIntent.FLAG_IMMUTABLE
         );
         
-        // 统一使用ReMRSS内核服务的通知样式
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.tile_record_label))
             .setContentText(getString(phaseLabel(phase)))
@@ -514,7 +513,7 @@ public class ScreenRecordService extends Service {
                 throw new IllegalStateException("Screen recording not available");
             String token = java.util.UUID.randomUUID().toString();
             String timestamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date());
-            currentVideoPath = "/storage/emulated/0/Movies/ReMRSS_" + timestamp + "_" + token.substring(0, 8) + ".mp4";
+            currentVideoPath = "/storage/emulated/0/Movies/" + PrivilegedShellArguments.RECORDING_PREFIX + timestamp + "_" + token.substring(0, 8) + ".mp4";
             String scratch = "/data/local/tmp/" + getPackageName() + "-record-" + token;
             pidFile = scratch + ".pid";
             logFile = scratch + ".log";

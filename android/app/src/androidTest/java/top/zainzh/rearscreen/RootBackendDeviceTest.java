@@ -71,7 +71,7 @@ public class RootBackendDeviceTest {
                 assertNotNull(image);
                 assertEquals(metadata[1], image.getWidth()); assertEquals(metadata[2], image.getHeight()); image.recycle();
             }
-            String video = "/storage/emulated/0/Movies/ReMRSS_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date())
+            String video = "/storage/emulated/0/Movies/" + PrivilegedShellArguments.RECORDING_PREFIX + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date())
                     + "_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".mp4";
             int recording = -1;
             java.io.File localVideo = new java.io.File(context.getCacheDir(), "root-recording-validation.mp4");

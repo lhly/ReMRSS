@@ -13,7 +13,7 @@ final class UpdateInstaller {
         Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".updates", file);
         Intent intent = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.setClipData(ClipData.newRawUri("ReMRSS update", uri));
+        intent.setClipData(ClipData.newRawUri(context.getString(R.string.ui_install_update), uri));
         return intent;
     }
 }

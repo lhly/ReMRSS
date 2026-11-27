@@ -40,7 +40,8 @@ class SettingsComposeTest {
         compose.onNodeWithText("MIUIX-LICENSE.txt", substring = true).assertExists()
         compose.onNodeWithText(s("confirm")).performClick()
         compose.onNodeWithText(s("about")).performClick()
-        compose.onNodeWithText("ReMRSS").assertExists()
+        compose.onNodeWithText(s(R.string.app_name)).assertExists()
+        compose.onNodeWithText("ReMRSS", substring = true).assertDoesNotExist()
         compose.onNodeWithText(s("version_label").replace("{0}", BuildConfig.VERSION_NAME)).assertExists()
         compose.onNodeWithText(s("author_anti")).assertExists()
     }

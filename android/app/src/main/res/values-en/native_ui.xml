@@ -53,7 +53,7 @@
     <string name="ui_confirm" formatted="false">Confirm</string>
     <string name="ui_connection_binding" formatted="false">Connecting to control service</string>
     <string name="ui_connection_details" formatted="false">Connection details</string>
-    <string name="ui_connection_help" formatted="false">Start Shizuku and authorize ReMRSS to control the rear screen.</string>
+    <string name="ui_connection_help" formatted="false">Start Shizuku and authorize Yingqiao to control the rear screen.</string>
     <string name="ui_connection_ok_help" formatted="false">Control service connected. Your rear screen is ready.</string>
     <string name="ui_connection_ready" formatted="false">Shizuku is ready</string>
     <string name="ui_copied" formatted="false">Copied</string>
@@ -126,8 +126,8 @@
     <string name="ui_uri_help" formatted="false">Use mrss:// for casting, returning, screenshots and display configuration in automation tools.</string>
     <string name="ui_uri_title" formatted="false">Automation</string>
     <string name="ui_uri_conflict_title" formatted="false">Automation protocol conflict</string>
-    <string name="ui_uri_conflict_help" formatted="false">Other apps also handle {0} links, so commands may open another app. Specify the ReMRSS package in your automation tool.</string>
-    <string name="ui_uri_conflict_details" formatted="false">{0}\n\nOther apps:\n{1}\n\nReMRSS package: {2}</string>
+    <string name="ui_uri_conflict_help" formatted="false">Other apps also handle {0} links, so commands may open another app. Specify the Yingqiao package in your automation tool.</string>
+    <string name="ui_uri_conflict_details" formatted="false">{0}\n\nOther apps:\n{1}\n\nYingqiao package: {2}</string>
     <string name="ui_version_label" formatted="false">Version {0}</string>
     <string name="ui_warning_burn_in" formatted="false">Warning: May cause burn-in and battery drain</string>
     <string name="ui_nav_screen" formatted="false">Screen</string>
@@ -207,4 +207,6 @@
     <string name="ui_cancel_download">Cancel download</string>
     <string name="ui_number_range_error">Enter a number from %1$d to %2$d.</string>
     <string name="ui_notification_duration_current">Current: %1$s</string>
+    <string name="ui_license_source">Corresponding source</string>
+    <string name="ui_direct_cast_return_notification">For direct casting, use the Return to main screen action in the app notification.</string>
 </resources>

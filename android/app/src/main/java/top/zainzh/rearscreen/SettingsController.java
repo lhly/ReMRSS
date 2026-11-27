@@ -593,7 +593,7 @@ final class SettingsController {
                     new String[]{activity.getString(R.string.compat_share), activity.getString(R.string.compat_copy), s("license"), s("restart_app"), s("confirm")},
                     new Runnable[]{() -> shareDiagnostics(report), () -> {
                         ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                        clipboard.setPrimaryClip(ClipData.newPlainText("ReMRSS diagnostics", report)); toast(s("copied"));
+                        clipboard.setPrimaryClip(ClipData.newPlainText(s("diagnostics"), report)); toast(s("copied"));
                     }, this::showLicense, this::restart, null});
     }
 
@@ -601,12 +601,12 @@ final class SettingsController {
         try {
             java.io.File directory = new java.io.File(activity.getCacheDir(), "diagnostics");
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create diagnostics directory");
-            java.io.File file = new java.io.File(directory, "ReMRSS-compatibility.json");
+            java.io.File file = new java.io.File(directory, "Yingqiao-compatibility.json");
             try (java.io.FileOutputStream output = new java.io.FileOutputStream(file)) { output.write(report.getBytes(StandardCharsets.UTF_8)); }
             android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(activity, activity.getPackageName() + ".updates", file);
             Intent share = new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            share.setClipData(ClipData.newRawUri("ReMRSS diagnostics", uri));
+            share.setClipData(ClipData.newRawUri(s("diagnostics"), uri));
             activity.startActivity(Intent.createChooser(share, activity.getString(R.string.compat_share)));
         } catch (Exception e) { toast(e.getMessage()); }
     }
@@ -786,7 +786,9 @@ final class SettingsController {
     private void showLicense() {
         try {
             String text = readLegalAsset("NOTICE") + "\n\n" + readLegalAsset("MIUIX-LICENSE.txt") + "\n\n" + readLegalAsset("MATERIALKOLOR-LICENSE.txt") + "\n\n" + readLegalAsset("LICENSE");
-            modal.show(s("license"), text, new String[]{s("confirm")}, new Runnable[]{null});
+            modal.show(s("license"), text,
+                    new String[]{activity.getString(R.string.ui_license_source), s("confirm")},
+                    new Runnable[]{() -> action("openVersionSource"), null});
         } catch (IOException error) {
             toast(s("license_load_failed"));
         }
@@ -807,7 +809,7 @@ final class SettingsController {
         String uri = BuildConfig.URI_SCHEME + "://switch?current=1";
         modal.show(s("uri_title"), uriMessage(), new String[]{s("uri_copy"), s("cancel")}, new Runnable[]{() -> {
             ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(ClipData.newPlainText("ReMRSS URI", uri)); toast(s("copied"));
+            clipboard.setPrimaryClip(ClipData.newPlainText(s("uri_title"), uri)); toast(s("copied"));
         }, null});
     }
 

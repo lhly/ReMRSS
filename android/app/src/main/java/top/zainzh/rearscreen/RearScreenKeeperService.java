@@ -57,7 +57,7 @@ import top.zainzh.rearscreen.platform.LegacyDisplayOccupancy;
  */
 public class RearScreenKeeperService extends Service implements SensorEventListener {
     private static final String TAG = "RearScreenKeeperService";
-    private static final String CHANNEL_ID = "rear_screen_keeper";
+    static final String CHANNEL_ID = "rear_screen_keeper";
     private static final int NOTIFICATION_ID = 10001;
 
     private static volatile RearScreenKeeperService instance = null;

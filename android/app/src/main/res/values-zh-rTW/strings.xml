@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name">映橋</string>
+    <string name="app_name_debug">映橋 偵錯版</string>
+    <string name="app_name_root_test">映橋 Root 測試</string>
+    <string name="app_name_compatibility">映橋 相容性測試</string>
+    <string name="notif_kernel_service">映橋內核服務</string>
+    <string name="notif_mrss_running">映橋目前正在運行</string>
     <string name="scene_activation_title">允許在背屏開啟場景？</string>
     <string name="scene_activation_request">%1$s 要求在背屏顯示「%2$s」。</string>
     <string name="scene_activation_effect">這會建立獨立工作，主屏應用程式保持不動。</string>
@@ -28,14 +34,13 @@
     <string name="toast_app_not_found">未找到要拉回的應用</string>
     <string name="toast_screenshot_saved">背屏截圖已保存</string>
     <string name="toast_please_switch_back">請先將%s切換回主屏</string>
-    <string name="notif_kernel_service">ReMRSS內核服務</string>
     <string name="notif_running_on_rear">正在背屏運行</string>
     <string name="notif_click_to_return">點擊將 %s 切換回主屏</string>
-    <string name="notif_mrss_running">ReMRSS目前正在運行</string>
     <string name="notification_publisher_consent_title">允許發佈背屏通知？</string>
     <string name="notification_publisher_consent_intro">%1$s 要求在背屏顯示其自行發佈的通知。此授權與你選擇接收系統通知的應用程式分開。</string>
     <string name="notification_publisher_consent_access">發佈自己的背屏通知</string>
     <string name="notification_publisher_consent_detail">僅限純文字；該應用程式只能更新或取消自己發佈的通知。</string>
     <string name="notification_publisher_consent_footer">你可隨時關閉授權。全域通知開關、勿擾和隱私設定仍會生效。</string>
     <string name="notification_publisher_consent_save">儲存選擇</string>
+    <string name="app_name_ux_test">映橋 UX 驗收</string>
 </resources>

@@ -214,7 +214,7 @@ public class TaskService extends ITaskService.Stub {
                         // Nothing from staging is presented or saved.
                     } catch (IllegalStateException closing) { }
                 }, new android.os.Handler(drainThread.getLooper()));
-                Object builder = RearTrustedVirtualDisplay.builder("ReMRSS rear notification host staging",
+                Object builder = RearTrustedVirtualDisplay.builder("Yingqiao rear notification host staging",
                         640, 400, 160, RearTrustedVirtualDisplay.TRUSTED_NON_MIRRORING
                                 | RearTrustedVirtualDisplay.DESTROY_CONTENT_ON_REMOVAL, reader.getSurface());
                 int stageId = stage.create(builder.getClass().getMethod("build").invoke(builder));

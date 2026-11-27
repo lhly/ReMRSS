@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="notif_kernel_service">Yingqiao Core Service</string>
+    <string name="notif_mrss_running">Yingqiao is currently running</string>
     <string name="scene_activation_title">Allow a rear-screen scene?</string>
     <string name="scene_activation_request">%1$s wants to show “%2$s” on the rear screen.</string>
     <string name="scene_activation_effect">This opens a separate task and leaves the main-screen app in place.</string>
@@ -28,10 +30,8 @@
     <string name="toast_app_not_found">App not found</string>
     <string name="toast_screenshot_saved">Rear screen screenshot saved</string>
     <string name="toast_please_switch_back">Please switch %s back to main screen first</string>
-    <string name="notif_kernel_service">ReMRSS Core Service</string>
     <string name="notif_running_on_rear">running on rear screen</string>
     <string name="notif_click_to_return">Tap to switch %s back to main screen</string>
-    <string name="notif_mrss_running">ReMRSS is currently running</string>
     <string name="notification_publisher_consent_title">Allow rear notifications?</string>
     <string name="notification_publisher_consent_intro">%1$s wants to show notifications it publishes on the rear screen. This is separate from the apps you chose to mirror.</string>
     <string name="notification_publisher_consent_access">Publish its own rear notifications</string>

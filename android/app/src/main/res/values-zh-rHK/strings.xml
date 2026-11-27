@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">映橋</string>
+    <string name="app_name_debug">映橋 偵錯版</string>
+    <string name="app_name_root_test">映橋 Root 測試</string>
+    <string name="app_name_compatibility">映橋 相容性測試</string>
+    <string name="notif_kernel_service">映橋內核服務</string>
+    <string name="notif_mrss_running">映橋目前正在運行</string>
+    <string name="app_name_ux_test">映橋 UX 驗收</string>
+</resources>

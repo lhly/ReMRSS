@@ -178,7 +178,7 @@ internal class RearScreenshotPage(
                             color = android.graphics.Color.WHITE; textSize = 68f; textAlign = Paint.Align.CENTER
                         }
                         // Label the unobscured side of the physical rear display.
-                        canvas.drawText("ReMRSS", sample.width * .65f, sample.height * .55f, paint)
+                        canvas.drawText(getString(R.string.app_name), sample.width * .65f, sample.height * .55f, paint)
                         val composed = RearScreenshotPipeline.compose(sample, 0, asset)
                         try { Bitmap.createScaledBitmap(composed, (600f * composed.width / composed.height).toInt(), 600, true) }
                         finally { composed.recycle() }

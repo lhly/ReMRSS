@@ -2,6 +2,6 @@
 <resources>
     <string name="app_preferences_title">App preferences</string>
     <string name="recents_hide_title">Hide from Recents</string>
-    <string name="recents_visibility_summary">Only controls the main ReMRSS card. Background settings stay the same.</string>
-    <string name="recents_update_unavailable">Could not change Recents visibility. Open ReMRSS from the home screen and try again.</string>
+    <string name="recents_visibility_summary">Only controls the main Yingqiao card. Background settings stay the same.</string>
+    <string name="recents_update_unavailable">Could not change Recents visibility. Open Yingqiao from the home screen and try again.</string>
 </resources>

@@ -18,6 +18,8 @@
 package top.zainzh.rearscreen;
 
 import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -34,6 +36,7 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.view.Display;
 
+import java.util.Objects;
 import rikka.shizuku.Shizuku;
 
 public class MainActivity extends androidx.activity.ComponentActivity {
@@ -95,9 +98,28 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (!taskServiceReleased) TaskServiceManager.acquire(this, taskServiceConnection);
     }
     
+    private void refreshCoreNotificationChannelLabels() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager == null) return;
+        String name = getString(R.string.notif_kernel_service);
+        for (String id : new String[]{RearScreenKeeperService.CHANNEL_ID, AlwaysWakeUpService.CHANNEL_ID}) {
+            NotificationChannel channel = manager.getNotificationChannel(id);
+            if (channel == null) continue;
+            String description = AlwaysWakeUpService.CHANNEL_ID.equals(id)
+                    ? getString(R.string.notif_mrss_running) : channel.getDescription();
+            if (!name.equals(channel.getName()) || !Objects.equals(description, channel.getDescription())) {
+                // Update the existing channel in place so user notification preferences survive.
+                channel.setName(name);
+                channel.setDescription(description);
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        refreshCoreNotificationChannelLabels();
         nativeUi = new SettingsController(this, savedInstanceState, automaticUpdateChecksEnabled());
         setContentView(nativeUi.getView());
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {

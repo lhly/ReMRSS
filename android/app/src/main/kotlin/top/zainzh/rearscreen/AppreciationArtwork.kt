@@ -34,8 +34,8 @@ internal enum class AppreciationMethod(
 internal object AppreciationArtwork {
     const val WIDTH = 1214
     const val HEIGHT = 1270
-    const val ALBUM = "Pictures/ReMRSS"
-    private const val BRAND = "ReMRSS"
+    const val ALBUM = "Pictures/Yingqiao"
+    private const val FILE_PREFIX = "Yingqiao"
     private const val CROP_TOP = 800
     private const val FADE_START = 1030
     private val glass = RectF(125f, 126f, 1101f, 722f)
@@ -101,11 +101,11 @@ internal object AppreciationArtwork {
             ?: throw IOException("Cannot decode appreciation QR")
         try {
             val label = context.getString(method.nameRes)
-            val name = "$BRAND-$label-${System.currentTimeMillis()}.png"
+            val name = "$FILE_PREFIX-$label-${System.currentTimeMillis()}.png"
             if (frame == null) {
                 RearScreenshotPipeline.publishPng(context, code, name, ALBUM)
             } else {
-                val picture = renderImage(frame, code, method, "$label · $BRAND")
+                val picture = renderImage(frame, code, method, "$label · ${context.getString(R.string.app_name)}")
                 try {
                     RearScreenshotPipeline.publishPng(context, picture, name, ALBUM)
                 } finally {

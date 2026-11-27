@@ -1,12 +1,12 @@
-ReMRSS (independent fork of MiRearScreenSwitcher / MRSS)
+Yingqiao (independent fork of MiRearScreenSwitcher / MRSS)
 
 Original project: https://github.com/AntiOblivionis/MiRearScreenSwitcher
 Original author: AntiOblivionis
 Upstream testing contributor: 汐木泽
 
 Current maintainer: 冷火凉烟 (GitHub: lhly)
-Maintained project: https://github.com/lhly/ReMRSS
-Issue tracker: https://github.com/lhly/ReMRSS/issues
+Project repository and issue tracker: use the About page in the app or the
+links in README.md at the root of the source repository.
 
 This independent fork has been modified since 2026-10-11, including shared
 Shizuku service lifecycle fixes and the Android native settings interface.
@@ -14,7 +14,7 @@ Shizuku service lifecycle fixes and the Android native settings interface.
 upstream credits, and bundled license and corresponding-source entries.
 2026-10-15: added Compose/Miuix home and navigation, direct GitHub feedback,
 and on-demand stable-release update checks in About.
-2026-10-16: renamed this fork to ReMRSS, migrated its application ID and
+2026-10-16: renamed this fork, migrated its application ID and
 source namespace to top.zainzh.rearscreen, and isolated its update feed
 from earlier MRSS installations; the automation URI scheme is retained.
 2026-10-17: unified settings and service visuals, added independent permission
@@ -36,9 +36,10 @@ Existing upstream copyright and license notices remain applicable.
 This modified program is distributed under the GNU General Public License,
 version 3. See LICENSE for the complete terms, including the absence of warranty.
 
-Source for a published APK is provided at the matching v<version> tag:
-https://github.com/lhly/ReMRSS/tags
-Build instructions are included in docs/android-studio-release.md at that tag.
+Source for a published APK is provided at the matching v<version> tag. In
+the app, select Corresponding source in the license dialog to open that tag.
+The tag is also available via the release links in README.md. Follow the
+build instructions included in that version of the repository.
 Third-party assets retain their respective ownership; see README.md.
 
 Third-party UI components

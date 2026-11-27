@@ -51,8 +51,8 @@ class CompatibilityDiagnosticsComposeTest {
     @Test fun reportCanBeSharedAsAReadableJsonFile() {
         openReport()
         compose.onNodeWithText(compose.activity.getString(R.string.compat_share)).assertIsDisplayed().performClick()
-        compose.waitUntil(5_000) { java.io.File(compose.activity.cacheDir, "diagnostics/ReMRSS-compatibility.json").exists() }
-        val file = java.io.File(compose.activity.cacheDir, "diagnostics/ReMRSS-compatibility.json")
+        compose.waitUntil(5_000) { java.io.File(compose.activity.cacheDir, "diagnostics/Yingqiao-compatibility.json").exists() }
+        val file = java.io.File(compose.activity.cacheDir, "diagnostics/Yingqiao-compatibility.json")
         assertEquals(BuildConfig.APPLICATION_ID, JSONObject(file.readText()).getString("package"))
         val uri = androidx.core.content.FileProvider.getUriForFile(compose.activity, "${BuildConfig.APPLICATION_ID}.updates", file)
         compose.activity.contentResolver.openInputStream(uri).use { input ->

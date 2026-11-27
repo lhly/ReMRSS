@@ -4,7 +4,7 @@
     <string name="compat_diagnostics_help">報告含機型、顯示與觸控能力、近期相容錯誤。\n不含通知內容。建議重現後再分享。</string>
     <string name="compat_share">分享診斷報告</string>
     <string name="compat_copy">複製診斷報告</string>
-    <string name="compat_summary">機型：%1$s\nAndroid %2$s（API %3$d）\nReMRSS：%4$s\n背屏編號：%5$s\n投放方式：%6$s</string>
+    <string name="compat_summary">機型：%1$s\nAndroid %2$s（API %3$d）\n映橋：%4$s\n背屏編號：%5$s\n投放方式：%6$s</string>
     <string name="compat_not_detected">未識別</string>
     <string name="compat_virtual">虛擬投放</string>
     <string name="compat_direct">直接投放</string>

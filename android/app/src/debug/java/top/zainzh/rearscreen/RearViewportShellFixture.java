@@ -21,7 +21,7 @@ public final class RearViewportShellFixture {
         Object target = global.getClass().getMethod("getDisplayInfo", int.class).invoke(global, display);
         int rotation = target == null ? -1 : target.getClass().getField("rotation").getInt(target);
         String name = target == null ? "" : target.getClass().getField("name").get(target).toString();
-        if (display < 2 || target == null || !(name.startsWith("ReMRSS-prototype-") || name.startsWith("ReMRSS-virtual-")))
+        if (display < 2 || target == null || !(name.startsWith("ReMRSS-prototype-") || name.startsWith(RearVirtualIme.DISPLAY_NAME_PREFIX)))
             throw new SecurityException("An owned safe/full virtual display is required");
         RearCastViewport.validateContentRotation(rotation);
         int logicalWidth = target.getClass().getField("logicalWidth").getInt(target);

@@ -4,6 +4,11 @@ import java.util.regex.Pattern;
 
 /** Boundaries shared by both privilege sources: external text is never shell syntax. */
 final class PrivilegedShellArguments {
+    static final String RECORDING_PREFIX = "Yingqiao_";
+    private static final Pattern RECORDING_OUTPUT = Pattern.compile(
+            "/storage/emulated/[0-9]+/Movies/(?:" + Pattern.quote(RECORDING_PREFIX)
+                    + "|ReMRSS_)[0-9]{8}_[0-9]{6}(?:_[a-f0-9]{8})?\\.mp4");
+
     private PrivilegedShellArguments() {}
     static void validateTargets(String packageName, String component) {
         if (packageName != null) VirtualCastRequest.packageName(packageName);
@@ -37,7 +42,7 @@ final class PrivilegedShellArguments {
 
     private static String matchesRecording(int pid, String output) {
         if (pid <= 0 || output == null
-                || !output.matches("/storage/emulated/[0-9]+/Movies/ReMRSS_[0-9]{8}_[0-9]{6}(?:_[a-f0-9]{8})?\\.mp4"))
+                || !RECORDING_OUTPUT.matcher(output).matches())
             throw new IllegalArgumentException("Invalid recording identity");
         return "[ \"$(cat /proc/" + pid + "/comm 2>/dev/null)\" = screenrecord ] && "
                 + "tr '\\000' '\\n' < /proc/" + pid + "/cmdline | grep -Fqx -- " + quote(output);

@@ -105,7 +105,7 @@ public final class RootIpcProbeInstrumentation extends Instrumentation {
         }
     }
     private void recording(Context context, ITaskService service, String label) throws Exception {
-        String video = "/storage/emulated/0/Movies/ReMRSS_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date())
+        String video = "/storage/emulated/0/Movies/" + PrivilegedShellArguments.RECORDING_PREFIX + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date())
                 + "_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".mp4";
         java.io.File local = new java.io.File(context.getCacheDir(), "root-r8-recording.mp4"); int pid = -1;
         String log = "/data/local/tmp/" + context.getPackageName() + "-record-probe-" + java.util.UUID.randomUUID() + ".log";

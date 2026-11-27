@@ -53,7 +53,7 @@
     <string name="ui_confirm" formatted="false">确定</string>
     <string name="ui_connection_binding" formatted="false">正在连接控制服务</string>
     <string name="ui_connection_details" formatted="false">连接详情</string>
-    <string name="ui_connection_help" formatted="false">启动 Shizuku 并授权 ReMRSS，启用背屏控制。</string>
+    <string name="ui_connection_help" formatted="false">启动 Shizuku 并授权 映桥，启用背屏控制。</string>
     <string name="ui_connection_ok_help" formatted="false">控制服务已连接，可以调整背屏显示。</string>
     <string name="ui_connection_ready" formatted="false">Shizuku 已就绪</string>
     <string name="ui_copied" formatted="false">已复制</string>
@@ -126,7 +126,7 @@
     <string name="ui_uri_help" formatted="false">使用 mrss:// 调用切屏、返回、截图和显示配置。可接入自动化工具。</string>
     <string name="ui_uri_title" formatted="false">自动化入口</string>
     <string name="ui_uri_conflict_title" formatted="false">自动化协议冲突</string>
-    <string name="ui_uri_conflict_help" formatted="false">其他应用也能处理 {0} 链接，调用时可能打开其他应用。可在自动化工具中指定 ReMRSS 的包名。</string>
+    <string name="ui_uri_conflict_help" formatted="false">其他应用也能处理 {0} 链接，调用时可能打开其他应用。可在自动化工具中指定 映桥 的包名。</string>
     <string name="ui_uri_conflict_details" formatted="false">{0}\n\n相关应用：\n{1}\n\n当前应用包名：{2}</string>
     <string name="ui_version_label" formatted="false">版本 {0}</string>
     <string name="ui_warning_burn_in" formatted="false">警告：可能导致烧屏和额外耗电</string>
@@ -207,4 +207,6 @@
     <string name="ui_cancel_download">取消下载</string>
     <string name="ui_number_range_error">请输入 %1$d 到 %2$d 之间的数字。</string>
     <string name="ui_notification_duration_current">当前：%1$s</string>
+    <string name="ui_license_source">对应版本源码</string>
+    <string name="ui_direct_cast_return_notification">直接投放恢复请使用应用通知中的「返回主屏」操作。</string>
 </resources>

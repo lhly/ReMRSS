@@ -420,7 +420,8 @@ final class UpdateDialogController {
             labels.add(activity.getString(R.string.ui_view_releases)); actions.add(() -> { cancel(); openRelease(failed ? ProjectInfo.RELEASES : result.releaseUrl()); });
         }
         labels.add(activity.getString(busy ? R.string.ui_cancel_download : R.string.ui_cancel)); actions.add(this::cancel);
-        ReleaseNotes notes = result.notes;
+        ReleaseNotes notes = result.notes.forDisplay(activity.getString(R.string.app_name),
+                activity.getString(R.string.ui_view_release));
         ui.update(available ? summary(activity, result) : activity.getString(R.string.ui_check_updates),
                 activity.getString(R.string.ui_current_version).replace("{0}", BuildConfig.VERSION_NAME), status, details,
                 available,

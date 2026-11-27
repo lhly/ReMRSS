@@ -41,7 +41,7 @@ android {
         targetSdk = 36
         versionCode = (project.findProperty("mrssVersionCode")?.toString() ?: versionProperties.getProperty("versionCode")).toInt()
         versionName = project.findProperty("mrssVersionName")?.toString() ?: versionProperties.getProperty("versionName")
-        manifestPlaceholders["appLabel"] = "ReMRSS"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         manifestPlaceholders["mrssScheme"] = "mrss"
         manifestPlaceholders["recordTileLabel"] = "@string/tile_record_label"
         buildConfigField("String", "URI_SCHEME", "\"mrss\"")
@@ -98,9 +98,9 @@ android {
             }
             versionNameSuffix = "-debug"
             manifestPlaceholders["appLabel"] = when {
-                rootValidation -> "ReMRSS Root 测试"
-                uxPhoneValidation -> "ReMRSS UX 验收"
-                else -> "ReMRSS 调试版"
+                rootValidation -> "@string/app_name_root_test"
+                uxPhoneValidation -> "@string/app_name_ux_test"
+                else -> "@string/app_name_debug"
             }
             manifestPlaceholders["mrssScheme"] = debugScheme
             manifestPlaceholders["uxPhoneValidation"] = uxPhoneValidation.toString()
@@ -112,7 +112,6 @@ android {
         }
         release {
             buildConfigField("boolean", "INPUT_PROXY_PROTOTYPE", "false")
-            manifestPlaceholders["appLabel"] = "ReMRSS"
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
@@ -130,7 +129,7 @@ android {
             matchingFallbacks += listOf("release")
             applicationIdSuffix = ".compat"
             versionNameSuffix = "-compat.3"
-            manifestPlaceholders["appLabel"] = "ReMRSS 兼容性测试"
+            manifestPlaceholders["appLabel"] = "@string/app_name_compatibility"
             manifestPlaceholders["mrssScheme"] = "mrss-compat"
             buildConfigField("String", "URI_SCHEME", "\"mrss-compat\"")
         }

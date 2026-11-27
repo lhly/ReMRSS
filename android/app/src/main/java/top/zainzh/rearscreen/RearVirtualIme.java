@@ -8,7 +8,7 @@ import java.util.function.BooleanSupplier;
 
 /** Routes the system IME to one owned virtual display; never configures a physical display. */
 final class RearVirtualIme {
-    static final String DISPLAY_NAME_PREFIX = "ReMRSS-virtual-";
+    static final String DISPLAY_NAME_PREFIX = "Yingqiao-virtual-";
     private static final int LOCAL = 0; // WindowManager.DISPLAY_IME_POLICY_LOCAL
     private static final int HIDE = 2; // WindowManager.DISPLAY_IME_POLICY_HIDE
 
