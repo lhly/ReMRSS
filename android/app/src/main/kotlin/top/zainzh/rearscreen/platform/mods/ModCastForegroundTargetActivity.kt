@@ -45,7 +45,7 @@ class ModCastForegroundTargetActivity : ComponentActivity() {
         if (source?.surface != ModCastActivationSource.Surface.MAIN_SETTINGS ||
             source?.let { ModCastActivationSources.isRegistered(it, modId.orEmpty()) } != true ||
             installed == null || !installed.enabled || verified?.authorFingerprint != installed.authorFingerprint ||
-            !ModPackageStore.isAuthorTrusted(this, installed.authorFingerprint) || capability !in installed.grantedCapabilities ||
+            capability !in installed.grantedCapabilities ||
             owner == null) {
             finishWithError("E_MOD_REVOKED"); return
         }

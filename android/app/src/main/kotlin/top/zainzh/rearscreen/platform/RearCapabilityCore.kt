@@ -103,7 +103,7 @@ class RearCapabilityCore private constructor(context: Context) {
     /** The process-shared provider is internal; grants must be resolved by this Core facade. */
     internal val platformDataProvider get() = modData.provider
 
-    /** Returns an owner only for an installed, enabled, author-trusted Mod. */
+    /** Returns an owner only for an installed and enabled Mod. */
     internal fun modDataOwner(modId: String): SessionOwner? = modData.ownerForMod(modId)
 
     /** Read-only and backend-neutral: does not acquire a connection or a display lease. */
@@ -113,21 +113,19 @@ class RearCapabilityCore private constructor(context: Context) {
         val installed = ModPackageStore.installed(appContext, mod.id) ?: return false
         return installed.enabled && installed.authorFingerprint == mod.authorFingerprint &&
             installed.versionCode == mod.versionCode && ModRearInfoBindings.CAPABILITY in installed.grantedCapabilities &&
-            ModPackageStore.isAuthorTrusted(appContext, installed.authorFingerprint) &&
             (owner == null || modData.ownerForMod(mod.id) == owner)
     }
 
     internal fun queryModRearViewport(route: SceneLaunchContext): RearViewportSnapshot? =
         sceneViewportTransitions?.queryCommittedSceneWindow(route.owner, route.sessionId, route.generation)?.viewport
 
-    /** Owner exists only while the exact installed Mod is enabled, trusted and granted this capability. */
+    /** Owner exists only while the exact installed Mod is enabled and granted this capability. */
     internal fun modNotificationOwner(modId: String): NotificationOwner? {
         val owner = modData.ownerForMod(modId) ?: return null
         val principal = owner.principal as? SessionPrincipal.SignedMod ?: return null
         val installed = top.zainzh.rearscreen.platform.mods.ModPackageStore.installed(appContext, modId) ?: return null
         if ("rear.notification" !in installed.grantedCapabilities || !installed.enabled ||
-            installed.authorFingerprint != principal.authorFingerprint || installed.logicalSessionId != principal.logicalSessionId ||
-            !top.zainzh.rearscreen.platform.mods.ModPackageStore.isAuthorTrusted(appContext, installed.authorFingerprint)) return null
+            installed.authorFingerprint != principal.authorFingerprint || installed.logicalSessionId != principal.logicalSessionId) return null
         return notificationOwnerForMod(owner) { modData.ownerForMod(modId) == owner }
     }
 
@@ -164,7 +162,6 @@ class RearCapabilityCore private constructor(context: Context) {
                 ?: return ActionDispatchResult.Rejected(ActionError.OWNER_MISMATCH)
             if (!installed.enabled || installed.authorFingerprint != principal.authorFingerprint ||
                 installed.logicalSessionId != principal.logicalSessionId || "action.invoke" !in installed.grantedCapabilities ||
-                !top.zainzh.rearscreen.platform.mods.ModPackageStore.isAuthorTrusted(appContext, installed.authorFingerprint) ||
                 modData.ownerForMod(principal.modId) != owner
             ) return ActionDispatchResult.Rejected(ActionError.OWNER_MISMATCH)
         }

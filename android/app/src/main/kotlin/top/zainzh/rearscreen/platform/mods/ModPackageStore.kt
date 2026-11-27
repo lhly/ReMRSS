@@ -21,7 +21,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 
-/** User review is explicit: author trust and each declared capability are recorded independently. */
+/** The user confirms this package’s signer and the capabilities granted to this Mod. */
 data class ModInstallDecision(
     val confirmedAuthorFingerprint: String,
     val acceptedCapabilities: Set<String>
@@ -54,7 +54,6 @@ internal data class ModStoreTestEntrySnapshot(
 
 internal data class ModStoreTestSnapshot(
     val entries: List<ModStoreTestEntrySnapshot>,
-    val trustedAuthors: Set<String>,
     val publishedModOwners: Map<String, String>,
 )
 
@@ -103,18 +102,17 @@ object ModPackageStore {
     }
 
     @Synchronized internal fun find(context: Context, id: String, storage: ModPackageStoreTestSession.Storage? = null): VerifiedModPackage? {
-        val row = db(context, storage).readableDatabase.rawQuery("SELECT package_path FROM installed_mods WHERE mod_id=?", arrayOf(id)).use {
-            if (it.moveToFirst()) it.getString(0) else null
-        } ?: return null
-        return File(row).inputStream().use(ModPackageReader::read)
+        val row = readInstallRow(db(context, storage).readableDatabase, id) ?: return null
+        return File(row.packagePath).inputStream().use(ModPackageReader::read).takeIf { verified ->
+            verified.id == id && verified.authorFingerprint == row.authorFingerprint && verified.versionCode == row.versionCode
+        }
     }
 
     @Synchronized internal fun installed(context: Context, id: String, storage: ModPackageStoreTestSession.Storage? = null): InstalledMod? = list(context, storage).firstOrNull { it.id==id }
 
     @Synchronized internal fun usableWallpaperTheme(context: Context, id: String): InstalledMod? =
         installed(context, id)?.takeIf {
-            it.wallpaperTheme != null && (it.enabled || it.wallpaperTheme == ModWallpaperThemeKind.GRID_TEMPLATE) &&
-                isAuthorTrusted(context, it.authorFingerprint)
+            it.wallpaperTheme != null && (it.enabled || it.wallpaperTheme == ModWallpaperThemeKind.GRID_TEMPLATE)
         }
 
     @Synchronized internal fun wallpaperArtwork(context: Context, id: String): AiRearModWallpaperTheme? {
@@ -126,9 +124,6 @@ object ModPackageStore {
         db(context, storage).readableDatabase.rawQuery("SELECT state_json,config_json,revision,data_version FROM mod_models WHERE mod_id=?", arrayOf(id)).use {
             if (it.moveToFirst()) it.model() else null
         }
-
-    @Synchronized internal fun isAuthorTrusted(context: Context, fingerprint: String, storage: ModPackageStoreTestSession.Storage? = null): Boolean =
-        db(context, storage).readableDatabase.rawQuery("SELECT 1 FROM author_trust WHERE fingerprint=?", arrayOf(fingerprint)).use { it.moveToFirst() }
 
     /** Read-only baseline used to prove isolated AndroidTest work leaves the production store unchanged. */
     @Synchronized internal fun productionSnapshotForTest(context: Context): ModStoreTestSnapshot {
@@ -159,13 +154,10 @@ object ModPackageStore {
                 }
             }
         }
-        val trusted = database.rawQuery("SELECT fingerprint FROM author_trust ORDER BY fingerprint", null).use { cursor ->
-            buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
-        }
         val publishers = database.rawQuery("SELECT mod_id,author_fingerprint FROM mod_publishers ORDER BY mod_id", null).use { cursor ->
             buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) }
         }
-        return ModStoreTestSnapshot(entries, trusted, publishers)
+        return ModStoreTestSnapshot(entries, publishers)
     }
 
     @Synchronized internal fun install(
@@ -219,7 +211,6 @@ object ModPackageStore {
                 val current = readInstallRow(database, verified.id)
                 require(current?.versionCode == old?.versionCode && current?.authorFingerprint == old?.authorFingerprint) { "并发更新已改变活动版本" }
                 database.execSQL("INSERT OR IGNORE INTO mod_publishers(mod_id,author_fingerprint) VALUES(?,?)", arrayOf(verified.id, verified.authorFingerprint))
-                database.execSQL("INSERT OR IGNORE INTO author_trust(fingerprint,author_name,trusted_at) VALUES(?,?,?)", arrayOf<Any?>(verified.authorFingerprint, verified.authorName, System.currentTimeMillis()))
                 database.execSQL("INSERT OR REPLACE INTO installed_mods(mod_id,author_fingerprint,logical_session_id,name,version,version_code,data_version,package_path,enabled,manifest_json) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     arrayOf<Any?>(verified.id, verified.authorFingerprint, logicalSessionId, verified.name, verified.version, verified.versionCode, verified.dataVersion, active.absolutePath, old?.enabled ?: 0, verified.signedManifest.toString(Charsets.UTF_8)))
                 database.delete("mod_capability_grants", "mod_id=?", arrayOf(verified.id))
@@ -264,7 +255,6 @@ object ModPackageStore {
         require(oldPackage.id == verified.id && oldPackage.authorFingerprint == verified.authorFingerprint) { "已安装包身份无效" }
         require(oldPackage.versionCode == verified.versionCode) { "开发重载必须保持 versionCode 不变；正常更新请使用单调递增的 versionCode" }
         require(oldPackage.dataVersion == verified.dataVersion) { "开发重载不得改变 dataVersion；数据升级请走正常导入和迁移" }
-        require(isAuthorTrusted(context, verified.authorFingerprint, storage)) { "作者信任已撤销，不能开发重载" }
         val grants = grants(database, verified.id)
         require(verified.requiredCapabilities.all { it.name in grants }) { "开发重载新增了未授权的必需能力；请走正常导入审核" }
         val currentModel = readModel(database, verified.id) ?: throw IllegalStateException("已安装 Mod 模型缺失")
@@ -303,15 +293,14 @@ object ModPackageStore {
 
     @Synchronized internal fun setEnabled(context: Context, id: String, enabled: Boolean, storage: ModPackageStoreTestSession.Storage? = null): InstalledMod {
         val database = db(context, storage).writableDatabase
-        val wasEnabled = readInstallRow(database, id)?.enabled ?: false
-        val pkg = find(context, id, storage) ?: throw IllegalArgumentException("Mod 未安装或包无效")
+        val installed = requireNotNull(readInstallRow(database, id)) { "Mod 未安装" }
         if (enabled) {
-            require(isAuthorTrusted(context, pkg.authorFingerprint, storage)) { "作者信任已撤销" }
-            val granted = database.rawQuery("SELECT capability_name FROM mod_capability_grants WHERE mod_id=?", arrayOf(id)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+            val pkg = requireNotNull(find(context, id, storage)) { "Mod 安装包无效" }
+            val granted = grants(database, id)
             require(pkg.requiredCapabilities.all { it.name in granted }) { "必需能力未授权" }
         }
         database.execSQL("UPDATE installed_mods SET enabled=? WHERE mod_id=?", arrayOf<Any?>(if (enabled) 1 else 0, id))
-        if (wasEnabled && !enabled && storage == null) closeDataSessions(context, id)
+        if (installed.enabled && !enabled && storage == null) closeDataSessions(context, id)
         return list(context, storage).first { it.id == id }
     }
 
@@ -329,20 +318,6 @@ object ModPackageStore {
         }
         if (granted && storage == null && capability == ModRearInfoBindings.CAPABILITY) rearInfoRevision.update { it + 1 }
         return list(context, storage).first { it.id == id }
-    }
-
-    /** Revocation disables only packages from that author and keeps their data for an explicit re-trust. */
-    @Synchronized internal fun revokeAuthorTrust(context: Context, fingerprint: String, storage: ModPackageStoreTestSession.Storage? = null): Set<String> {
-        val database = db(context, storage).writableDatabase
-        val ids = database.rawQuery("SELECT mod_id FROM installed_mods WHERE author_fingerprint=?", arrayOf(fingerprint)).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
-        database.beginTransaction()
-        try {
-            database.delete("author_trust", "fingerprint=?", arrayOf(fingerprint))
-            ids.forEach { id -> database.execSQL("UPDATE installed_mods SET enabled=0 WHERE mod_id=?", arrayOf(id)) }
-            database.setTransactionSuccessful()
-        } finally { database.endTransaction() }
-        if (storage == null) ids.forEach { closeDataSessions(context, it) }
-        return ids
     }
 
     internal fun uninstall(context: Context, id: String, storage: ModPackageStoreTestSession.Storage? = null) {

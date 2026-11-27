@@ -91,8 +91,6 @@ class Rc5SignedModNativeSceneProbeTest {
             "保留现有 $modId 安装与配置；请先由用户决定是否移除后再运行此私有探针"
         }
         val before = ModPackageStore.productionSnapshotForTest(context)
-        val trustedBefore = ModPackageStore.isAuthorTrusted(context, verified.authorFingerprint)
-        Log.i(TAG, "stage=fixture_baseline trusted_author=$trustedBefore")
         require(before.entries.none { it.authorFingerprint == verified.authorFingerprint }) {
             "测试作者已有其他已安装 Mod；为避免影响其状态，停止自动安装"
         }
@@ -371,11 +369,9 @@ class Rc5SignedModNativeSceneProbeTest {
             }
             if (lifecycleRegistered) cleanup { app.unregisterActivityLifecycleCallbacks(lifecycle) }
             cleanup { ModPackageStore.uninstall(context, installed.id) }
-            if (!trustedBefore) cleanup { ModPackageStore.revokeAuthorTrust(context, verified.authorFingerprint) }
             cleanup {
                 val after = ModPackageStore.productionSnapshotForTest(context)
                 assertEquals("test fixture install/model/package rows are removed", before.entries, after.entries)
-                assertEquals("author trust returns to its pre-test baseline", before.trustedAuthors, after.trustedAuthors)
                 assertEquals("signed fixture publisher binding returns to baseline",
                     before.publishedModOwners + (modId to verified.authorFingerprint), after.publishedModOwners)
             }

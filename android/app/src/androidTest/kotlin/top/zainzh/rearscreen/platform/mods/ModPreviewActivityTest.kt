@@ -16,11 +16,8 @@ import top.zainzh.rearscreen.platform.RearCapabilityCore
 @RunWith(AndroidJUnit4::class)
 class ModPreviewActivityTest {
     private fun assertOnlyFixtureIdentityRemains(before: ModStoreTestSnapshot, after: ModStoreTestSnapshot, id: String, author: String) {
-        // Product uninstall deliberately retains author trust and the publisher binding
-        // to prevent another key from taking over this Mod ID. Only those expected rows
-        // may persist in the dedicated test-host namespace; all installed/model data is gone.
+        // Only the publisher binding survives uninstall; installed data must be gone.
         assertEquals("fixture install/model/package rows are gone", before.entries, after.entries)
-        assertEquals("only this fixture's expected trust may remain", before.trustedAuthors + author, after.trustedAuthors)
         assertEquals("only this fixture's expected publisher binding may remain",
             before.publishedModOwners + (id to author), after.publishedModOwners)
     }

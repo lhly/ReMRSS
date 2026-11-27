@@ -30,7 +30,7 @@
     <string name="tutorial_launcher_title">用背屏启动器打开 App</string>
     <string name="tutorial_launcher_steps">小米 17 Pro Max：连接 ADB 模式的 Shizuku 并开启虚拟投放。在「背屏 → 背屏启动器」点「添加应用」，搜索后勾选或取消；长按并拖动预览里的应用可排序。\n最多显示六格。「全部应用入口」占第六格，原第六个应用保留但暂不显示；关掉入口即可恢复。在背屏打开全部应用后，可拖动右侧的 A–Z 索引快速定位。\n选择一张不用的本机 AI 作品，点「备份并替换」。在「妙享背屏」重新应用同一作品，再回 映桥 点「准备快捷启动」，等到就绪。\n锁住主屏后点背屏快捷图标；也可开启「主屏解锁时也可启动」。想撤回时，先点「恢复原壁纸」，再到妙享背屏选回原作。卸载前请先恢复。</string>
     <string name="tutorial_mods_title">安装与管理 Mod</string>
-    <string name="tutorial_mods_steps">打开底栏「模块」，点「选择 ZIP 文件」。只导入你信任的包；审核作者和能力后再确认安装。\n点已安装的 Mod 查看详情，启用后可打开设置。可先用「本机预览」看效果；只有声明且已获授权的 Mod 才能「显示到背屏」。能力可按需授权或撤销。\n如果是背屏主题包，从详情点「配置背屏主题」，按背屏启动器的流程选作品并替换。安装主题不会自动换壁纸。停用 Mod 保留数据；卸载会删除该 Mod 的本地数据。</string>
+    <string name="tutorial_mods_steps">打开底栏「模块」，在「社区」选择 Mod 安装或更新；有 ZIP 文件时，点右上角「导入 ZIP」。确认前审核签名作者和所需能力；更新只提示本次变化的授权。\n点已安装的 Mod 查看详情，启用后可打开设置。可先用「预览」看效果；只有声明且已获授权的 Mod 才能「显示到背屏」。能力可按需授权或撤销。\n如果是背屏主题包，从详情点「配置背屏主题」，按背屏启动器的流程选作品并替换。安装主题不会自动换壁纸。停用 Mod 保留数据；卸载会删除该 Mod 的本地数据。</string>
     <string name="tutorial_automation_title">用 URI 自动化</string>
     <string name="tutorial_automation_steps">在「更多 → 自动化入口」按条复制投放、返回主屏、截图或物理背屏设置命令，粘贴到你的自动化工具。\n例如 {scheme}://switch?current=1 会投放当前应用，沿用你选择的投放方式。若其他应用也处理相同协议，请在自动化工具中指定此版本的 映桥 包名。</string>
     <string name="tutorial_background_title">后台运行与更新</string>

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.util.Base64
 import java.io.ByteArrayOutputStream
+import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
@@ -14,8 +15,9 @@ import org.json.JSONObject
 import top.zainzh.rearscreen.AiRearWallpaperTemplate
 
 /** Test-only authorship. The private key never leaves memory. */
-internal fun signModTestArchive(manifest: JSONObject, entries: MutableMap<String, ByteArray>): ByteArray {
-    val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+internal fun signModTestArchive(manifest: JSONObject, entries: MutableMap<String, ByteArray>,
+    pair: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair(),
+): ByteArray {
     manifest.getJSONObject("author").put("keyFingerprint", manifestDigest(pair.public.encoded))
     val manifestBytes = manifest.toString().toByteArray(Charsets.UTF_8)
     val signed = Signature.getInstance("SHA256withRSA").apply { initSign(pair.private); update(manifestBytes) }
@@ -84,7 +86,7 @@ internal fun configDecisionTestArchive(baseArchive: ByteArray): ByteArray {
     return signModTestArchive(manifest, entries)
 }
 
-private fun readModTestEntries(baseArchive: ByteArray): MutableMap<String, ByteArray> {
+internal fun readModTestEntries(baseArchive: ByteArray): MutableMap<String, ByteArray> {
     val entries = linkedMapOf<String, ByteArray>()
     ZipInputStream(baseArchive.inputStream()).use { zip ->
         while (true) {
@@ -95,5 +97,5 @@ private fun readModTestEntries(baseArchive: ByteArray): MutableMap<String, ByteA
     return entries
 }
 
-private fun manifestDigest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+internal fun manifestDigest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
     .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }

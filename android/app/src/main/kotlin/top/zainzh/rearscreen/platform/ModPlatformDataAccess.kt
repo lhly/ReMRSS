@@ -50,7 +50,7 @@ internal class ModPlatformDataAccess(private val context: Context) {
 
     fun ownerForMod(modId: String): SessionOwner? {
         val installed = ModPackageStore.installed(app, modId) ?: return null
-        if (!isActiveTrusted(installed)) return null
+        if (!installed.enabled) return null
         return runCatching {
             SessionOwner(Process.myUid(), app.packageName, hostSigningDigest(), SessionPrincipal.SignedMod(
                 installed.authorFingerprint, installed.id, installed.logicalSessionId
@@ -92,13 +92,13 @@ internal class ModPlatformDataAccess(private val context: Context) {
         }
     }
 
-    /** Capability revoke, disable, trust revoke, or uninstall clears visible values before stopping sources. */
+    /** Capability revoke, disable, or uninstall clears visible values before stopping sources. */
     fun revoke(owner: SessionOwner) {
         val owned = synchronized(lock) { leases.remove(owner)?.toList().orEmpty() }
         owned.forEach(DataLease::revokeAndClose)
     }
 
-    /** Immediately clears every live view for a Mod after a package/grant/trust lifecycle change. */
+    /** Immediately clears every live view for a Mod after a package or grant lifecycle change. */
     fun revokeMod(modId: String) {
         val owned = synchronized(lock) {
             leases.keys.filter { owner ->
@@ -114,7 +114,7 @@ internal class ModPlatformDataAccess(private val context: Context) {
         if (owner.transportUid != Process.myUid() || owner.transportPackageName != app.packageName) return emptySet()
         if (runCatching { owner.transportSigningCertificateDigest != hostSigningDigest() }.getOrDefault(true)) return emptySet()
         val installed = ModPackageStore.installed(app, principal.modId) ?: return emptySet()
-        if (!isActiveTrusted(installed) || installed.authorFingerprint != principal.authorFingerprint ||
+        if (!installed.enabled || installed.authorFingerprint != principal.authorFingerprint ||
             installed.logicalSessionId != principal.logicalSessionId) return emptySet()
         return buildSet {
             if ("data.battery" in installed.grantedCapabilities) {
@@ -129,9 +129,6 @@ internal class ModPlatformDataAccess(private val context: Context) {
             }
         }
     }
-
-    private fun isActiveTrusted(installed: top.zainzh.rearscreen.platform.mods.InstalledMod): Boolean =
-        installed.enabled && ModPackageStore.isAuthorTrusted(app, installed.authorFingerprint)
 
     private fun hostSigningDigest(): String {
         val info = if (Build.VERSION.SDK_INT >= 28) {

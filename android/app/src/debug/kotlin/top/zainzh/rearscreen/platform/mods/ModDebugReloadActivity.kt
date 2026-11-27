@@ -120,8 +120,8 @@ class ModDebugReloadActivity : ComponentActivity() {
         if (busy) return
         val id = diagnosticId.trim()
         val installed = runCatching { ModPackageStore.installed(this, id) }.getOrNull()
-        if (installed == null || !installed.enabled || !ModPackageStore.isAuthorTrusted(this, installed.authorFingerprint)) {
-            diagnosticStatus = "只允许连接已启用且作者仍受信任的目标 Mod。"
+        if (installed == null || !installed.enabled) {
+            diagnosticStatus = "只允许连接已启用的目标 Mod。"
             return
         }
         val pkg = runCatching { ModPackageStore.find(this, id) }.getOrNull()

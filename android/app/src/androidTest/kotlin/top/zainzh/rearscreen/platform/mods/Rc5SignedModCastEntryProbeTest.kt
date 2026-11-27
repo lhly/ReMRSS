@@ -58,8 +58,6 @@ class Rc5SignedModCastEntryProbeTest {
             "保留已安装的 $modId 及其配置；不得覆盖真实用户 Mod"
         }
         val baseline = ModPackageStore.productionSnapshotForTest(context)
-        val authorWasTrusted = ModPackageStore.isAuthorTrusted(context, verified.authorFingerprint)
-        Log.i(TAG, "stage=fixture_baseline trusted_author=$authorWasTrusted")
         require(baseline.entries.none { it.authorFingerprint == verified.authorFingerprint }) {
             "测试签名作者已有其他 Mod；停止以避免改动其持久状态"
         }
@@ -262,11 +260,9 @@ class Rc5SignedModCastEntryProbeTest {
                 }
             }
             cleanup { ModPackageStore.uninstall(context, installed.id) }
-            if (!authorWasTrusted) cleanup { ModPackageStore.revokeAuthorTrust(context, verified.authorFingerprint) }
             cleanup {
                 val after = ModPackageStore.productionSnapshotForTest(context)
                 assertEquals("只删除夹具自身安装记录", baseline.entries, after.entries)
-                assertEquals("作者信任恢复到测试前基线", baseline.trustedAuthors, after.trustedAuthors)
                 assertEquals("测试 Mod 的 publisher binding 保持生产语义",
                     baseline.publishedModOwners + (modId to verified.authorFingerprint), after.publishedModOwners)
                 Log.i(TAG, "stage=mod_cast_fixture_cleanup_verified mod=$modId")

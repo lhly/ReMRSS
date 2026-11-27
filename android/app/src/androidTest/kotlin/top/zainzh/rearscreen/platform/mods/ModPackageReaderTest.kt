@@ -36,7 +36,7 @@ class ModPackageReaderTest {
 
     @After fun closeIsolatedStoreAndVerifyProductionUnchanged() {
         fixtureStore.close()
-        assertEquals("AndroidTest must not change the target host's installed Mods, trust, grants, package paths, or models",
+        assertEquals("AndroidTest must not change the target host's installed Mods, publisher bindings, grants, package paths, or models",
             productionBefore, ModPackageStore.productionSnapshotForTest(appContext))
     }
 
@@ -133,7 +133,7 @@ class ModPackageReaderTest {
         else -> value.toString()
     }
 
-    @Test fun isolatedTestStoreLeavesProductionInstallTrustAndModelsUntouched() {
+    @Test fun isolatedTestStoreLeavesProductionInstallAndModelsUntouched() {
         val productionContext = InstrumentationRegistry.getInstrumentation().targetContext
         assertFalse("the ordinary Activity context is credential protected", productionContext.isDeviceProtectedStorage)
         val before = ModPackageStore.productionSnapshotForTest(productionContext)
@@ -160,7 +160,7 @@ class ModPackageReaderTest {
         } finally {
             testStore.close()
         }
-        assertTrue("test DB/payload/trust/model writes leave the production store unchanged",
+        assertTrue("test DB/payload/model writes leave the production store unchanged",
             before == ModPackageStore.productionSnapshotForTest(productionContext))
     }
 
@@ -379,25 +379,61 @@ class ModPackageReaderTest {
         assertEquals(ModPackageError.DUPLICATE_ENTRY, error.code)
     }
 
-    @Test fun importTrustEnableConfigTransactionAndUninstallAreSeparate() {
-        val pkg = context.assets.open("platform/mods/no-script-info.zip").use { ModPackageReader.read(it) }
-        val installed = fixtureStore.install( context.assets.open("platform/mods/no-script-info.zip").use { it.readBytes() },
-            ModInstallDecision(pkg.authorFingerprint, setOf("data.battery")))
-        try {
-            assertEquals("platform.info", installed.id)
-            assertEquals(false, installed.enabled)
-            assertTrue(fixtureStore.isAuthorTrusted( pkg.authorFingerprint))
-            assertEquals(setOf("data.battery"), installed.grantedCapabilities)
-            assertNull(fixtureStore.model( installed.id)?.state)
-            val unchanged = fixtureStore.commitModel( installed.id, 0, null, JSONObject())
-            assertEquals(0L, unchanged.revision)
-            assertTrue(fixtureStore.setEnabled( installed.id, true).enabled)
-            assertEquals(false, fixtureStore.setEnabled( installed.id, false).enabled)
-        } finally {
-            fixtureStore.uninstall( installed.id)
+    @Test fun installDisableAndUninstallKeepTheirOwnDataAndAuthorizationBoundaries() {
+        val archive = context.assets.open("platform/mods/no-script-info.zip").use { it.readBytes() }
+        val pkg = ModPackageReader.read(archive.inputStream())
+        val entries = readModTestEntries(archive)
+        val nextManifest = JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
+            .put("version", "9.0.0").put("versionCode", pkg.versionCode + 1)
+        val anotherAuthorArchive = signModTestArchive(nextManifest, entries)
+        val anotherAuthor = ModPackageReader.read(anotherAuthorArchive.inputStream()).authorFingerprint
+        val grants = pkg.requiredCapabilities.map { it.name }.toSet()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            fixtureStore.install(archive, ModInstallDecision(anotherAuthor, grants))
         }
-        assertNull(fixtureStore.installed( installed.id))
-        assertNull(fixtureStore.model( installed.id))
+        val installed = fixtureStore.install(archive, ModInstallDecision(pkg.authorFingerprint, grants))
+        val id = installed.id
+        try {
+            assertEquals("platform.info", id)
+            assertFalse(installed.enabled)
+            assertEquals(pkg.authorFingerprint, fixtureStore.find(id)?.authorFingerprint)
+            assertEquals(grants, installed.grantedCapabilities)
+            val model = checkNotNull(fixtureStore.model(id))
+            assertNull(model.state)
+            assertEquals(0L, fixtureStore.commitModel(id, 0, null, JSONObject()).revision)
+            assertTrue(fixtureStore.setEnabled(id, true).enabled)
+            assertFalse(fixtureStore.setEnabled(id, false).enabled)
+            assertEquals(grants, fixtureStore.installed(id)?.grantedCapabilities)
+            assertEquals(model.revision, fixtureStore.model(id)?.revision)
+
+            val installedArchive = fixtureStore.storage.packageRoot.resolve(id).listFiles()
+                ?.single { it.extension == "zip" } ?: error("Missing installed test archive")
+            assertTrue(fixtureStore.setEnabled(id, true).enabled)
+            try {
+                installedArchive.writeBytes(anotherAuthorArchive)
+                assertFalse(fixtureStore.setEnabled(id, false).enabled)
+                assertThrows(IllegalArgumentException::class.java) { fixtureStore.setEnabled(id, true) }
+                assertFalse(checkNotNull(fixtureStore.installed(id)).enabled)
+            } finally {
+                installedArchive.writeBytes(archive)
+            }
+
+            assertTrue(fixtureStore.setEnabled(id, true).enabled)
+            val required = pkg.requiredCapabilities.single { it.name == "data.battery" }
+            fixtureStore.setCapabilityGrant(id, required.name, required.minimumVersion, false)
+            assertThrows(IllegalArgumentException::class.java) { fixtureStore.setEnabled(id, true) }
+            assertThrows(IllegalArgumentException::class.java) {
+                fixtureStore.install(anotherAuthorArchive, ModInstallDecision(anotherAuthor, grants))
+            }
+        } finally {
+            fixtureStore.uninstall(id)
+        }
+        assertNull(fixtureStore.installed(id))
+        assertNull(fixtureStore.model(id))
+        assertThrows(IllegalArgumentException::class.java) {
+            fixtureStore.install(anotherAuthorArchive, ModInstallDecision(anotherAuthor, grants))
+        }
     }
 
     @Test fun sharedNoScriptModBrokerNotifiesBothScreensAndDetachesIndependently() {

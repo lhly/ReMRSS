@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_review_install_title">安裝%1$s</string>
+    <string name="mod_review_update_title">更新%1$s</string>
+    <string name="mod_review_install_identity">%1$s · %2$s</string>
+    <string name="mod_review_versions">%1$s → %2$s</string>
+    <string name="mod_review_required">需要：%1$s</string>
+    <string name="mod_review_required_changes">新增必要功能：%1$s</string>
+    <string name="mod_review_optional">選用功能</string>
+    <string name="mod_review_optional_changes">新增或變更的功能</string>
+    <string name="mod_review_optional_technical">選用：%1$s</string>
+    <string name="mod_review_grant_changed">授權已變更，請重新選擇。</string>
+    <string name="mod_review_revoked">更新後將撤銷：%1$s</string>
+    <string name="mod_review_rear_description">允許你手動將此 Mod 顯示至背屏。</string>
+    <string name="mod_review_show_details">查看詳情</string>
+    <string name="mod_review_hide_details">收起詳情</string>
+    <string name="mod_review_author">作者：%1$s</string>
+    <string name="mod_review_fingerprint">RSA 指紋：%1$s</string>
+    <string name="mod_review_version_code">版本代碼：%1$d</string>
+    <string name="mod_review_permission_note">系統權限聲明（安裝不會授予）</string>
+    <string name="mod_review_cancel">取消</string>
+    <string name="mod_review_confirm_install">確認安裝</string>
+    <string name="mod_review_update">更新</string>
+    <string name="mod_review_busy">正在處理…</string>
+    <string name="mod_review_battery">讀取電量</string>
+    <string name="mod_review_rear">顯示至背屏</string>
+    <string name="mod_review_separator">、</string>
+    <string name="mod_review_rear_info">讀取背屏資訊</string>
+    <string name="mod_review_keep_visible">保持背屏顯示</string>
+    <string name="mod_review_full_region">使用完整背屏區域</string>
+    <string name="mod_review_orientation">調整背屏內容方向</string>
+    <string name="mod_review_virtual_cast">虛擬投放應用程式至背屏</string>
+    <string name="mod_review_direct_cast">直接投放應用程式至背屏</string>
+    <string name="mod_review_metrics">讀取裝置運作資訊</string>
+    <string name="mod_review_mod_data">讀寫本機 Mod 資料</string>
+    <string name="mod_review_mod_ui">顯示 Mod 介面</string>
+    <string name="mod_review_dialog">顯示對話框</string>
+    <string name="mod_review_actions">觸發已綁定的操作</string>
+    <string name="mod_review_schedule">顯示時定時更新</string>
+    <string name="mod_review_clock">讀取目前時間</string>
+    <string name="mod_review_notifications">發佈背屏通知</string>
+    <string name="mod_review_other_capability">其他 Mod 功能</string>
+</resources>

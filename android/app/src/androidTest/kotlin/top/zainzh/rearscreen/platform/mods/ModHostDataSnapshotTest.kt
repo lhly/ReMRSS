@@ -18,10 +18,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ModHostDataSnapshotTest {
     private fun assertOnlyFixtureIdentityRemains(before: ModStoreTestSnapshot, after: ModStoreTestSnapshot, id: String, author: String) {
-        // Trust/publisher identity is intentionally durable after uninstall. The target
-        // appId is the isolated test host, and no installed/model rows may remain.
+        // Only the publisher binding survives uninstall; installed data must be gone.
         assertEquals("fixture install/model/package rows are gone", before.entries, after.entries)
-        assertEquals("only this fixture's expected trust may remain", before.trustedAuthors + author, after.trustedAuthors)
         assertEquals("only this fixture's expected publisher binding may remain",
             before.publishedModOwners + (id to author), after.publishedModOwners)
     }

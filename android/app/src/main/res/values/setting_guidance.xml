@@ -23,7 +23,6 @@
     <string name="setting_mod_required">This action requires the Mod to be enabled.</string>
     <string name="setting_mod_enable">Enable Mod</string>
     <string name="setting_mod_required_capability">Import a newer version and review its required capabilities.</string>
-    <string name="setting_mod_author_untrusted">Author trust was revoked. Import a newer version to review and trust the author again.</string>
     <string name="setting_mod_scene_missing">Allow rear display before showing this Mod on it.</string>
     <string name="setting_camera_virtual_only">Camera information appears in virtual casting only.</string>
 </resources>

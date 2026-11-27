@@ -87,7 +87,6 @@ class ModCastTargetPickerActivity : ComponentActivity() {
         }
         if (installed == null || verified == null || currentOwner == null || !installed.enabled ||
             installed.authorFingerprint != verified.authorFingerprint ||
-            !ModPackageStore.isAuthorTrusted(this, installed.authorFingerprint) ||
             castCapability !in installed.grantedCapabilities || mode == null ||
             source?.let { ModCastActivationSources.isRegistered(it, modId.orEmpty()) } != true ||
             mainSettingsFlow && requestId.isBlank() ||
@@ -228,7 +227,7 @@ class ModCastTargetPickerActivity : ComponentActivity() {
         val verified = runCatching { ModPackageStore.find(this, activeMod) }.getOrNull()
         val capability = if (mode == CastMode.VIRTUAL) "rear.cast.virtual" else "rear.cast.direct_physical"
         return installed.enabled && verified?.authorFingerprint == installed.authorFingerprint &&
-            ModPackageStore.isAuthorTrusted(this, installed.authorFingerprint) && capability in installed.grantedCapabilities
+            capability in installed.grantedCapabilities
     }
 
     private fun requestCurrent(activeSource: ModCastActivationSource? = source,
@@ -246,7 +245,7 @@ class ModCastTargetPickerActivity : ComponentActivity() {
             owner?.let { runCatching { top.zainzh.rearscreen.platform.revokeModControlledCastOwner(this, it) } }
             return fail("E_MOD_REVOKED")
         }
-        if (!installed.enabled || !ModPackageStore.isAuthorTrusted(this, installed.authorFingerprint)) {
+        if (!installed.enabled) {
             runCatching { top.zainzh.rearscreen.platform.revokeModControlledCastOwner(this, activeOwner) }
             return fail("E_MOD_REVOKED")
         }
@@ -281,7 +280,7 @@ class ModCastTargetPickerActivity : ComponentActivity() {
             null -> ""
         }
         val stillAuthorized = activeMod.enabled && verified?.authorFingerprint == activeMod.authorFingerprint &&
-            ModPackageStore.isAuthorTrusted(this, activeMod.authorFingerprint) && core.modDataOwner(activeMod.id) == activeOwner &&
+            core.modDataOwner(activeMod.id) == activeOwner &&
             castCapability in activeMod.grantedCapabilities &&
             (region != CastRegion.FULL || "rear.region" in activeMod.grantedCapabilities) &&
             (rotation == null || "rear.scene.orientation" in activeMod.grantedCapabilities)
@@ -354,11 +353,11 @@ class ModCastTargetPickerActivity : ComponentActivity() {
         if (activeOwner == null || activeModId == null || activeSource == null ||
             !requestCurrent(activeSource, activeModId) ||
             installed == null || !installed.enabled || verified?.authorFingerprint != installed.authorFingerprint ||
-            !ModPackageStore.isAuthorTrusted(this, installed.authorFingerprint) || capability !in installed.grantedCapabilities ||
+            capability !in installed.grantedCapabilities ||
             (region == CastRegion.FULL && "rear.region" !in installed.grantedCapabilities) ||
             (rotation != null && "rear.scene.orientation" !in installed.grantedCapabilities) ||
             core.modDataOwner(activeModId) != activeOwner) {
-            // The source or its trust was lost while commit was in flight. Close only this exact
+            // The source or its authorization was lost while commit was in flight. Close only this exact
             // newly-created owner handle rather than returning an orphaned live session.
             activeOwner?.let { runCatching { runtime.coordinator.close(it, event.handle) } }
             return fail("E_CAST_SOURCE_STALE")

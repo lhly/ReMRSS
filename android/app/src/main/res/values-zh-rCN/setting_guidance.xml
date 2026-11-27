@@ -23,7 +23,6 @@
     <string name="setting_mod_required">启用此 Mod 后可用。</string>
     <string name="setting_mod_enable">启用 Mod</string>
     <string name="setting_mod_required_capability">请导入新版本并审核所需能力。</string>
-    <string name="setting_mod_author_untrusted">作者信任已撤销。导入新版本可重新审核。</string>
     <string name="setting_mod_scene_missing">需要允许此 Mod 显示到背屏。</string>
     <string name="setting_camera_virtual_only">镜头区信息仅在虚拟投放时显示。</string>
 </resources>

@@ -224,8 +224,7 @@ internal class ModConfigPage(
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val installed = ModPackageStore.installed(activity, modId)
-                    if (installed == null || !installed.enabled ||
-                        !ModPackageStore.isAuthorTrusted(activity, installed.authorFingerprint)) return@runCatching null
+                    if (installed == null || !installed.enabled) return@runCatching null
                     val verified = ModPackageStore.find(activity, modId)
                         ?.takeIf { it.id == modId && it.authorFingerprint == installed.authorFingerprint }
                         ?: return@runCatching null
@@ -391,7 +390,7 @@ internal class ModConfigPage(
         val verified = runCatching { ModPackageStore.find(this, mod.id) }.getOrNull()
         val capability = if (effect.mode == "VIRTUAL") "rear.cast.virtual" else "rear.cast.direct_physical"
         if (installed == null || !installed.enabled || installed.authorFingerprint != active.authorFingerprint ||
-            verified?.authorFingerprint != active.authorFingerprint || !ModPackageStore.isAuthorTrusted(this, active.authorFingerprint) ||
+            verified?.authorFingerprint != active.authorFingerprint ||
             capability !in installed.grantedCapabilities) {
             complete(false, "E_MOD_REVOKED", null)
             return
@@ -441,7 +440,7 @@ internal class ModConfigPage(
         if (!declared) { error = "此 Mod 未声明已登记动作能力"; return }
         val installed = ModPackageStore.installed(this, modId)
         if (installed == null || !installed.enabled || installed.authorFingerprint != active.authorFingerprint) {
-            error = "此 Mod 已停用或作者信任已撤销"; return
+            error = "此 Mod 已停用或不可用"; return
         }
         if ("action.invoke" !in installed.grantedCapabilities) { error = "此 Mod 未获已登记动作授权"; return }
         val owner = core.modDataOwner(modId) ?: run { error = "此 Mod 当前不可用"; return }

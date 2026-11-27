@@ -1,6 +1,6 @@
 ## ReMRSS Mod SDK kit 1.3.0
 
-**RC6 作者入口**：解压 `remrss-mod-kit-1.3.0.zip`，在解压目录运行以下命令（无需宿主源码或 Android 构建环境），在本机创建、检查、预览并打包 Mod；然后在 ReMRSS 导入 ZIP、审核作者与能力授权，再从 Mod 卡片打开本机预览或启用。Mod 用 JSON 声明原生场景；只有需要自定义业务规则时才附带 `main.js`。无脚本包不会启动 JavaScript runtime。下面的命令就是从空模板到可导入 ZIP 的完整起点。
+**RC6 作者入口**：解压 `remrss-mod-kit-1.3.0.zip`，在解压目录运行以下命令（无需宿主源码或 Android 构建环境），在本机创建、检查、预览并打包 Mod；然后在 ReMRSS 导入 ZIP、审核作者与能力授权，再从 Mod 详情打开「预览」或启用。Mod 用 JSON 声明原生场景；只有需要自定义业务规则时才附带 `main.js`。无脚本包不会启动 JavaScript runtime。下面的命令就是从空模板到可导入 ZIP 的完整起点。
 
 ## 快速开始
 
@@ -94,7 +94,7 @@ ZIP 条目仅含 `manifest.json`、`manifest.sig`、`author.pub` 及 manifest �
 }
 ```
 
-`minimumVersion` 与 core `CapabilityRequirement(name, minimumVersion)` 同形；当前 CLI 开放 `rear.info@1`、`rear.scene@1`、`rear.scene.keep_visible@1`、`rear.region@1`、`rear.scene.orientation@1`、`rear.cast.virtual@1`、`rear.cast.direct_physical@1`、`rear.notification@1`、`data.battery@1`、`data.systemMetrics@1`、`action.invoke@1`、`clock.snapshot@1`、`schedule.visible@1`，以及宿主管理的 `model.local@1`、`ui.native@1`、`ui.dialog@1`。设备能力、后端连接、作者信任和用户逐项授权由宿主分别判断；声明不等于授权。数据能力的绑定路径、订阅边界和其他作者操作见[作者快速上手](docs/mod-sdk.md#包协议与作者身份)。
+`minimumVersion` 与 core `CapabilityRequirement(name, minimumVersion)` 同形；当前 CLI 开放 `rear.info@1`、`rear.scene@1`、`rear.scene.keep_visible@1`、`rear.region@1`、`rear.scene.orientation@1`、`rear.cast.virtual@1`、`rear.cast.direct_physical@1`、`rear.notification@1`、`data.battery@1`、`data.systemMetrics@1`、`action.invoke@1`、`clock.snapshot@1`、`schedule.visible@1`，以及宿主管理的 `model.local@1`、`ui.native@1`、`ui.dialog@1`。设备能力、后端连接、包签名和用户逐项授权由宿主分别核对；声明不等于授权。数据能力的绑定路径、订阅边界和其他作者操作见[作者快速上手](docs/mod-sdk.md#包协议与作者身份)。
 
 ### RC5 Scene 与 Cast 接入
 
@@ -119,7 +119,7 @@ ZIP 条目仅含 `manifest.json`、`manifest.sig`、`author.pub` 及 manifest �
 
 ## 检查/预览边界
 
-`check` 可检查源项目结构或签名 ZIP，`test` 在本机 Node 对 reducer case 做确定性测试，`pack` 输出普通 ZIP。`preview` 做 UI 与本地资源预检；实际视觉预览由 ReMRSS 内置的 Kotlin Compose/Miuix 原生 renderer 完成：导入 ZIP 并审核作者后，打开 Mod 卡片的“本机预览”。可切换设置/背屏场景、尺寸、安全区、主题、字号、旋转与纯黑遮挡，不申请rear租约，也不运行业务脚本。SDK 不提供 HTML 仿制图。
+`check` 可检查源项目结构或签名 ZIP，`test` 在本机 Node 对 reducer case 做确定性测试，`pack` 输出普通 ZIP。`preview` 做 UI 与本地资源预检；实际视觉预览由 ReMRSS 内置的 Kotlin Compose/Miuix 原生 renderer 完成：导入 ZIP 并审核作者后，打开 Mod 详情的「预览」。可切换设置/背屏场景、尺寸、安全区、主题、字号、旋转与纯黑遮挡，不申请rear租约，也不运行业务脚本。SDK 不提供 HTML 仿制图。
 
 隔离 runtime 以原生 CPU watchdog 限制脚本计算：`reduce` 为 100 ms，首次 `init` 与 `migrate` 为 500 ms。系统调度和 IPC 往返不计入脚本 CPU 预算，也没有固定墙钟返回时限；超预算返回 `E_CPU_BUDGET`。
 
@@ -144,4 +144,4 @@ clock 环境包含 `{wallTimeMs, elapsedRealtimeMs, timezoneId, bootId: null}`�
 
 命令只接受相同 ID、作者指纹、`versionCode` 与 `dataVersion`，并重新签名和回验输出。然后在 Debug 构建的“Mod 开发重载”启动器入口选择该 ZIP。宿主保留原模型/授权并验证新包对当前模型仍兼容；新增必需能力或数据迁移必须通过正常导入/审核。此功能不进入 Release，不启用 HTTP 服务或设备自动发现。
 
-同页诊断要求输入单个 Mod ID，且目标已启用、作者仍受信任。只连接该 Mod，内存中最多保留 64 条 ready、提交 revision、Effect 请求与错误代码，不保留 state/config 或错误正文。离开页面会停止观察；记录只留在当前 Activity。资源统计只显示该 Mod 签名载荷的字节量，不代表 CPU、PSS 或电量。
+同页诊断要求输入单个 Mod ID，且目标已启用。只连接该 Mod，内存中最多保留 64 条 ready、提交 revision、Effect 请求与错误代码，不保留 state/config 或错误正文。离开页面会停止观察；记录只留在当前 Activity。资源统计只显示该 Mod 签名载荷的字节量，不代表 CPU、PSS 或电量。

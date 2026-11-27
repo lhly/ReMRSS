@@ -8,8 +8,7 @@ class ModCastLifecycleRevocationContractTest {
     @Test fun settingsPersistsRevocationBeforeInvalidatingExactCastOwner() {
         val settings = source("android/app/src/main/kotlin/top/zainzh/rearscreen/platform/mods/ModSettingsActivity.kt")
         assertBefore(settings, "private fun changeEnabled(", "private fun changeGrant(", "ModPackageStore.setEnabled", "closeModSessions(updated)")
-        assertBefore(settings, "private fun changeGrant(", "private fun revokeAuthor(", "ModPackageStore.setCapabilityGrant", "closeModSessions(updated)")
-        assertBefore(settings, "private fun revokeAuthor(", "private fun closeModSessions(", "ModPackageStore.revokeAuthorTrust", "closeModSessions(installed)")
+        assertBefore(settings, "private fun changeGrant(", "private fun closeModSessions(", "ModPackageStore.setCapabilityGrant", "closeModSessions(updated)")
         assertBefore(settings, "private fun uninstall(", "private fun openRear(", "ModPackageStore.setEnabled", "revokeModControlledCastOwner")
         assertBefore(settings, "private fun uninstall(", "private fun openRear(", "revokeModControlledCastOwner", "ModPackageStore.uninstall")
         assertBefore(settings, "private fun commitInstall(", "private fun changeEnabled(", "ModPackageStore.install", "closeModSessions(old)")

@@ -1985,11 +1985,8 @@ class VisualCoverageComposeTest {
         open(ModSettingsActivity::class.java, {
             label(mod.name).assertExists(); capture("26-zip-mods")
             openModDetail("mod_management_scroll", mod.id)
-            val details = tag("mod_detail_scroll")
-            toLabelIn(details, "卸载…")
-            label("卸载…").performClick(); capture("26-mod-uninstall"); back()
-            toLabelIn(details, "撤销作者信任")
-            label("撤销作者信任").performClick(); capture("26-mod-revoke")
+            toTag("mod_detail_scroll", "mod_uninstall")
+            tag("mod_uninstall").performClick(); capture("26-mod-uninstall"); back()
         })
         open(ModConfigActivity::class.java, { capture("27-mod-configuration") }) { putExtra("mod_id", mod.id) }
         open(ModPreviewActivity::class.java, {

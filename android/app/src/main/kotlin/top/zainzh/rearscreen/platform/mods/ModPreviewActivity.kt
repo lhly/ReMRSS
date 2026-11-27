@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ import top.zainzh.rearscreen.AppSection
 import top.zainzh.rearscreen.AppToggle
 import top.zainzh.rearscreen.AppPageContent
 import top.zainzh.rearscreen.AppPageWindow
+import top.zainzh.rearscreen.R
 import top.zainzh.rearscreen.miuixContent
 
 /** Same Compose/Miuix node renderer as the live Mod scene, without a display lease or reducer. */
@@ -107,10 +109,7 @@ internal class ModPreviewPage(
         activity.lifecycleScope.launch {
             val loaded = runCatching {
                 withContext(Dispatchers.IO) {
-                    val installed = ModPackageStore.installed(activity, modId)
-                        ?: error("找不到已导入的 Mod")
-                    require(ModPackageStore.isAuthorTrusted(activity, installed.authorFingerprint)) { "此作者尚未受信任" }
-                    val verified = ModPackageStore.find(activity, modId) ?: error("Mod 包无法读取")
+                    val verified = ModPackageStore.find(activity, modId) ?: error("找不到已导入的 Mod")
                     val stored = ModPackageStore.model(activity, modId)
                     verified to stored?.copy(
                         state = stored.state?.let { JSONObject(it.toString()) },
@@ -131,10 +130,9 @@ internal class ModPreviewPage(
     fun Content() {
         val active = pkg
         val saved = initialModel
-        AppPageContent("本机预览", back, "mod_preview_back", bodyScrollState = scroll) { body, header ->
+        AppPageContent(stringResource(R.string.mod_preview_title), back, "mod_preview_back", bodyScrollState = scroll) { body, header ->
             Column(body.padding(horizontal = 20.dp).verticalScroll(scroll)
                 .padding(top = header + 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("同源原生渲染，不申请背屏服务或显示租约。控件只影响本次预览。", color = AppPalette.secondary())
                 if (failure.isNotEmpty()) AppCard { Text(failure, Modifier.padding(18.dp), color = AppPalette.destructive()) }
                 if (active != null && saved != null) PreviewBody(active, saved, hostData)
             }
@@ -282,7 +280,7 @@ private fun PreviewBody(pkg: VerifiedModPackage, initial: ModPersistedModel, hos
         }
     }
     if (previewMessage.isNotEmpty()) Text(previewMessage, color = AppPalette.secondary())
-    Text("预览中的按钮不会调用业务脚本；配置保存只改本次预览。", color = AppPalette.secondary())
+    Text(stringResource(R.string.mod_preview_notice), color = AppPalette.secondary())
 }
 
 @androidx.compose.runtime.Composable
@@ -295,8 +293,9 @@ private fun renderPreview(
     onMessage: (String) -> Unit,
     onConfig: (JSONObject) -> Unit,
 ) {
+    val previewOnly = stringResource(R.string.mod_preview_action_unavailable)
     ModNativeScene(pkg, if (rear) requireNotNull(pkg.rearScene) else pkg.settingsScene, initial.state, config, ModRearInfoBindings.withPreviewData(pkg, data), rear,
-        onEvent = { onMessage("本机预览不会执行事件") },
+        onEvent = { onMessage(previewOnly) },
         onSaveConfig = { next, done -> onConfig(JSONObject(next.toString())); done(true, null); onMessage("已更新本次预览配置") })
 }
 

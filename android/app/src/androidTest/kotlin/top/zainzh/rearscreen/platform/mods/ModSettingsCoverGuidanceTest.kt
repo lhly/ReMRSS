@@ -40,14 +40,13 @@ class ModSettingsCoverGuidanceTest {
         val archive = instrument.context.assets.open("platform/mods/scene-info.zip").use { it.readBytes() }
         val pkg = ModPackageReader.read(archive.inputStream())
         check(ModPackageStore.installed(app, pkg.id) == null)
-        val previouslyTrusted = ModPackageStore.isAuthorTrusted(app, pkg.authorFingerprint)
         ModPackageStore.install(app, archive,
             ModInstallDecision(pkg.authorFingerprint, pkg.requiredCapabilities.map { it.name }.toSet()))
         try {
             ActivityScenario.launch(ModSettingsActivity::class.java).use {
                 openDetail(pkg.id)
-                compose.onNodeWithTag("mod_detail_scroll").performScrollToNode(hasText("卸载…"))
-                compose.onNodeWithText("卸载…").performScrollTo().performClick()
+                compose.onNodeWithTag("mod_detail_scroll").performScrollToNode(hasTestTag("mod_uninstall"))
+                compose.onNodeWithTag("mod_uninstall").performScrollTo().assertIsDisplayed().performClick()
                 compose.onNodeWithText("卸载 Mod？").assertIsDisplayed()
                 compose.onNodeWithText("此操作不能撤销", substring = true).assertIsDisplayed()
                 compose.onNodeWithText("卸载并删除数据").assertIsDisplayed()
@@ -70,7 +69,6 @@ class ModSettingsCoverGuidanceTest {
             }
         } finally {
             ModPackageStore.uninstall(app, pkg.id)
-            if (!previouslyTrusted) ModPackageStore.revokeAuthorTrust(app, pkg.authorFingerprint)
         }
     }
 
@@ -82,7 +80,6 @@ class ModSettingsCoverGuidanceTest {
         assertEquals("platform.sceneinfo", verified.id)
         assertTrue(verified.requiredCapabilities.any { it.name == "rear.scene" })
         val beforeMods = ModPackageStore.list(context)
-        val authorWasTrusted = ModPackageStore.isAuthorTrusted(context, verified.authorFingerprint)
         assertEquals("the isolated host starts without this fixture", null, ModPackageStore.installed(context, verified.id))
         assertTrue("no other test-host Mod shares this fixture author", beforeMods.none { it.authorFingerprint == verified.authorFingerprint })
 
@@ -118,9 +115,7 @@ class ModSettingsCoverGuidanceTest {
             }
         } finally {
             runCatching { ModPackageStore.uninstall(context, installed.id) }
-            if (!authorWasTrusted) runCatching { ModPackageStore.revokeAuthorTrust(context, verified.authorFingerprint) }
             assertEquals("normal test-host inventory is restored after fixture teardown", beforeMods, ModPackageStore.list(context))
-            assertEquals(authorWasTrusted, ModPackageStore.isAuthorTrusted(context, verified.authorFingerprint))
         }
     }
 
@@ -129,7 +124,6 @@ class ModSettingsCoverGuidanceTest {
         val context = instrumentation.targetContext
         val archive = instrumentation.context.assets.open("platform/mods/scene-info.zip").use { it.readBytes() }
         val pkg = ModPackageReader.read(archive.inputStream())
-        val authorWasTrusted = ModPackageStore.isAuthorTrusted(context, pkg.authorFingerprint)
         check(ModPackageStore.installed(context, pkg.id) == null)
         ModPackageStore.install(context, archive,
             ModInstallDecision(pkg.authorFingerprint, pkg.requiredCapabilities.map { it.name }.toSet()))
@@ -153,7 +147,6 @@ class ModSettingsCoverGuidanceTest {
             }
         } finally {
             ModPackageStore.uninstall(context, pkg.id)
-            if (!authorWasTrusted) ModPackageStore.revokeAuthorTrust(context, pkg.authorFingerprint)
         }
     }
 

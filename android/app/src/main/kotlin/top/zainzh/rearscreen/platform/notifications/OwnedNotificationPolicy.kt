@@ -51,8 +51,7 @@ internal class OwnedNotificationPolicy(private val context: Context) {
                     ?: return NotificationPolicyResult.Rejected("OWNER_UNAVAILABLE")
                 if (!installed.enabled || installed.authorFingerprint != principal.authorFingerprint ||
                     installed.logicalSessionId != principal.logicalSessionId ||
-                    "rear.notification" !in installed.grantedCapabilities ||
-                    !ModPackageStore.isAuthorTrusted(app, installed.authorFingerprint))
+                    "rear.notification" !in installed.grantedCapabilities)
                     return NotificationPolicyResult.Suppressed("not_authorized", NotificationEndReason.AUTH_REVOKED)
             }
             is SessionPrincipal.HostFeature -> return NotificationPolicyResult.Rejected("OWNER_UNAVAILABLE")

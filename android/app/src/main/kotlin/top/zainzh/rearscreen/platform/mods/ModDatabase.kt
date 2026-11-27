@@ -6,12 +6,10 @@ import android.database.sqlite.SQLiteOpenHelper
 
 internal class ModDatabase(context: Context, databaseName: String = DATABASE_NAME) : SQLiteOpenHelper(context, databaseName, null, 1) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE author_trust (fingerprint TEXT PRIMARY KEY NOT NULL, author_name TEXT NOT NULL, trusted_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE mod_publishers (mod_id TEXT PRIMARY KEY NOT NULL, author_fingerprint TEXT NOT NULL)")
         db.execSQL("CREATE TABLE installed_mods (mod_id TEXT PRIMARY KEY NOT NULL, author_fingerprint TEXT NOT NULL, logical_session_id TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL, version_code INTEGER NOT NULL, data_version INTEGER NOT NULL, package_path TEXT NOT NULL, enabled INTEGER NOT NULL, manifest_json TEXT NOT NULL)")
         db.execSQL("CREATE TABLE mod_capability_grants (mod_id TEXT NOT NULL, capability_name TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(mod_id, capability_name), FOREIGN KEY(mod_id) REFERENCES installed_mods(mod_id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE mod_models (mod_id TEXT PRIMARY KEY NOT NULL, state_json TEXT, config_json TEXT NOT NULL, revision INTEGER NOT NULL, data_version INTEGER NOT NULL, FOREIGN KEY(mod_id) REFERENCES installed_mods(mod_id) ON DELETE CASCADE)")
-        db.execSQL("CREATE INDEX installed_mods_author ON installed_mods(author_fingerprint)")
     }
 
     override fun onConfigure(db: SQLiteDatabase) {

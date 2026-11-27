@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_retry">重試</string>
+    <string name="community_loading">正在載入社群 Mod…</string>
+    <string name="community_empty">社群尚未上架任何 Mod。</string>
+    <string name="community_list_error">暫時無法載入社群目錄。</string>
+    <string name="community_download_error">下載或驗證失敗，未安裝此版本。</string>
+    <string name="community_downloading">下載中…</string>
+    <string name="community_install">安裝</string>
+    <string name="community_update">更新</string>
+    <string name="community_installed">已安裝</string>
+    <string name="community_incompatible">版本不相容</string>
+    <string name="community_other_author">作者不一致</string>
+    <string name="community_submit">在 GitHub 投稿</string>
+    <string name="community_no_browser">沒有可用的瀏覽器</string>
+</resources>

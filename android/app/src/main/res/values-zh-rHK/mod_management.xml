@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_tab_installed">已安裝</string>
+    <string name="mod_tab_community">社群</string>
+    <string name="mod_import_zip">匯入 ZIP</string>
+    <string name="mod_list_empty">尚未安裝模組</string>
+    <string name="mod_list_unavailable">無法讀取已安裝的模組</string>
+    <string name="mod_list_scene_missing">缺少背屏授權</string>
+    <string name="mod_list_scene_grant">前往授權</string>
+    <string name="mod_import_invalid">無法匯入模組，請檢查 ZIP 檔案後再試。</string>
+    <string name="mod_installed_feedback">已安裝 %1$s</string>
+    <string name="mod_updated_feedback">已更新 %1$s</string>
+    <string name="mod_updated_cleanup_unconfirmed">已更新 %1$s，舊顯示工作階段是否結束尚未確認。</string>
+    <string name="mod_disable_cleanup_unconfirmed">模組已停用，顯示工作階段是否結束尚未確認。</string>
+    <string name="mod_grant_cleanup_unconfirmed">授權已撤銷，顯示工作階段是否結束尚未確認。</string>
+    <string name="mod_uninstalled_feedback">已解除安裝 %1$s</string>
+    <string name="mod_scene_request_sent">已傳送顯示要求</string>
+    <string name="mod_preview_title">預覽</string>
+    <string name="mod_preview_notice">預覽中的按鈕不會執行實際操作，設定不會儲存。</string>
+    <string name="mod_preview_action_unavailable">預覽不會執行此操作</string>
+</resources>

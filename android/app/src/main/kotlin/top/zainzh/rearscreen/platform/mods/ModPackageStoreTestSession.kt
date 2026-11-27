@@ -75,7 +75,6 @@ internal class ModPackageStoreTestSession private constructor(
     fun find(id: String): VerifiedModPackage? = ModPackageStore.find(context, id, storage)
     fun installed(id: String): InstalledMod? = ModPackageStore.installed(context, id, storage)
     fun model(id: String): ModPersistedModel? = ModPackageStore.model(context, id, storage)
-    fun isAuthorTrusted(fingerprint: String): Boolean = ModPackageStore.isAuthorTrusted(context, fingerprint, storage)
     fun install(archive: ByteArray, decision: ModInstallDecision, migrator: ModMigrationRunner? = null): InstalledMod =
         ModPackageStore.install(context, archive, decision, migrator, storage)
     fun setEnabled(id: String, enabled: Boolean): InstalledMod = ModPackageStore.setEnabled(context, id, enabled, storage)

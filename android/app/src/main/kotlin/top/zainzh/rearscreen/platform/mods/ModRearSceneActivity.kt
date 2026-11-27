@@ -229,7 +229,7 @@ class ModRearSceneActivity : ComponentActivity() {
         }
         val installed = ModPackageStore.installed(this, principal.modId)
         val verified = ModPackageStore.find(this, principal.modId)
-        if (installed == null || !installed.enabled || !ModPackageStore.isAuthorTrusted(this, principal.authorFingerprint) ||
+        if (installed == null || !installed.enabled || installed.authorFingerprint != principal.authorFingerprint ||
             verified == null || verified.authorFingerprint != principal.authorFingerprint ||
             verified.version != installed.version || verified.versionCode != installed.versionCode ||
             installed.logicalSessionId != principal.logicalSessionId ||
@@ -241,7 +241,7 @@ class ModRearSceneActivity : ComponentActivity() {
             return
         }
         // Do not publish a process-scoped READY controller until this exact signed
-        // Mod route has passed the current installation, enabled, and trust checks.
+        // Mod route has passed the current installation, enabled, and capability checks.
         readyController = ModSceneReadyController.forLaunch(route, requireNotNull(ticket), core.displaySessions)
         if (readyController == null) {
             logSceneLifecycle("ready_controller_unavailable")
@@ -626,7 +626,7 @@ class ModRearSceneActivity : ComponentActivity() {
         val currentOwner = core.modDataOwner(active.id)
         if (currentOwner == null || currentOwner.principal !is SessionPrincipal.SignedMod ||
             currentOwner.principal.modId != active.id || currentOwner.principal.authorFingerprint != active.authorFingerprint) {
-            error = "此 Mod 已停用或作者信任已撤销"
+            error = "此 Mod 已停用或不可用"
             return
         }
         val activation = core.issueRegisteredActionActivationAfterHostClick(currentOwner, ref)

@@ -313,7 +313,6 @@ class ModEventBroker(
         try {
             val installed = ModPackageStore.installed(appContext, modId, testStoreStorage) ?: error("Mod 未安装")
             require(installed.enabled) { "Mod 已停用" }
-            require(ModPackageStore.isAuthorTrusted(appContext, installed.authorFingerprint, testStoreStorage)) { "作者信任已撤销" }
             val pkg = ModPackageStore.find(appContext, modId, testStoreStorage) ?: error("Mod 包签名或内容无效")
             val slot = Slot(installed, pkg, epochs.incrementAndGet())
             slot.observers[listener] = request.executor
@@ -989,8 +988,7 @@ class ModEventBroker(
     private fun resolveCastModOwner(slot: Slot): top.zainzh.rearscreen.platform.SessionOwner {
         val installed = ModPackageStore.installed(appContext, slot.mod.id, testStoreStorage)
             ?: throw SecurityException("E_MOD_REVOKED")
-        require(installed.enabled && installed.authorFingerprint == slot.pkg.authorFingerprint &&
-            ModPackageStore.isAuthorTrusted(appContext, installed.authorFingerprint)) { "E_MOD_REVOKED" }
+        require(installed.enabled && installed.authorFingerprint == slot.pkg.authorFingerprint) { "E_MOD_REVOKED" }
         val castCapabilities = setOf("rear.cast.virtual", "rear.cast.direct_physical")
         require(installed.grantedCapabilities.any { it in castCapabilities } &&
             (installed.requiredCapabilities + installed.optionalCapabilities).any { it.name in castCapabilities }) { "E_CAPABILITY_DENIED" }

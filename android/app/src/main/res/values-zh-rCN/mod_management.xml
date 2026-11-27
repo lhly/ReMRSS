@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_tab_installed">已安装</string>
+    <string name="mod_tab_community">社区</string>
+    <string name="mod_import_zip">导入 ZIP</string>
+    <string name="mod_list_empty">尚未安装模块</string>
+    <string name="mod_list_unavailable">无法读取已安装模块</string>
+    <string name="mod_list_scene_missing">缺少背屏授权</string>
+    <string name="mod_list_scene_grant">去授权</string>
+    <string name="mod_import_invalid">无法导入模块，请检查 ZIP 文件后重试。</string>
+    <string name="mod_installed_feedback">已安装 %1$s</string>
+    <string name="mod_updated_feedback">已更新 %1$s</string>
+    <string name="mod_updated_cleanup_unconfirmed">已更新 %1$s，旧显示会话是否结束尚未确认。</string>
+    <string name="mod_disable_cleanup_unconfirmed">模块已停用，显示会话是否结束尚未确认。</string>
+    <string name="mod_grant_cleanup_unconfirmed">授权已撤销，显示会话是否结束尚未确认。</string>
+    <string name="mod_uninstalled_feedback">已卸载 %1$s</string>
+    <string name="mod_scene_request_sent">已发送显示请求</string>
+    <string name="mod_preview_title">预览</string>
+    <string name="mod_preview_notice">预览中的按钮不会执行实际操作，设置不会保存。</string>
+    <string name="mod_preview_action_unavailable">预览不会执行此操作</string>
+</resources>
