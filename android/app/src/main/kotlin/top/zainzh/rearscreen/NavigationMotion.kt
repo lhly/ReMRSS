@@ -3,6 +3,9 @@ package top.zainzh.rearscreen
 /** Presentation pairing only. Business route ownership remains in SettingsController. */
 internal data class NavigationRoutePair(val parentRoute: Int, val childRoute: Int)
 
+internal fun NavigationRoutePair.isModDetailFromList() =
+    childRoute == MOD_DETAIL_ROUTE && (parentRoute == 2 || parentRoute == MOD_MANAGEMENT_ROUTE)
+
 internal data class NavigationMotionSettle(val progress: Float, val velocity: Float)
 
 /** Retarget an in-flight presentation from the last rendered frame and its measured velocity. */

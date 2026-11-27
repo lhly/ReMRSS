@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -150,7 +148,7 @@ class MiuixSettingsUi(
         return (page == DENSITY_SETTINGS_ROUTE && densitySettings.closeSearch()) || wallpaperMods.consumeOwnedBack()
     }
 
-    private val routeMotion = AppRouteMotion(activity, page, ::parentRoute)
+    private val routeMotion = AppRouteMotion(activity, page, wallpaperMods::detailRowOrigin, ::parentRoute)
     private val transitionPair get() = routeMotion.transitionPair
     private val listState = LazyListState(savedState?.getInt("compose_home_index", 0) ?: 0, savedState?.getInt("compose_home_offset", 0) ?: 0)
     private val mainRailBottomMargin = 12.dp
@@ -163,27 +161,30 @@ class MiuixSettingsUi(
     private val view = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
-            val dark = isSystemInDarkTheme()
-            val routeMotionProgress = routeMotion.ProgressState(page) {
-                wallpaperMods.releaseUnusedPages()
-            }
-            val motionDurationScale = routeMotion.durationScale
-            val pager = rememberPagerState(initialPage = NavigationMotion.routeForTab(page, ::parentRoute), pageCount = { 4 })
-            LaunchedEffect(navigationRequest, motionDurationScale) {
-                val target = page
-                val tab = NavigationMotion.routeForTab(target, ::parentRoute)
-                if (pager.currentPage != tab || kotlin.math.abs(pager.currentPageOffsetFraction) > .001f) {
-                    if (motionDurationScale == 0f) pager.scrollToPage(tab)
-                    else pager.animateScrollToPage(tab, animationSpec = tween(250, easing = pageEasing))
-                }
-            }
-            LaunchedEffect(pager) {
-                snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }
-                    .filterNotNull().collect { if (page != 100 && page < 10) actions.settled(it) }
-            }
-            val focusManager = LocalFocusManager.current
-            LaunchedEffect(page) { if (page != 100) focusManager.clearFocus(force = true) }
             AppTheme {
+                val dark = isSystemInDarkTheme()
+                val routeMotionProgress = routeMotion.Progress(page) {
+                    wallpaperMods.releaseUnusedPages()
+                }
+                val motionDurationScale = routeMotion.durationScale
+                val pager = rememberPagerState(initialPage = NavigationMotion.routeForTab(page, ::parentRoute), pageCount = { 4 })
+                LaunchedEffect(navigationRequest, motionDurationScale) {
+                    val target = page
+                    val tab = NavigationMotion.routeForTab(target, ::parentRoute)
+                    if (pager.currentPage != tab || kotlin.math.abs(pager.currentPageOffsetFraction) > .001f) {
+                        if (motionDurationScale == 0f) pager.scrollToPage(tab)
+                        else {
+                            val timing = readAnimationSpeed(animationPrefs(activity)).transitionTiming(AppTransitionKind.MAIN_TAB)
+                            withSystemMotionScale { pager.animateScrollToPage(tab, animationSpec = timing.spec(entering = true)) }
+                        }
+                    }
+                }
+                LaunchedEffect(pager) {
+                    snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }
+                        .filterNotNull().collect { if (page != 100 && page < 10) actions.settled(it) }
+                }
+                val focusManager = LocalFocusManager.current
+                LaunchedEffect(page) { if (page != 100) focusManager.clearFocus(force = true) }
                 val pair = transitionPair ?: parentRoute(page)?.let { NavigationRoutePair(it, page) }
                 val settled = transitionPair == null
                 val progress = remember(pair, settled, routeMotionProgress) {
@@ -193,7 +194,7 @@ class MiuixSettingsUi(
                 val canPrelayoutPicker = page == 1 && settled && pager.currentPage == 1 && !pager.isScrollInProgress
                 AppNavigationFrame(
                     Modifier.fillMaxSize(),
-                    content = { TabSurface(it, dark, pager, pair?.parentRoute, progress) },
+                    content = { TabSurface(it, dark, pager, pair, progress) },
                     navigation = { Navigation(pager, pair, progress) },
                     foreground = { SecondarySurfaces(pair, progress, notificationContext, canPrelayoutPicker, settled) },
                 )
@@ -282,7 +283,9 @@ class MiuixSettingsUi(
     private fun s(key: String) = NativeStrings.get(activity, key)
 
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun TabSurface(modifier: Modifier, dark: Boolean, pager: PagerState, parentRoute: Int?, progress: () -> Float) {
+    @Composable private fun TabSurface(modifier: Modifier, dark: Boolean, pager: PagerState, pair: NavigationRoutePair?, progress: () -> Float) {
+        val parentRoute = pair?.parentRoute
+        val keepParentStill = pair?.isModDetailFromList() == true
         val d = LocalDensity.current
         val direction = if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
         val nested = parentRoute != null && parentRoute !in 0..3
@@ -312,7 +315,7 @@ class MiuixSettingsUi(
                     if (index in participatingPages) {
                         val motionParent = parentRoute == index || (transitionPair == null && page == index)
                         val pageFrameModifier = Modifier.widthIn(max = 680.dp).fillMaxSize()
-                            .then(if (motionParent) Modifier.retreatingRoute(progress, direction) else Modifier)
+                            .then(if (motionParent && !keepParentStill) Modifier.retreatingRoute(progress, direction) else Modifier)
                             .then(inactiveRouteModifier(!pageActive))
                             .testTag(if (motionParent) "navigation_motion_parent" else "pager_page_$index")
                         // Keep the motion probe on its own Box node; appending a second
@@ -374,13 +377,17 @@ class MiuixSettingsUi(
                 }
             }
             if (pair != null && !pickerVisible) {
+                val rowReveal = pair.isModDetailFromList()
                 if (pair.parentRoute !in 0..3) {
-                    SecondaryPane(pair.parentRoute, page == pair.parentRoute,
-                        Modifier.retreatingRoute(progress, direction).testTag("navigation_motion_parent"))
+                    val parentMotion = if (rowReveal) Modifier else Modifier.retreatingRoute(progress, direction)
+                    SecondaryPane(pair.parentRoute, page == pair.parentRoute, parentMotion.testTag("navigation_motion_parent"))
                 }
                 if (!densityVisible) {
-                    SecondaryPane(pair.childRoute, page == pair.childRoute,
-                        Modifier.enteringRoute(progress, direction).testTag("navigation_motion_child"))
+                    val pane: @Composable (Modifier) -> Unit = { childMotion ->
+                        SecondaryPane(pair.childRoute, page == pair.childRoute, childMotion.testTag("navigation_motion_child"))
+                    }
+                    if (rowReveal) ModRowPresentation(progress(), routeMotion.rowOrigin, pane)
+                    else pane(Modifier.enteringRoute(progress, direction))
                 }
             }
             if (keepDensity) {
@@ -416,6 +423,7 @@ class MiuixSettingsUi(
                 in MOD_MANAGEMENT_ROUTE..MOD_DETAIL_ROUTE -> wallpaperMods.Content(route, active)
                 in 10..12 -> BackSubpage(route)
                 SCREENSHOT_SETTINGS_ROUTE -> screenshotSettings.Content({ actions.navigate(0) }, active)
+                DENSITY_SETTINGS_ROUTE -> densitySettings.Content({ actions.navigate(10) }) { active }
                 in 20..21 -> NotificationsSubpage(route)
                 40 -> AboutDetails()
                 APPRECIATION_ROUTE -> AppreciationPage(appreciationList, activity, active) { actions.navigate(3) }
@@ -438,7 +446,7 @@ class MiuixSettingsUi(
             .graphicsLayer {
                 val navigationProgress = if (pair == null) 1f else 1f - progress()
                 alpha = navigationProgress
-                translationY = size.height * .42f * (1f - navigationProgress)
+                if (pair?.isModDetailFromList() != true) translationY = size.height * .42f * (1f - navigationProgress)
                 // Partial alpha composites the rail offscreen. Keep its soft elevation
                 // inside that layer rather than clipping it to the capsule's layout box.
                 outsets = LayerOutsets(24.dp)
@@ -459,8 +467,6 @@ class MiuixSettingsUi(
             ) { index, color -> Icon(listOf("screen", "bell", "apps", "more")[index], color, Modifier.size(23.dp)) }
         }
     }
-
-    private val pageEasing = CubicBezierEasing(.77f, 0f, .175f, 1f)
 
     @Composable private fun Home(dark: Boolean, modifier: Modifier, tailPadding: Dp) {
         val virtualRearCast = rememberVirtualRearCastMode()
@@ -933,6 +939,8 @@ class MiuixSettingsUi(
                         modifier = Modifier.testTag("hide_in_recents")) { hidden ->
                         actions.showInRecents(!hidden)
                     }
+                    AppDivider()
+                    AppAnimationSpeedRow()
                 }
             }
             item("runtime") {

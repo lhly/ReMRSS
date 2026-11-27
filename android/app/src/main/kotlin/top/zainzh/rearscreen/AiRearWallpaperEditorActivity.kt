@@ -115,7 +115,7 @@ open class AiRearWallpaperEditorActivity : ComponentActivity() {
         pages = WallpaperModNavigation(this, savedInstanceState, { route }, ::navigate, ::hasEditorDevice,
             standalone = true, entryModId = intent.getStringExtra(EXTRA_MOD_ID),
             wallpaperState = savedInstanceState?.getBundle("native_wallpaper") ?: savedInstanceState)
-        motion = AppRouteMotion(this, route, ::parentRoute)
+        motion = AppRouteMotion(this, route, pages::detailRowOrigin, ::parentRoute)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackStarted(backEvent: BackEventCompat) {
                 val parent = parentRoute(route) ?: return

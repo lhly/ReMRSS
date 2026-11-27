@@ -40,6 +40,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +86,11 @@ import top.zainzh.rearscreen.AppSection
 import top.zainzh.rearscreen.AppStandaloneRoutes
 import top.zainzh.rearscreen.MOD_DETAIL_ROUTE
 import top.zainzh.rearscreen.MOD_MANAGEMENT_ROUTE
+import top.zainzh.rearscreen.NavigationRoutePair
+import top.zainzh.rearscreen.RouteRowOrigin
+import top.zainzh.rearscreen.relocatingDetailTitle
+import top.zainzh.rearscreen.titleBoundsInWindow
+import top.zainzh.rearscreen.isModDetailFromList
 import top.zainzh.rearscreen.R
 import top.zainzh.rearscreen.SettingGuideDecision
 import top.zainzh.rearscreen.SettingGuideSheet
@@ -114,7 +122,7 @@ class ModSettingsActivity : ComponentActivity() {
         if (savedInstanceState?.getBoolean("standalone_mod_detail") == true) route = MOD_DETAIL_ROUTE
         page = ModSettingsPage(this, savedInstanceState, intent.getStringExtra(EXTRA_FOCUS_MOD),
             navigateBack = ::finish, openDetail = { navigate(MOD_DETAIL_ROUTE) })
-        motion = AppRouteMotion(this, route) { if (it == MOD_DETAIL_ROUTE) MOD_MANAGEMENT_ROUTE else null }
+        motion = AppRouteMotion(this, route, page::detailRowOrigin) { if (it == MOD_DETAIL_ROUTE) MOD_MANAGEMENT_ROUTE else null }
         if (route == MOD_DETAIL_ROUTE) page.reload()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackStarted(backEvent: BackEventCompat) {
@@ -224,6 +232,23 @@ internal class ModSettingsPage(
     private val list = savedState.listState("mod_list")
     private val detail = savedState.listState("mod_detail")
     private var detailId by mutableStateOf(savedState?.getString("detail_id"))
+    private class ModRowLayout {
+        var row: LayoutCoordinates? = null
+        var title: LayoutCoordinates? = null
+    }
+    private val sourceRows = mutableMapOf<Pair<Int, String>, ModRowLayout>()
+
+    fun detailRowOrigin(pair: NavigationRoutePair): RouteRowOrigin? {
+        if (!pair.isModDetailFromList()) return null
+        val id = detailId ?: return null
+        val mod = mods.firstOrNull { it.id == id } ?: return null
+        val layout = sourceRows[pair.parentRoute to id]
+        val visibleBounds = layout?.row?.takeIf { it.isAttached }?.boundsInWindow()?.takeUnless { it.isEmpty }
+        val titleBounds = layout?.title?.takeIf { it.isAttached }?.titleBoundsInWindow()
+            ?.takeIf { !it.isEmpty && visibleBounds?.contains(it.center) == true }
+        return RouteRowOrigin(id, visibleBounds, mod.name, titleBounds)
+    }
+
     fun selectDetail(id: String) {
         if (detailId == id) return
         detailId = id
@@ -308,7 +333,7 @@ internal class ModSettingsPage(
             }
             val padding = PaddingValues(20.dp, 4.dp, 20.dp, tailPadding)
             if (communitySelected) CommunityList(Modifier.weight(1f), padding, active)
-            else ModList(Modifier.weight(1f).testTag("modules_tab"), state, padding)
+            else ModList(Modifier.weight(1f).testTag("modules_tab"), state, padding, parentRoute = 2)
         }
         Decisions(active)
     }
@@ -466,7 +491,7 @@ internal class ModSettingsPage(
 
     @Composable
     private fun ModList(
-        modifier: Modifier, state: LazyListState, padding: PaddingValues,
+        modifier: Modifier, state: LazyListState, padding: PaddingValues, parentRoute: Int = MOD_MANAGEMENT_ROUTE,
     ) {
         LazyColumn(modifier.fillMaxWidth(), state = state, contentPadding = padding) {
             if (listReadFailed) item("list_error") {
@@ -478,10 +503,17 @@ internal class ModSettingsPage(
                     fontSize = 14.sp, color = AppPalette.secondary())
             }
             items(mods, key = { it.id }) { mod ->
-                Column(Modifier.testTag("mod_row_${mod.id}")) {
+                val sourceKey = parentRoute to mod.id
+                val layout = remember(sourceKey) { ModRowLayout() }
+                DisposableEffect(layout) {
+                    sourceRows[sourceKey] = layout
+                    onDispose { sourceRows.remove(sourceKey, layout) }
+                }
+                Column(Modifier.testTag("mod_row_${mod.id}").onGloballyPositioned { layout.row = it }) {
                     Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         AppRow(mod.name, "${mod.authorName} · ${mod.version}",
                             modifier = Modifier.weight(1f).testTag("mod_detail_entry_${mod.id}"),
+                            titleModifier = Modifier.onGloballyPositioned { layout.title = it },
                             action = { selectDetail(mod.id); openDetail() })
                         ModEnableSwitch(mod, Modifier.testTag("mod_enabled_${mod.id}"), enabled = !working) {
                             changeEnabled(mod, it)
@@ -563,7 +595,7 @@ internal class ModSettingsPage(
         val title = mod?.name ?: getString(R.string.mod_detail_title)
         AppPageContent(title, back, "mod_detail_back", scrollState = detail, headerContent = { header ->
             Column(header.fillMaxWidth()) {
-                AppPageHeader(title, back, "mod_detail_back", action = {
+                AppPageHeader(title, back, "mod_detail_back", titleModifier = Modifier.relocatingDetailTitle(), action = {
                     if (mod != null) ModEnableSwitch(mod, Modifier.testTag("mod_detail_enabled"), enabled = active && !working) {
                         changeEnabled(mod, it, fromDetail = true)
                     }

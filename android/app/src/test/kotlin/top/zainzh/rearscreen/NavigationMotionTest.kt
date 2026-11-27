@@ -1,5 +1,6 @@
 package top.zainzh.rearscreen
 
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +30,19 @@ class NavigationMotionTest {
         assertEquals(0, NavigationMotion.routeForTab(DENSITY_SETTINGS_ROUTE))
         assertEquals(3, NavigationMotion.routeForTab(TUTORIAL_PERMISSION_ROUTE))
         assertNull(NavigationMotion.pairBetween(TUTORIAL_PERMISSION_ROUTE, 3))
+    }
+
+    @Test fun moduleRowRevealUsesItsOwnBoundsAndTheSamePathInReverse() {
+        val row = Rect(30f, 250f, 390f, 322f)
+        val viewport = Rect(0f, 0f, 420f, 900f)
+        assertEquals(row, rowRevealBounds(row, viewport, 0f))
+        assertEquals(viewport, rowRevealBounds(row, viewport, 1f))
+        val back = NavigationMotion().apply { beginBackPreview(1f) }
+        val reverse = back.updateBackProgress(.75f, 1000L)!!
+        assertEquals(Rect(22.5f, 187.5f, 397.5f, 466.5f), rowRevealBounds(row, viewport, reverse))
+        assertTrue(NavigationRoutePair(2, MOD_DETAIL_ROUTE).isModDetailFromList())
+        assertTrue(NavigationRoutePair(MOD_MANAGEMENT_ROUTE, MOD_DETAIL_ROUTE).isModDetailFromList())
+        assertFalse(NavigationRoutePair(MOD_DETAIL_ROUTE, MOD_PREVIEW_ROUTE).isModDetailFromList())
     }
 
     @Test fun previewTracksDirectProgressAndPreservesDirectionOnCancellation() {

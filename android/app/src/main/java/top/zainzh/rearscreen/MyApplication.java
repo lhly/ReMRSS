@@ -25,6 +25,7 @@ public class MyApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
         RearDisplay.initialize(this);
+        AppMotionHostKt.installAppMotionFactory();
     }
 
     private static final String TAG = "MyApplication";

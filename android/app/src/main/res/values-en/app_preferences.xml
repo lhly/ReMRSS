@@ -4,4 +4,8 @@
     <string name="recents_hide_title">Hide from Recents</string>
     <string name="recents_visibility_summary">Only controls the main Yingqiao card. Background settings stay the same.</string>
     <string name="recents_update_unavailable">Could not change Recents visibility. Open Yingqiao from the home screen and try again.</string>
+    <string name="app_animation_speed">Animation speed</string>
+    <string name="app_animation_elegant">Elegant</string>
+    <string name="app_animation_balanced">Balanced</string>
+    <string name="app_animation_fast">Fast</string>
 </resources>

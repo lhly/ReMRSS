@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -224,7 +225,6 @@ class VisualCoverageComposeTest {
         } finally {
             for ((_, mod) in archives) {
                 ModPackageStore.uninstall(target, mod.id)
-                ModPackageStore.revokeAuthorTrust(target, mod.authorFingerprint)
             }
         }
     }
@@ -659,22 +659,39 @@ class VisualCoverageComposeTest {
     private fun checkWallpaperEdgeGesture(
         child: SemanticsNodeInteraction,
         name: String,
+        shrinksToRow: Boolean = false,
         onCommit: () -> Unit,
     ) {
-        val atRest = child.fetchSemanticsNode().boundsInRoot.left
+        fun bounds() = child.fetchSemanticsNode().boundsInRoot
+        val atRest = bounds()
+        fun rowProgress(): Float? = compose.onAllNodesWithTag("mod_row_title_transition", useUnmergedTree = true)
+            .fetchSemanticsNodes().singleOrNull()?.config?.getOrNull(RowTitleProgressKey)
         val decor = host.window.decorView
         val y = decor.height * .48f
         val reach = decor.width * .38f
         val cancel = SystemClock.uptimeMillis()
+        var touchX = reach
         try {
             startEdgeDrag(cancel, y, reach)
-            compose.waitUntil(5_000) { child.fetchSemanticsNode().boundsInRoot.left > atRest + 12f }
+            compose.waitUntil(5_000) {
+                if (shrinksToRow) rowProgress()?.let { it < .95f } == true
+                else bounds().left > atRest.left + 12f
+            }
             capture("$name-edge-preview")
+            if (shrinksToRow) {
+                val shrunken = checkNotNull(rowProgress())
+                touchX = reach * .6f
+                sendEdgeTouch(MotionEvent.ACTION_MOVE, cancel, touchX, y)
+                compose.waitUntil(5_000) { rowProgress()?.let { it > shrunken + .02f } == true }
+            }
         } finally {
-            sendEdgeTouch(MotionEvent.ACTION_CANCEL, cancel, reach, y)
+            sendEdgeTouch(MotionEvent.ACTION_CANCEL, cancel, touchX, y)
         }
         compose.waitUntil(5_000) {
-            kotlin.math.abs(child.fetchSemanticsNode().boundsInRoot.left - atRest) < 1f
+            val restored = bounds()
+            kotlin.math.abs(restored.left - atRest.left) < 1f &&
+                kotlin.math.abs(restored.width - atRest.width) < 1f &&
+                (!shrinksToRow || rowProgress() == null)
         }
         val commit = SystemClock.uptimeMillis()
         startEdgeDrag(commit, y, decor.width * .72f)
@@ -703,12 +720,16 @@ class VisualCoverageComposeTest {
     }
 
     @Test fun modulesTabOpensSystemZipPickerAndReturnsOnCancel() {
-        val prefix = "remrss-validation-20261122-remove-remodule-r02-picker"
+        val prefix = "remrss-validation-20261127-mod-tabs-r02"
         configuration(prefix, stress = false) {
             open(MainActivity::class.java, {
                 tab("nav_modules")
                 val tabLabel = text("nav_modules")
                 compose.onNodeWithContentDescription(tabLabel).assertIsSelected()
+                tag("mod_community_entry").performTouchInput { click() }
+                await(hasTestTag("mod_community_list"))
+                tag("mod_community_entry").assertIsSelected()
+                tag("mod_community_back").assertDoesNotExist()
                 val opener = tag("mod_import_zip").assertIsDisplayed()
                 val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/zip")
@@ -719,16 +740,21 @@ class VisualCoverageComposeTest {
                     instrument.uiAutomation.rootInActiveWindow?.packageName == pickerPackage
                 }
                 back()
+                compose.waitUntil(8_000) { instrument.uiAutomation.rootInActiveWindow?.packageName == target.packageName }
+                await(hasTestTag("mod_import_zip"))
                 opener.assertIsDisplayed()
                 compose.onNodeWithContentDescription(tabLabel).assertIsSelected()
-                label("审核 Mod 作者与能力").assertDoesNotExist()
-                label("尚未安装 Mod").assertIsDisplayed()
+                tag("mod_install_review").assertDoesNotExist()
+                tag("mod_community_entry").assertIsSelected()
+                tag("mod_installed_tab").performTouchInput { click() }
+                tag("mod_installed_tab").assertIsSelected()
+                label(target.getString(R.string.mod_list_empty)).assertIsDisplayed()
             })
         }
     }
 
     @Test fun captureModRearAvailabilityInDetails() {
-        val prefix = "remrss-validation-20261126-setting-recovery-r01-mod-rear"
+        val prefix = "remrss-validation-20261127-mod-tabs-r02"
         fun asset(name: String) = instrument.context.assets.open("platform/mods/$name").use { it.readBytes() }
         val unsupportedZip = asset("generic-counter.zip")
         val supportedZip = optionalRearSceneTestArchive(asset("config-derived-counter.zip"))
@@ -794,6 +820,15 @@ class VisualCoverageComposeTest {
                         showRear()
                         rear.assertIsDisplayed().assertHasClickAction().assertIsEnabled()
                         capture("$prefix-$mode-ready")
+                        if (!rotate) {
+                            rear.performClick()
+                            toTag(detailTag, "mod_scene_feedback")
+                            tag("mod_scene_feedback").assertIsDisplayed()
+                            tag("mod_detail_back").performTouchInput { click() }
+                            tag("mod_scene_feedback").assertDoesNotExist()
+                            openModDetail("modules_tab", supported.id)
+                            tag("mod_scene_feedback").assertDoesNotExist()
+                        }
 
                         scrollToTitle(grantTitle)
                         label("保持显示").assertExists()
@@ -807,21 +842,32 @@ class VisualCoverageComposeTest {
                         capture("$prefix-$mode-needs-grant")
                         tag("mod_detail_back").performTouchInput { click() }
                         tag("main_navigation").assertIsDisplayed()
+                        val list = tag("modules_tab")
+                        val grantLink = hasAnyAncestor(hasTestTag("mod_row_${supported.id}")) and
+                            hasTestTag("setting_recovery_link") and hasText(host.getString(R.string.mod_list_scene_grant))
+                        list.performScrollToNode(grantLink)
+                        compose.onNode(grantLink).assertIsDisplayed()
+                        capture("$prefix-$mode-recovery")
+                        compose.onNode(grantLink).performClick()
+                        compose.onNode(hasText(grantTitle) and isToggleable() and hasAnyAncestor(hasTestTag("setting_guide_sheet")))
+                            .assertIsOff().performClick()
+                        waitForGrant(true)
+                        compose.onNode(grantLink).assertDoesNotExist()
                     })
                 }
                 ModPackageStore.setEnabled(target, supported.id, false)
+                ModPackageStore.setCapabilityGrant(target, supported.id, capability, grant.minimumVersion, false)
                 check(grant.minimumVersion == 1)
             }
         } finally {
             for (mod in listOf(unsupported, supported)) {
                 ModPackageStore.uninstall(target, mod.id)
-                ModPackageStore.revokeAuthorTrust(target, mod.authorFingerprint)
             }
         }
     }
 
     @Test fun captureCompactModListAndDetail() {
-        val prefix = "remrss-validation-20261122-remove-remodule-r02-compact"
+        val prefix = "remrss-validation-20261127-mod-title-speed-r01"
         val fixtures = listOf("scene-info.zip", "config-derived-counter.zip", "preview-lifecycle.zip").map { name ->
             val bytes = instrument.context.assets.open("platform/mods/$name").use { it.readBytes() }
             bytes to ModPackageReader.read(bytes.inputStream())
@@ -868,17 +914,45 @@ class VisualCoverageComposeTest {
                         }
                         toTag("modules_tab", "mod_detail_entry_${counter.id}")
                         val position = list.scrollPosition()
-                        if (rotate) check(position > 0)
-                        tag("mod_detail_entry_${counter.id}").performTouchInput { click() }
-                        val details = tag("mod_detail_scroll").assertIsDisplayed()
-                        label(counter.name).assertIsDisplayed()
+                        // A shorter list can fit without scrolling; the return must still preserve its position.
+                        val selectedRow = tag("mod_row_${counter.id}")
+                        val sourceBounds = selectedRow.fetchSemanticsNode().boundsInRoot
+                        if (!rotate) {
+                            compose.mainClock.autoAdvance = false
+                            try {
+                                tag("mod_detail_entry_${counter.id}").performTouchInput { click() }
+                                compose.mainClock.advanceTimeBy(48)
+                                val movingTitle = compose.onNodeWithTag("mod_row_title_transition", useUnmergedTree = true)
+                                    .fetchSemanticsNode().config[RowTitleProgressKey]
+                                check(movingTitle in .01f..0.5f) {
+                                    "The module name must already be travelling in the slower first half"
+                                }
+                                capture("$prefix-$mode-expanding")
+                            } finally {
+                                compose.mainClock.autoAdvance = true
+                            }
+                        } else tag("mod_detail_entry_${counter.id}").performTouchInput { click() }
+                        tag("mod_detail_scroll").assertIsDisplayed()
+                        val title = label(counter.name).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                        val detailToggle = tag("mod_detail_enabled").assertIsDisplayed()
+                        val control = detailToggle.fetchSemanticsNode().boundsInRoot
+                        check(control.left > title.right && kotlin.math.abs(control.center.y - title.center.y) < control.height / 2f)
+                        label("${counter.authorName} · ${counter.version}").assertDoesNotExist()
+                        if (!rotate) {
+                            detailToggle.assertIsOn().performTouchInput { click() }
+                            compose.waitUntil(8_000) { ModPackageStore.installed(target, counter.id)?.enabled == false }
+                            detailToggle.assertIsOff().performTouchInput { click() }
+                            compose.waitUntil(8_000) { ModPackageStore.installed(target, counter.id)?.enabled == true }
+                        }
                         label("Mod 已启用").assertDoesNotExist()
                         rail.assertDoesNotExist()
                         capture("$prefix-$mode-detail")
-                        toLabelIn(details, "卸载…")
+                        toTag("mod_detail_scroll", "mod_uninstall")
+                        label("撤销作者信任").assertDoesNotExist()
+                        capture("$prefix-$mode-management")
                         if (rotate) {
                             val child = compose.onNodeWithTag("navigation_motion_child", useUnmergedTree = true)
-                            checkWallpaperEdgeGesture(child, "$prefix-$mode-list", onCommit = {
+                            checkWallpaperEdgeGesture(child, "$prefix-$mode-list", shrinksToRow = true, onCommit = {
                                 list.assertIsDisplayed()
                                 rail.assertIsDisplayed()
                             })
@@ -887,19 +961,118 @@ class VisualCoverageComposeTest {
                             rail.assertIsDisplayed()
                         }
                         check(list.scrollPosition() == position) { "Returning from details must preserve list position" }
+                        check(selectedRow.fetchSemanticsNode().boundsInRoot == sourceBounds) {
+                            "The selected row must return to its original bounds"
+                        }
+                        if (!rotate) {
+                            val scale = shell("settings get global animator_duration_scale")
+                            val child = compose.onNodeWithTag("navigation_motion_child", useUnmergedTree = true)
+                            try {
+                                shell("settings put global animator_duration_scale 0")
+                                tag("mod_detail_entry_${counter.id}").performTouchInput { click() }
+                                tag("mod_detail_enabled").assertIsOn()
+                                val rest = child.fetchSemanticsNode().boundsInRoot
+                                val decor = host.window.decorView
+                                val y = decor.height * .48f
+                                val reach = decor.width * .38f
+                                val start = SystemClock.uptimeMillis()
+                                try {
+                                    startEdgeDrag(start, y, reach)
+                                    compose.waitForIdle()
+                                    tag("mod_row_title_transition").assertDoesNotExist()
+                                    check(child.fetchSemanticsNode().boundsInRoot == rest) {
+                                        "Zero animation scale must not shrink or shift the detail"
+                                    }
+                                } finally {
+                                    sendEdgeTouch(MotionEvent.ACTION_CANCEL, start, reach, y)
+                                }
+                                tag("mod_detail_back").performTouchInput { click() }
+                                check(selectedRow.fetchSemanticsNode().boundsInRoot == sourceBounds)
+                            } finally {
+                                shell(if (scale == "null") "settings delete global animator_duration_scale"
+                                      else "settings put global animator_duration_scale $scale")
+                            }
+                        }
                     })
                 }
             }
         } finally {
             for ((_, mod) in fixtures) {
                 ModPackageStore.uninstall(target, mod.id)
-                ModPackageStore.revokeAuthorTrust(target, mod.authorFingerprint)
             }
         }
     }
 
+    @Test fun animationSpeedPreferencePersistsAndChangesActualRouteTiming() {
+        val prefix = "remrss-validation-20261127-tiered-motion-avd-r01"
+        val prefs = target.getSharedPreferences("mrss_settings", android.content.Context.MODE_PRIVATE)
+        val before = prefs.getString("app_animation_speed", null)
+        val archive = instrument.context.assets.open("platform/mods/scene-info.zip").use { it.readBytes() }
+        val mod = ModPackageReader.read(archive.inputStream())
+        check(ModPackageStore.installed(target, mod.id) == null)
+        ModPackageStore.install(target, archive,
+            ModInstallDecision(mod.authorFingerprint, mod.requiredCapabilities.map { it.name }.toSet()))
+        prefs.edit().remove("app_animation_speed").apply()
+        try {
+            configuration(prefix, stress = false) {
+                ActivityScenario.launch<FixtureWallpaperSettingsActivity>(Intent(target, FixtureWallpaperSettingsActivity::class.java)).use { scenario ->
+                    scenario.onActivity { host = it }
+                    tab("nav_settings")
+                    fun openOptions() {
+                        toTag("settings_list", "app_animation_speed")
+                        tag("app_animation_speed").performTouchInput { click() }
+                    }
+                    fun choose(mode: AppAnimationSpeed) {
+                        openOptions()
+                        tag("app_animation_${mode.name.lowercase()}").assertIsDisplayed().performClick()
+                        tag("app_animation_speed").assert(hasText(target.getString(mode.label)))
+                    }
+                    fun moduleProgressAt96Millis(): Float {
+                        tab("nav_modules")
+                        val entry = "mod_detail_entry_${mod.id}"
+                        toTag("modules_tab", entry)
+                        compose.mainClock.autoAdvance = false
+                        val progress = try {
+                            tag(entry).performTouchInput { click() }
+                            compose.mainClock.advanceTimeBy(96)
+                            compose.onNodeWithTag("mod_row_title_transition", useUnmergedTree = true)
+                                .fetchSemanticsNode().config[RowTitleProgressKey]
+                        } finally {
+                            compose.mainClock.autoAdvance = true
+                        }
+                        tag("mod_detail_back").assertIsDisplayed().performTouchInput { click() }
+                        tab("nav_settings")
+                        return progress
+                    }
+                    openOptions()
+                    tag("app_animation_balanced").assertIsSelected()
+                    tag("app_animation_elegant").assertIsDisplayed()
+                    tag("app_animation_fast").assertIsDisplayed()
+                    capture("$prefix-preference-popup")
+                    back()
+                    tag("app_animation_balanced").assertDoesNotExist()
+                    val balanced = moduleProgressAt96Millis()
+                    choose(AppAnimationSpeed.ELEGANT)
+                    val elegant = moduleProgressAt96Millis()
+                    choose(AppAnimationSpeed.FAST)
+                    val fast = moduleProgressAt96Millis()
+                    check(elegant + .02f < balanced && balanced + .12f < fast) {
+                        "Same frame must show fast ahead of balanced and elegant: $fast, $balanced, $elegant"
+                    }
+                    scenario.recreate()
+                    scenario.onActivity { host = it }
+                    openOptions()
+                    tag("app_animation_fast").assertIsSelected()
+                }
+            }
+        } finally {
+            prefs.edit().putString("app_animation_speed", before).apply()
+            ModPackageStore.uninstall(target, mod.id)
+        }
+    }
+
     @Test fun captureModManagementNavigationAndConsent() {
-        val prefix = "remrss-validation-20261122-remove-remodule-r02-import"
+        val prefix = "remrss-validation-20261127-mod-tabs-r02"
         val archive = instrument.context.assets.open("platform/mods/scene-info.zip").use { it.readBytes() }
         val fixture = java.io.File(target.cacheDir, "updates/$prefix-fixture.zip")
         check(fixture.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
@@ -929,7 +1102,15 @@ class VisualCoverageComposeTest {
                         tag("zip_mods_entry").assertDoesNotExist()
                         rail.assertIsDisplayed()
                         val import = tag("mod_import_zip").assertIsDisplayed()
-                        for (node in listOf(import, tag("mod_import_card")).map { it.fetchSemanticsNode() }) {
+                        tag("mod_import_card").assertDoesNotExist()
+                        val tabs = tag("mod_tabs").fetchSemanticsNode().boundsInRoot
+                        val installed = tag("mod_installed_tab").fetchSemanticsNode().boundsInRoot
+                        val community = tag("mod_community_entry").fetchSemanticsNode().boundsInRoot
+                        check(kotlin.math.abs(installed.width - community.width) <= 1f &&
+                            installed.left - tabs.left <= 8f && tabs.right - community.right <= 8f) {
+                            "The two equal-width segments must fill the content row in $mode"
+                        }
+                        for (node in listOf(import, tag("mod_community_entry")).map { it.fetchSemanticsNode() }) {
                             check(node.boundsInRoot.height + 1f >= node.size.height &&
                                 node.boundsInRoot.bottom <= rail.fetchSemanticsNode().boundsInRoot.top) {
                                 "ZIP import must be fully visible on the Modules tab without scrolling"
@@ -937,15 +1118,20 @@ class VisualCoverageComposeTest {
                         }
                         capture("$prefix-$mode-management")
 
+                        if (first) {
+                            tag("mod_community_entry").performTouchInput { click() }
+                            tag("mod_community_entry").assertIsSelected()
+                        }
                         browseRequested.set(false)
                         import.performTouchInput { click() }
-                        await(hasText("审核 Mod 作者与能力"))
+                        await(hasTestTag("mod_install_review"))
                         check(browseRequested.get())
-                        label("审核 Mod 作者与能力").assertIsDisplayed()
+                        tag("mod_install_review").assertIsDisplayed()
                         check(ModPackageStore.installed(target, verified.id)?.enabled != true)
                         if (first) check(ModPackageStore.installed(target, verified.id) == null)
-                        val decision = label(if (first) "信任此作者并安装" else "确认更新并保留数据")
-                        val cancel = label("取消")
+                        val decision = tag("mod_review_confirm")
+                        val cancel = tag("mod_review_cancel")
+                        tag("mod_review_details").assertDoesNotExist()
                         capture("$prefix-$mode-review")
                         for (action in listOf(decision, cancel)) {
                             val node = action.assertIsDisplayed().fetchSemanticsNode()
@@ -954,6 +1140,8 @@ class VisualCoverageComposeTest {
                             }
                         }
                         if (rotate) {
+                            tag("mod_review_details_toggle").performScrollTo().performClick()
+                            tag("mod_review_details").assertExists()
                             val details = tag("dialog_decision_scroll").assertIsDisplayed()
                             val before = listOf(decision, cancel).map { it.fetchSemanticsNode().boundsInRoot }
                             details.performTouchInput {
@@ -967,17 +1155,19 @@ class VisualCoverageComposeTest {
                         }
                         if (first) {
                             decision.performTouchInput { click() }
+                            tag("mod_installed_tab").assertIsSelected()
                             await(hasText(verified.name))
+                            capture("$prefix-$mode-installed")
                             val stored = checkNotNull(ModPackageStore.installed(target, verified.id))
                             check(!stored.enabled && stored.authorFingerprint == verified.authorFingerprint)
                         } else {
                             cancel.performTouchInput { click() }
-                            label("审核 Mod 作者与能力").assertDoesNotExist()
+                            tag("mod_install_review").assertDoesNotExist()
                         }
 
                         openModDetail("modules_tab", verified.id)
                         val details = tag("mod_detail_scroll")
-                        toLabelIn(details, "卸载…")
+                        toTag("mod_detail_scroll", "mod_uninstall")
                         if (rotate) check(details.scrollPosition() > 0f) { "Landscape must scroll to the final actions" }
                         rail.assertDoesNotExist()
                         capture("$prefix-$mode-scrolled")
@@ -1008,7 +1198,6 @@ class VisualCoverageComposeTest {
         } finally {
             instrument.removeMonitor(monitor)
             ModPackageStore.uninstall(target, verified.id)
-            ModPackageStore.revokeAuthorTrust(target, verified.authorFingerprint)
             check(fixture.delete())
         }
     }
@@ -1112,7 +1301,6 @@ class VisualCoverageComposeTest {
         } finally {
             for (mod in listOf(counter, theme)) {
                 ModPackageStore.uninstall(target, mod.id)
-                ModPackageStore.revokeAuthorTrust(target, mod.authorFingerprint)
             }
         }
     }
@@ -1241,7 +1429,6 @@ class VisualCoverageComposeTest {
         } finally {
             for (verified in listOf(theme, counter)) {
                 ModPackageStore.uninstall(target, verified.id)
-                ModPackageStore.revokeAuthorTrust(target, verified.authorFingerprint)
             }
         }
     }
@@ -1312,7 +1499,6 @@ class VisualCoverageComposeTest {
             }
         } finally {
             ModPackageStore.uninstall(target, counter.id)
-            ModPackageStore.revokeAuthorTrust(target, counter.authorFingerprint)
         }
     }
 
@@ -1398,7 +1584,6 @@ class VisualCoverageComposeTest {
             }
         } finally {
             ModPackageStore.uninstall(target, verified.id)
-            ModPackageStore.revokeAuthorTrust(target, verified.authorFingerprint)
         }
     }
 

@@ -82,7 +82,7 @@ internal fun ComponentActivity.miuixContent(content: @Composable () -> Unit) {
 }
 
 internal fun ComponentActivity.prepareMiuixWindow() {
-    SharedActivityTransitions.apply(this)
+    SharedActivityTransitions.apply(this, readAnimationSpeed(animationPrefs(this)))
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.statusBarColor = android.graphics.Color.TRANSPARENT
     window.navigationBarColor = android.graphics.Color.TRANSPARENT
@@ -95,9 +95,9 @@ internal fun ComponentActivity.prepareMiuixWindow() {
 
 /** Shared themed Compose host for native View containers that need their own measured bounds. */
 internal fun ComponentActivity.miuixComposeView(content: @Composable () -> Unit): ComposeView = ComposeView(this).apply {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent { AppTheme { content() } }
-    }
+    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+    setContent { AppTheme { content() } }
+}
 
 @Composable internal fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier = modifier.fillMaxWidth().shadow(1.dp, RoundedCornerShape(26.dp), clip = false),
@@ -224,9 +224,10 @@ internal const val SETTINGS_EXIT_MS = 150
 }
 
 @Composable internal fun AppRow(title: String, summary: String?, modifier: Modifier = Modifier,
-    enabled: Boolean = true, action: (() -> Unit)? = null, value: String? = null, trailing: @Composable (() -> Unit)? = null) {
+    enabled: Boolean = true, action: (() -> Unit)? = null, value: String? = null, titleModifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null) {
     val interactionSource = remember { MutableInteractionSource() }
-    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, trailing = trailing)
+    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, titleModifier = titleModifier, trailing = trailing)
 }
 
 @Composable internal fun AppToggle(title: String, summary: String?, checked: Boolean, enabled: Boolean = true,
@@ -242,7 +243,8 @@ internal const val SETTINGS_EXIT_MS = 150
 
 @Composable private fun AppRowContent(title: String, summary: String?, modifier: Modifier,
     enabled: Boolean, interactionSource: MutableInteractionSource, action: (() -> Unit)?,
-    observePress: Boolean, value: String?, compact: Boolean = false, trailing: @Composable (() -> Unit)?) {
+    observePress: Boolean, value: String?, compact: Boolean = false,
+    titleModifier: Modifier = Modifier, trailing: @Composable (() -> Unit)?) {
     val pressed by interactionSource.collectIsPressedAsState()
     var pointerPressed by remember { mutableStateOf(false) }
     val pointerPressObserver = if (observePress) Modifier.pointerInput(enabled) {
@@ -289,7 +291,7 @@ internal const val SETTINGS_EXIT_MS = 150
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())
+            Text(title, modifier = titleModifier, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())
             if (!value.isNullOrEmpty()) Text(value, fontSize = 14.sp, color = AppPalette.accent())
             if (!summary.isNullOrEmpty()) Text(summary, fontSize = 13.sp, color = AppPalette.secondary())
         }
@@ -343,13 +345,13 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
 }
 
 @Composable internal fun AppPageHeader(title: String, back: () -> Unit, backTag: String,
-    modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier, titleModifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         AppBackButton(back, Modifier.testTag(backTag))
         Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppPalette.text(),
-            modifier = Modifier.weight(1f).semantics { heading() })
+            modifier = Modifier.weight(1f).then(titleModifier).semantics { heading() })
         action?.invoke()
     }
 }

@@ -18,6 +18,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -862,7 +864,7 @@ class NavigationMotionComposeTest {
             compose.mainClock.advanceTimeBy(16)
             compose.waitForIdle()
             assertEquals("the subsequent back commit still uses the existing route mapping", 1, route())
-            assertTrue("the final commit retains the prepared selector", originalPicker === pickerModel())
+            assertTrue("the offstage selector retains its prepared list", originalPicker === pickerModel())
         } finally {
             runDeviceShell("settings put global $key $previous")
             compose.mainClock.autoAdvance = true
@@ -928,6 +930,39 @@ class NavigationMotionComposeTest {
                         compose.activity.window.decorView.width > compose.activity.window.decorView.height
                     else compose.activity.window.decorView.height >= compose.activity.window.decorView.width)
             }
+        }
+    }
+
+    @Test fun pickerPresetsAreDistinguishableDuringVisibleTravel() {
+        val activity = compose.activity
+        val prefs = animationPrefs(activity)
+        val previous = prefs.getString(ANIMATION_SPEED_KEY, null)
+        compose.onNodeWithContentDescription(NativeStrings.get(activity, "notifications_title")).performClick()
+        compose.waitUntil(10_000) { route() == 1 }
+        compose.waitForIdle()
+        try {
+            val atMidpoint = AppAnimationSpeed.entries.associateWith { speed ->
+                onMain { prefs.edit().putString(ANIMATION_SPEED_KEY, speed.name).apply() }
+                compose.mainClock.autoAdvance = false
+                compose.onNodeWithTag("notification_apps_entry").performClick()
+                compose.mainClock.advanceTimeBy(96)
+                val offset = childBounds().left / activity.window.decorView.width
+                compose.mainClock.autoAdvance = true
+                compose.onNodeWithTag("app_picker_back").performClick()
+                compose.waitForIdle()
+                offset
+            }
+            assertTrue("Fast must have traveled unmistakably farther by the same frame: $atMidpoint",
+                atMidpoint.getValue(AppAnimationSpeed.ELEGANT) - atMidpoint.getValue(AppAnimationSpeed.FAST) >= .14f)
+            assertTrue("Balanced must sit between Fast and Elegant: $atMidpoint",
+                atMidpoint.getValue(AppAnimationSpeed.FAST) < atMidpoint.getValue(AppAnimationSpeed.BALANCED) &&
+                    atMidpoint.getValue(AppAnimationSpeed.BALANCED) < atMidpoint.getValue(AppAnimationSpeed.ELEGANT))
+            InstrumentationRegistry.getInstrumentation().addResults(Bundle().apply {
+                putString("picker_relative_offsets_at_same_frame", atMidpoint.toString())
+            })
+        } finally {
+            compose.mainClock.autoAdvance = true
+            onMain { prefs.edit().putString(ANIMATION_SPEED_KEY, previous).apply() }
         }
     }
 

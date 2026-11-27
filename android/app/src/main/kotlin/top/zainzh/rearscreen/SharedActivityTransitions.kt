@@ -13,11 +13,27 @@ internal object SharedActivityTransitions {
         val backgroundColor: Int,
     )
 
-    private val profile = Profile(
+    private val balanced = Profile(
         openEnter = R.anim.miuix_activity_open_enter,
         openExit = R.anim.miuix_activity_open_exit,
         closeEnter = R.anim.miuix_activity_close_enter,
         closeExit = R.anim.miuix_activity_close_exit,
+        backgroundColor = R.color.remrss_background,
+    )
+
+    private val elegant = Profile(
+        openEnter = R.anim.miuix_activity_open_enter_elegant,
+        openExit = R.anim.miuix_activity_open_exit_elegant,
+        closeEnter = R.anim.miuix_activity_close_enter_elegant,
+        closeExit = R.anim.miuix_activity_close_exit_elegant,
+        backgroundColor = R.color.remrss_background,
+    )
+
+    private val fast = Profile(
+        openEnter = R.anim.miuix_activity_open_enter_fast,
+        openExit = R.anim.miuix_activity_open_exit_fast,
+        closeEnter = R.anim.miuix_activity_close_enter_fast,
+        closeExit = R.anim.miuix_activity_close_exit_fast,
         backgroundColor = R.color.remrss_background,
     )
 
@@ -29,11 +45,19 @@ internal object SharedActivityTransitions {
     )
 
     /** Exact class matching keeps modules, permission launches, and transparent hosts untouched. */
-    internal fun profileFor(activityClass: Class<*>): Profile? =
-        profile.takeIf { activityClass in eligibleActivities }
+    internal fun profileFor(
+        activityClass: Class<*>, speed: AppAnimationSpeed = AppAnimationSpeed.BALANCED,
+    ): Profile? {
+        if (activityClass !in eligibleActivities) return null
+        return when (speed) {
+            AppAnimationSpeed.ELEGANT -> elegant
+            AppAnimationSpeed.BALANCED -> balanced
+            AppAnimationSpeed.FAST -> fast
+        }
+    }
 
-    fun apply(activity: ComponentActivity) {
-        val transition = profileFor(activity.javaClass) ?: return
+    fun apply(activity: ComponentActivity, speed: AppAnimationSpeed) {
+        val transition = profileFor(activity.javaClass, speed) ?: return
         val background = activity.getColor(transition.backgroundColor)
         activity.overrideActivityTransition(
             Activity.OVERRIDE_TRANSITION_OPEN,

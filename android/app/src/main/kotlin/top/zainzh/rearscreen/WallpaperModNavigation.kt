@@ -38,6 +38,8 @@ internal class WallpaperModNavigation(
         else -> NavigationMotion.parentRoute(route)
     }
 
+    fun detailRowOrigin(pair: NavigationRoutePair): RouteRowOrigin? = modManagement?.detailRowOrigin(pair)
+
     private fun managementListRoute() =
         if (!standalone && modManagementParent == 2) 2 else MOD_MANAGEMENT_ROUTE
 
