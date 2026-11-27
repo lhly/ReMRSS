@@ -4,10 +4,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import java.text.Collator
 
-internal data class AiRearApp(val component: String, val label: String, val canCast: Boolean)
+internal data class AiRearApp(
+    val component: String,
+    val label: String,
+    val canCast: Boolean,
+    val isSystem: Boolean = false,
+)
 
 internal object AiRearAppCatalog {
     private fun launcher() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -20,7 +26,9 @@ internal object AiRearAppCatalog {
             if (!visible(info, context.packageName)) return@mapNotNull null
             val component = ComponentName(info.packageName, info.name).flattenToString()
             if (runCatching { VirtualCastRequest.component(component) }.isFailure) return@mapNotNull null
-            AiRearApp(component, item.loadLabel(manager).toString(), canStartIndependent(info, manager))
+            val systemFlags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+            AiRearApp(component, item.loadLabel(manager).toString(), canStartIndependent(info, manager),
+                isSystem = info.applicationInfo.flags and systemFlags != 0)
         }.distinctBy { it.component }.sortedWith { a, b ->
             labels.compare(a.label, b.label).takeUnless { it == 0 } ?: a.component.compareTo(b.component)
         }

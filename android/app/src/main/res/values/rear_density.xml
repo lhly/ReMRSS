@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="rear_density_help">画面正常时可保留标准布局。开启适配后，可单独调节这个应用的布局大小。</string>
-    <string name="rear_density_bulk_summary">作用于全部 %1$d 个应用，不受搜索影响</string>
+    <string name="rear_density_bulk_summary">作用于全部 %1$d 个应用，不受搜索或筛选影响</string>
     <string name="rear_density_bulk_running">正在更新 %1$d 个应用…</string>
-    <string name="rear_density_bulk_enable">全部开启</string>
+    <string name="rear_density_bulk_enable">全部打开</string>
     <string name="rear_density_bulk_disable">全部关闭</string>
     <string name="rear_density_bulk_done">已更新 %1$d 个应用；下次投放生效。</string>
     <string name="rear_density_bulk_error">无法保存统一设置，请重试。</string>
@@ -13,8 +13,9 @@
     <string name="rear_density_empty">没有匹配的应用</string>
     <string name="rear_density_retry">重试</string>
     <string name="rear_density_layout_title">布局大小</string>
-    <string name="rear_density_layout_default">默认（%1$d DPI）</string>
+    <string name="rear_density_layout_input">布局大小（DPI）</string>
     <string name="rear_density_layout_value">%1$d DPI</string>
+    <string name="rear_density_layout_off_help">适配未开启。保存 DPI 不会打开适配开关。</string>
     <string name="rear_density_layout_help">数值越小，内容越小、可显示的信息越多。范围 72–640，下次虚拟投放生效；URI 中指定的 DPI 优先。</string>
     <string name="rear_density_layout_error">请输入 72–640 之间的整数</string>
     <string name="rear_density_layout_save">保存</string>
@@ -25,4 +26,11 @@
     <string name="rear_density_group_disabled">标准布局（%1$d）</string>
     <string name="rear_density_enabled_next_cast">下次投放生效：「%1$s」已开启适配</string>
     <string name="rear_density_disabled_next_cast">下次投放生效：「%1$s」已切回标准布局</string>
+    <string name="rear_density_search_hint">搜索应用</string>
+    <string name="rear_density_more">更多选项</string>
+    <string name="rear_density_filter">筛选应用</string>
+    <string name="rear_density_name_order">按应用名称排序</string>
+    <string name="rear_density_bulk_reset">全部重置</string>
+    <string name="rear_density_bulk_reset_confirm">重置</string>
+    <string name="rear_density_bulk_reset_message">关闭全部 %1$d 个应用的布局适配，并将自定义 DPI 恢复为默认的 %2$d DPI。此操作不受搜索或筛选影响。</string>
 </resources>

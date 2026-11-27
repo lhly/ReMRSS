@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_notification_forwarding_paused">通知转发已暂停</string>
+    <string name="ui_notification_listener_missing">缺少通知使用权</string>
+    <string name="ui_notification_open_listener">去授权</string>
+    <string name="ui_notification_connection_missing">控制服务未连接</string>
+    <string name="ui_notification_forwarding_ready">通知转发已就绪</string>
+    <string name="ui_notification_manage_listener">管理权限</string>
+    <string name="automation_switch">切到背屏</string>
+    <string name="automation_return">返回主屏</string>
+    <string name="automation_screenshot">背屏截图</string>
+    <string name="automation_config">设置 DPI 和方向</string>
+    <string name="automation_copy">复制</string>
+    <string name="automation_copy_label">复制「%1$s」命令</string>
+    <string name="rear_screenshot_output">输出</string>
+    <string name="rear_screenshot_save_location">保存位置</string>
+    <string name="rear_screenshot_previous_preview">正在显示上一次预览</string>
+</resources>

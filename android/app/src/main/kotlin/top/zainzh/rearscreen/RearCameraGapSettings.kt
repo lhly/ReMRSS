@@ -2,9 +2,12 @@ package top.zainzh.rearscreen
 
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 
 @Composable private fun cameraAreaSummary(resource: Int, profile: RearCameraGapGeometry.Profile?): String {
     val summary = stringResource(resource)
@@ -13,40 +16,39 @@ import androidx.compose.ui.res.stringResource
     else summary
 }
 
-@Composable internal fun RearCameraGapBatteryToggle(device: String = Build.DEVICE) {
+@Composable
+internal fun RearCameraAreaSettings(virtual: Boolean, recoverVirtual: () -> Unit, device: String = Build.DEVICE) {
     val context = LocalContext.current
     val preferences = remember(context) { RearCameraGapPreferences.preferences(context) }
-    var enabled by remember(context) { mutableStateOf(RearCameraGapPreferences.enabled(context)) }
+    val batteryKey = RearCameraGapPreferences.ENABLED
+    val statusKey = RearCameraGapPreferences.STATUS_ENABLED
+    var battery by remember(preferences) { mutableStateOf(preferences.getBoolean(batteryKey, false)) }
+    var status by remember(preferences) { mutableStateOf(preferences.getBoolean(statusKey, false)) }
     val profile = remember(device) { RearCameraGapGeometry.supported(device) }
-    val supported = BuildConfig.VIRTUAL_CAST_ENABLED && Build.VERSION.SDK_INT >= 33 && profile != null
+    val canUseBattery = BuildConfig.VIRTUAL_CAST_ENABLED && Build.VERSION.SDK_INT >= 33 && profile != null
+    val canUseStatus = canUseBattery && RearCameraStatusGeometry.supported(profile)
     DisposableEffect(preferences) {
         val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == RearCameraGapPreferences.ENABLED) enabled = RearCameraGapPreferences.enabled(context)
+            when (key) {
+                batteryKey -> battery = preferences.getBoolean(batteryKey, false)
+                statusKey -> status = preferences.getBoolean(statusKey, false)
+            }
         }
         preferences.registerOnSharedPreferenceChangeListener(changed)
         onDispose { preferences.unregisterOnSharedPreferenceChangeListener(changed) }
     }
     AppToggle(stringResource(R.string.camera_gap_battery_title),
-        cameraAreaSummary(if (supported) R.string.camera_gap_battery_summary else R.string.camera_gap_battery_unavailable,
-            if (supported) profile else null),
-        checked = enabled, enabled = supported, onChange = { RearCameraGapPreferences.setEnabled(context, it) })
-}
-
-@Composable internal fun RearCameraStatusToggle(device: String = Build.DEVICE) {
-    val context = LocalContext.current
-    val preferences = remember(context) { RearCameraGapPreferences.preferences(context) }
-    var enabled by remember(context) { mutableStateOf(RearCameraGapPreferences.statusEnabled(context)) }
-    val profile = remember(device) { RearCameraGapGeometry.supported(device) }
-    val supported = BuildConfig.VIRTUAL_CAST_ENABLED && Build.VERSION.SDK_INT >= 33 && RearCameraStatusGeometry.supported(profile)
-    DisposableEffect(preferences) {
-        val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == RearCameraGapPreferences.STATUS_ENABLED) enabled = RearCameraGapPreferences.statusEnabled(context)
-        }
-        preferences.registerOnSharedPreferenceChangeListener(changed)
-        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(changed) }
-    }
+        cameraAreaSummary(if (canUseBattery) R.string.camera_gap_battery_summary else R.string.camera_gap_battery_unavailable,
+            profile.takeIf { canUseBattery }), battery, enabled = canUseBattery,
+        onChange = { RearCameraGapPreferences.setEnabled(context, it) })
+    AppDivider()
     AppToggle(stringResource(R.string.camera_status_title),
-        cameraAreaSummary(if (supported) R.string.camera_status_summary else R.string.camera_status_unavailable,
-            if (supported) profile else null),
-        checked = enabled, enabled = supported, onChange = { RearCameraGapPreferences.setStatusEnabled(context, it) })
+        cameraAreaSummary(if (canUseStatus) R.string.camera_status_summary else R.string.camera_status_unavailable,
+            profile.takeIf { canUseStatus }), status, enabled = canUseStatus,
+        onChange = { RearCameraGapPreferences.setStatusEnabled(context, it) })
+    if (!virtual && ((battery && canUseBattery) || (status && canUseStatus))) {
+        SettingRecoveryLine(SettingRecovery(stringResource(R.string.setting_camera_virtual_only),
+            stringResource(R.string.setting_enable_virtual), Runnable(recoverVirtual)),
+            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp))
+    }
 }

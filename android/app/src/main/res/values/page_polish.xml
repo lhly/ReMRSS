@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_notification_forwarding_paused">Notification forwarding paused</string>
+    <string name="ui_notification_listener_missing">Notification access required</string>
+    <string name="ui_notification_open_listener">Grant access</string>
+    <string name="ui_notification_connection_missing">Control service not connected</string>
+    <string name="ui_notification_forwarding_ready">Notification forwarding ready</string>
+    <string name="ui_notification_manage_listener">Manage access</string>
+    <string name="automation_switch">Switch to rear screen</string>
+    <string name="automation_return">Return to main screen</string>
+    <string name="automation_screenshot">Take rear screenshot</string>
+    <string name="automation_config">Set DPI and orientation</string>
+    <string name="automation_copy">Copy</string>
+    <string name="automation_copy_label">Copy %1$s command</string>
+    <string name="rear_screenshot_output">Output</string>
+    <string name="rear_screenshot_save_location">Save location</string>
+    <string name="rear_screenshot_previous_preview">Showing the previous preview</string>
+</resources>

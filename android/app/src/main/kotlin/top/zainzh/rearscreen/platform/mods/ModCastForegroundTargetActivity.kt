@@ -4,30 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.zainzh.rearscreen.AppCard
-import top.zainzh.rearscreen.AppPalette
-import top.zainzh.rearscreen.AppRow
-import top.zainzh.rearscreen.PageFrame
 import top.zainzh.rearscreen.miuixContent
 import top.zainzh.rearscreen.platform.CastMode
 import top.zainzh.rearscreen.platform.ControlledCastRuntimeProvider
@@ -155,24 +139,10 @@ internal fun ForegroundCastTargetScreen(
     choices: List<HostCastForegroundChoice>, status: String, working: Boolean,
     choose: (HostCastForegroundChoice) -> Unit, cancel: () -> Unit,
 ) {
-    PageFrame("选择主屏应用", cancel, "foreground_choice_back") { modifier, _ ->
-        Column(modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LazyColumn(Modifier.weight(1f, fill = false).testTag("foreground_choice_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item("help") {
-                    Text("选中应用后，还需单独确认投放。", fontSize = 14.sp,
-                        color = AppPalette.secondary(), modifier = Modifier.padding(vertical = 6.dp))
-                }
-                if (choices.isEmpty() || working) item("status") { Text(status, color = AppPalette.secondary()) }
-                items(choices, key = { it.opaqueToken }) { choice ->
-                    AppCard {
-                        AppRow(choice.label, choice.packageName.takeUnless { it == choice.label },
-                            enabled = !working, action = { choose(choice) })
-                    }
-                }
-            }
-            TextButton("取消", cancel, Modifier.fillMaxWidth().testTag("foreground_choice_cancel"),
-                minHeight = 48.dp, cornerRadius = 16.dp, enabled = !working)
-        }
-    }
+    CastAppChoiceList(
+        choices, { it.label }, { it.packageName }, { it.opaqueToken }, { it.packageName },
+        listTag = "foreground_choice_list", backTag = "foreground_choice_back",
+        status = status.takeIf { choices.isEmpty() || working }, interactive = !working,
+        choose = choose, cancel = cancel,
+    )
 }

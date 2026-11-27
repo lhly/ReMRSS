@@ -10,12 +10,6 @@ import org.junit.Test
 /** Preview-only model selection exercises the exact production page and preference reader. */
 class RearShellSettingsComposeTest {
     @get:Rule val compose = createAndroidComposeRule<FixtureRearScreenshotActivity>()
-    private fun label(color: String) = compose.activity.getString(when (color) {
-        "BK" -> R.string.rear_screenshot_black; "WH" -> R.string.rear_screenshot_white
-        "PU" -> R.string.rear_screenshot_purple; "LG" -> R.string.rear_screenshot_green
-        "PK" -> R.string.rear_screenshot_pink; "DB" -> R.string.rear_screenshot_deep_blue
-        "RD" -> R.string.rear_screenshot_red; else -> R.string.rear_screenshot_transparent_red
-    })
     private fun preview() {
         compose.onNodeWithTag("screenshot_scroll").performScrollToNode(hasText(compose.activity.getString(R.string.rear_screenshot_preview)))
         compose.waitUntil(45_000) { compose.onAllNodesWithTag("screenshot_preview").fetchSemanticsNodes().isNotEmpty() }
@@ -53,28 +47,33 @@ class RearShellSettingsComposeTest {
                 val palette = RearShellCatalog.colors(device)
                 val restored = if (device in listOf("hongkong", "madrid")) "BK" else "LG"
                 compose.onNodeWithTag("screenshot_scroll").performScrollToNode(hasTestTag("screenshot_color"))
-                compose.onNodeWithTag("screenshot_color").assertTextContains(label(restored), substring = true).performClick()
+                compose.onNodeWithTag("screenshot_color_$restored").assertIsSelected()
                 for (color in listOf("BK", "WH", "PU", "LG", "PK", "DB", "RD", "CY")) {
-                    val nodes = compose.onAllNodesWithText(label(color))
-                    if (color in palette) assertTrue("Missing $device/$color", nodes.fetchSemanticsNodes().isNotEmpty())
-                    else nodes.assertCountEquals(0)
+                    val node = compose.onNodeWithTag("screenshot_color_$color")
+                    if (color in palette) node.assertExists() else node.assertDoesNotExist()
                 }
                 val selected = if (device in listOf("hongkong", "madrid")) "CY" else "WH"
-                compose.onNodeWithText(label(selected)).performScrollTo().performClick()
-                compose.onNodeWithTag("screenshot_scroll").performScrollToNode(hasTestTag("screenshot_style"))
-                compose.onNodeWithTag("screenshot_style").performClick()
-                compose.onNodeWithText(compose.activity.getString(R.string.rear_screenshot_half)).performClick()
+                compose.onNodeWithTag("screenshot_color_$selected").performScrollTo().performClick().assertIsSelected()
+                compose.onNodeWithTag("screenshot_style_half").performScrollTo().performClick().assertIsSelected()
                 preview()
                 compose.activityRule.scenario.recreate()
                 preview()
                 val options = RearScreenshotPreferences.readForDevice(compose.activity, device)
                 assertEquals(selected, options.color); assertEquals("half", options.style); assertTrue(options.keepOriginal)
                 compose.onNodeWithTag("screenshot_scroll").performScrollToNode(hasTestTag("screenshot_preview"))
-                val bitmap = inst.uiAutomation.takeScreenshot()
-                if (orientation.isNotEmpty()) assertEquals(orientation == "landscape", bitmap.width > bitmap.height)
-                val suffix = InstrumentationRegistry.getArguments().getString("snapshot", "default")!!.replace(Regex("[^A-Za-z0-9_-]"), "")
-                compose.activity.openFileOutput("shell-ui-$device-$suffix.png", 0).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bitmap.recycle()
+                val snapshot = InstrumentationRegistry.getArguments().getString("snapshot")
+                if (orientation.isNotEmpty() || snapshot != null) {
+                    val bitmap = inst.uiAutomation.takeScreenshot()
+                    try {
+                        if (orientation.isNotEmpty()) assertEquals(orientation == "landscape", bitmap.width > bitmap.height)
+                        if (snapshot != null) {
+                            val suffix = snapshot.replace(Regex("[^A-Za-z0-9_-]"), "")
+                            compose.activity.openFileOutput("$suffix-shell-ui-$device.png", 0).use {
+                                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                            }
+                        }
+                    } finally { bitmap.recycle() }
+                }
             }
         } finally {
             compose.runOnIdle {

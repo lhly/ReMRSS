@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="rear_density_help">Keep the standard layout if the app looks right. Turn on adaptation to adjust the layout size for that app.</string>
-    <string name="rear_density_bulk_summary">Applies to all %1$d apps, regardless of search</string>
+    <string name="rear_density_bulk_summary">Applies to all %1$d apps, regardless of search or filters</string>
     <string name="rear_density_bulk_running">Updating %1$d apps…</string>
     <string name="rear_density_bulk_enable">Enable all</string>
     <string name="rear_density_bulk_disable">Disable all</string>
@@ -13,8 +13,9 @@
     <string name="rear_density_empty">No matching apps</string>
     <string name="rear_density_retry">Retry</string>
     <string name="rear_density_layout_title">Layout size</string>
-    <string name="rear_density_layout_default">Default (%1$d DPI)</string>
+    <string name="rear_density_layout_input">Layout size (DPI)</string>
     <string name="rear_density_layout_value">%1$d DPI</string>
+    <string name="rear_density_layout_off_help">Adaptation is off. Saving DPI will not turn it on.</string>
     <string name="rear_density_layout_help">Lower values make content smaller and fit more information. Range: 72–640. Applies to the next virtual cast; an explicit DPI in the URI takes priority.</string>
     <string name="rear_density_layout_error">Enter a whole number from 72 to 640</string>
     <string name="rear_density_layout_save">Save</string>
@@ -25,4 +26,11 @@
     <string name="rear_density_group_disabled">Standard layout (%1$d)</string>
     <string name="rear_density_enabled_next_cast">Next cast: adaptation on for %1$s.</string>
     <string name="rear_density_disabled_next_cast">Next cast: standard layout for %1$s.</string>
+    <string name="rear_density_search_hint">Search apps</string>
+    <string name="rear_density_more">More options</string>
+    <string name="rear_density_filter">Filter apps</string>
+    <string name="rear_density_name_order">Sorted by app name</string>
+    <string name="rear_density_bulk_reset">Reset all</string>
+    <string name="rear_density_bulk_reset_confirm">Reset</string>
+    <string name="rear_density_bulk_reset_message">Turn off layout adaptation for all %1$d apps and reset custom DPI to %2$d DPI. This applies regardless of search or filters.</string>
 </resources>

@@ -46,6 +46,28 @@ class AiRearShortcutDraftTest {
         assertEquals(legacy, opened.grid)
     }
 
+    @Test fun previewReordersAndReplacesWithoutExposingParkedOrRenumberingSparseSlots() {
+        val draft = AiRearShortcutDraft.fromGrid(AiRearGrid(listOf(null, app(0), null, app(1), null, app(2)), true))
+        assertSame(draft, draft.reorderVisible(1, 5))
+        assertSame(draft, draft.replaceAtSlot(3, app(2)))
+        val moved = draft.reorderVisible(1, 3)
+        assertEquals(listOf(null, app(1), null, app(0), null, app(2)), moved.grid.apps)
+        assertTrue(moved.parked(2))
+        val replaced = moved.replaceAtSlot(3, app(3))
+        assertEquals(listOf(null, app(1), null, app(3), null, app(2)), replaced.grid.apps)
+        assertEquals(AiRearGrid.Tile.App(app(2)), replaced.withAllApps(false, preserveSlots = true).grid.tile(5))
+    }
+
+    @Test fun selectionStaysReversibleAtCapacityIncludingParkedApps() {
+        val full = (0..5).fold(AiRearShortcutDraft(allApps = true)) { draft, i -> draft.toggleSelection(app(i)) }
+        assertTrue(full.parked(5))
+        assertSame(full, full.toggleSelection(app(6)))
+        val unchecked = full.toggleSelection(app(5))
+        assertFalse(unchecked.full)
+        assertEquals(AiRearGrid.Tile.AllApps, unchecked.grid.tile(5))
+        assertEquals(full.grid, unchecked.toggleSelection(app(5)).grid)
+    }
+
     @Test fun draggedCenterCrossesIntoAnotherRowDespiteTheInitialTouchSlop() {
         val order = AiRearShortcutOrder(8f)
         val keys = listOf(0, 1, 2)

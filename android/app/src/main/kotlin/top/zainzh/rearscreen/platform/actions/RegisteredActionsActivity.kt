@@ -9,11 +9,14 @@ import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -36,7 +41,15 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.zainzh.rearscreen.AiRearArtworkIcon
+import top.zainzh.rearscreen.AiRearArtworkScope
 import top.zainzh.rearscreen.AppCard
+import top.zainzh.rearscreen.AppCatalogRow
+import top.zainzh.rearscreen.AppCatalogIndexLayout
+import top.zainzh.rearscreen.appCatalogSections
+import top.zainzh.rearscreen.appLetterAnchors
+import top.zainzh.rearscreen.appLetterGroups
+import top.zainzh.rearscreen.needsAppCatalogIndex
 import top.zainzh.rearscreen.AppActionPair
 import top.zainzh.rearscreen.AppPalette
 import top.zainzh.rearscreen.AppRow
@@ -201,28 +214,13 @@ class RegisteredActionsActivity : ComponentActivity() {
 
     @Composable
     private fun ProviderList() {
-        val collisions = remember(shortcutProviders) {
-            shortcutProviders.groupingBy { it.label.lowercase(java.util.Locale.ROOT) to it.packageName }.eachCount()
-        }
         AppPageContent(stringResource(R.string.registered_actions_picker_title), ::back,
             "registered_actions_provider_back", scrollState = providerList) { modifier, inset ->
             if (shortcutProviders.isEmpty()) {
                 Text(stringResource(R.string.registered_actions_working), modifier.padding(20.dp),
                     color = AppPalette.secondary())
-            } else LazyColumn(modifier.testTag("registered_actions_provider_list"), state = providerList,
-                contentPadding = PaddingValues(20.dp, inset + 12.dp, 20.dp, 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(shortcutProviders, key = { it.component.flattenToString() }) { provider ->
-                    AppCard {
-                        val key = provider.label.lowercase(java.util.Locale.ROOT) to provider.packageName
-                        val detail = if ((collisions[key] ?: 0) > 1) {
-                            "${provider.packageName} · ${provider.component.flattenToShortString().substringAfter('/')}"
-                        } else provider.packageName
-                        AppRow(provider.label, detail,
-                            modifier = Modifier.testTag("registered_provider_${provider.component.flattenToString()}"),
-                            action = { launchShortcutProvider(provider) })
-                    }
-                }
+            } else {
+                ShortcutProviderCatalog(shortcutProviders, providerList, !working, inset, modifier, ::launchShortcutProvider)
             }
         }
     }
@@ -450,6 +448,47 @@ class RegisteredActionsActivity : ComponentActivity() {
         private const val EXTRA_SELECT_ACTION = "registered_actions_select_action"
         const val EXTRA_SELECTED_REF_ID = "registered_actions_selected_ref_id"
         const val EXTRA_SELECTED_REF_VERSION = "registered_actions_selected_ref_version"
+    }
+}
+
+@Composable
+internal fun ShortcutProviderCatalog(
+    providers: List<ShortcutProviderChoice>,
+    listState: LazyListState,
+    interactive: Boolean,
+    headerInset: Dp,
+    modifier: Modifier = Modifier,
+    onSelect: (ShortcutProviderChoice) -> Unit,
+) {
+    val names = remember(providers) { providers.groupingBy { it.label.lowercase(Locale.ROOT) }.eachCount() }
+    val samePackage = remember(providers) {
+        providers.groupingBy { it.label.lowercase(Locale.ROOT) to it.packageName }.eachCount()
+    }
+    val groups = remember(providers) {
+        appLetterGroups(providers, { it.label }, { it.component.flattenToString() })
+    }
+    val showLetters = groups.needsAppCatalogIndex()
+    val anchors = remember(groups, showLetters) { if (showLetters) groups.appLetterAnchors() else emptyMap() }
+    AiRearArtworkScope {
+        AppCatalogIndexLayout(modifier, listState, anchors, interactive) { endPadding ->
+            LazyColumn(Modifier.fillMaxSize().testTag("registered_actions_provider_list"), state = listState,
+                contentPadding = PaddingValues(start = 20.dp, top = headerInset, end = endPadding, bottom = 28.dp)) {
+                appCatalogSections(groups, { it.component.flattenToString() }, showLetters, inCard = true) { provider ->
+                    val name = provider.label.lowercase(Locale.ROOT)
+                    val component = provider.component.flattenToString()
+                    val detail = when {
+                        (samePackage[name to provider.packageName] ?: 0) > 1 ->
+                            "${provider.packageName} · ${provider.component.flattenToShortString().substringAfter('/')}"
+                        (names[name] ?: 0) > 1 -> provider.packageName
+                        else -> null
+                    }
+                    AppCatalogRow(provider.label, detail,
+                        modifier = Modifier.testTag("registered_provider_$component")
+                            .clickable(enabled = interactive) { onSelect(provider) },
+                        icon = { AiRearArtworkIcon(component, Modifier.size(32.dp)) })
+                }
+            }
+        }
     }
 }
 

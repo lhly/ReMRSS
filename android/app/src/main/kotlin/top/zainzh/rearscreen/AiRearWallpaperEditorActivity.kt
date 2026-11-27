@@ -204,6 +204,11 @@ internal class AiRearWallpaperEditor(
     private var apps by mutableStateOf(emptyList<AiRearApp>())
     private var loadingApps by mutableStateOf(true)
     private var appearance by mutableStateOf(false)
+    private var dependencyGuide by mutableStateOf<AiRearStudioAction?>(null)
+    private var shortcutOverlay by mutableStateOf<ShortcutOverlay?>(null)
+    private var shortcutSlot by mutableIntStateOf(-1)
+
+    private enum class ShortcutOverlay { ADD, TILE, REPLACE }
     private var previewViewport by mutableStateOf(AiRearWallpaperArt.referenceViewport)
     private var message by mutableStateOf("")
     private var loading by mutableStateOf(false)
@@ -238,6 +243,9 @@ internal class AiRearWallpaperEditor(
     private val lifecycle = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) {
             allowUnlocked = AiRearWallpaperSupport.unlockedLaunchEnabled(activity)
+            if (service == null && AiRearWallpaperSupport.shellReady(activity)) {
+                TaskServiceManager.acquire(activity, connection)
+            }
             refreshThemes()
         }
     }
@@ -278,6 +286,7 @@ internal class AiRearWallpaperEditor(
     }
 
     private val studioScroll = savedState.listState("studio_scroll")
+    private val shortcutsScroll = savedState.listState("shortcuts_scroll")
     private val themeScroll = savedState.listState("theme_scroll")
     private val workScroll = LazyGridState(savedState?.getInt("work_index") ?: 0, savedState?.getInt("work_offset") ?: 0)
 
@@ -288,6 +297,8 @@ internal class AiRearWallpaperEditor(
         modId = if (savedState?.containsKey("theme_mod") == true) savedState.getString("theme_mod") else entryModId
         selected = savedState?.getString("selected")
         appearance = savedState?.getBoolean("appearance") == true
+        shortcutSlot = savedState?.getInt("shortcut_slot", -1) ?: -1
+        shortcutOverlay = ShortcutOverlay.entries.firstOrNull { it.name == savedState?.getString("shortcut_overlay") }
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching { AiRearAppCatalog.list(activity) }.getOrDefault(emptyList()) to
@@ -301,12 +312,15 @@ internal class AiRearWallpaperEditor(
         activity.lifecycle.addObserver(lifecycle)
     }
 
-    val canNavigateBack get() = !applying && !preparing && !appearance && confirmReplace == null
+    val canNavigateBack get() =
+        !applying && !preparing && !appearance && confirmReplace == null && shortcutOverlay == null && dependencyGuide == null
 
     fun consumeBack(): Boolean = when {
         applying || preparing -> true
+        dependencyGuide != null -> { dependencyGuide = null; true }
         confirmReplace != null -> { confirmReplace = null; true }
         appearance -> { appearance = false; true }
+        shortcutOverlay != null -> { shortcutOverlay = null; true }
         else -> false
     }
 
@@ -321,9 +335,11 @@ internal class AiRearWallpaperEditor(
                 WALLPAPER_STUDIO_ROUTE -> Editor(studioScroll, active)
                 WALLPAPER_SHORTCUTS_ROUTE -> {
                     if (modId == null || modTheme != null) {
+                        val builtIn = modId == null
                         AiRearShortcutEditor(shortcuts, apps, loadingApps, { back(route) },
                             limit = modTheme?.buttons ?: 6, allowAllApps = modTheme?.art.isNullOrEmpty(),
-                            update = ::saveShortcuts)
+                            openAdd = if (builtIn) ({ navigate(WALLPAPER_SHORTCUT_ADD_ROUTE) }) else null,
+                            savedList = shortcutsScroll.takeIf { builtIn }, update = ::saveShortcuts)
                     } else {
                         AppPageContent(getString(R.string.ai_rear_shortcuts_title), { back(route) },
                             "ai_rear_shortcuts_back") { modifier, _ ->
@@ -331,6 +347,10 @@ internal class AiRearWallpaperEditor(
                         }
                     }
                 }
+                WALLPAPER_SHORTCUT_ADD_ROUTE -> AiRearShortcutAddPage(
+                    builtInDraft, apps, loadingApps, { back(route) },
+                    onAdd = { component -> saveShortcuts(builtInDraft.add(component)) },
+                )
                 WALLPAPER_THEMES_ROUTE -> ThemeChooser()
                 WALLPAPER_WORKS_ROUTE -> Works(workScroll)
             }
@@ -402,8 +422,11 @@ internal class AiRearWallpaperEditor(
         outState.putString("selected", selected)
         outState.putString("theme_mod", modId)
         outState.putBoolean("appearance", appearance)
+        outState.putString("shortcut_overlay", shortcutOverlay?.name)
+        outState.putInt("shortcut_slot", shortcutSlot)
         outState.saveList("studio_scroll", studioScroll)
         outState.saveList("theme_scroll", themeScroll)
+        outState.saveList("shortcuts_scroll", shortcutsScroll)
         outState.putInt("work_index", workScroll.firstVisibleItemIndex)
         outState.putInt("work_offset", workScroll.firstVisibleItemScrollOffset)
     }
@@ -752,6 +775,13 @@ internal class AiRearWallpaperEditor(
                     AiRearStudioAction.PREPARE -> prepareShortcuts()
                     AiRearStudioAction.DISARM -> RearWallpaperStandby.disarm()
                     AiRearStudioAction.RESTORE -> changeWallpaper(true)
+                    AiRearStudioAction.RECOVER_CONNECTION, AiRearStudioAction.RECOVER_VIRTUAL -> dependencyGuide = action
+                    AiRearStudioAction.VIEW_THEME -> openModManagement(id)
+                    AiRearStudioAction.EDIT_BINDINGS -> if (id != null) navigate(WALLPAPER_SHORTCUTS_ROUTE)
+                        else {
+                            shortcutSlot = -1
+                            shortcutOverlay = ShortcutOverlay.ADD
+                        }
                 }
             },
             themeSelector = {
@@ -762,9 +792,50 @@ internal class AiRearWallpaperEditor(
                         action = if (entryModId == null) ({ navigate(WALLPAPER_THEMES_ROUTE) }) else null)
                 }
             },
+            previewShortcuts = if (id == null) AiRearPreviewShortcuts(
+                draft = builtInDraft,
+                add = {
+                    shortcutSlot = -1
+                    shortcutOverlay = ShortcutOverlay.ADD
+                },
+                editSlot = { slot ->
+                    shortcutSlot = slot
+                    shortcutOverlay = ShortcutOverlay.TILE
+                },
+                update = ::saveShortcuts,
+            ) else null,
             thumbnail = { modifier -> WorkThumbnail(work, modifier) })
         if (!activeRoute) return
-        if (id == null) AppearanceSheet()
+        if (id == null) {
+            AppearanceSheet()
+            ShortcutOverlays(appLookup)
+        }
+        val guide = dependencyGuide
+        val virtualRecovery = guide == AiRearStudioAction.RECOVER_VIRTUAL
+        val root = TaskServiceManager.isRoot(activity)
+        val dismissGuide = { dependencyGuide = null }
+        SettingGuideSheet(guide != null, getString(if (virtualRecovery) R.string.setting_enable_virtual else R.string.setting_setup_shizuku),
+            getString(if (virtualRecovery) R.string.setting_prepare_needs_virtual
+                else if (root) R.string.setting_switch_to_shizuku_help else R.string.setting_setup_shizuku_help), dismissGuide) {
+            if (virtualRecovery) {
+                SettingGuideToggle(getString(R.string.rear_cast_mode_title), model.virtualCasting) { enabled ->
+                    if (enabled) {
+                        RearCastMode.setVirtual(activity, true)
+                        message = ""
+                        dismissGuide()
+                    }
+                }
+            } else if (guide != null) {
+                SettingGuideDecision(getString(if (root) R.string.setting_switch_to_shizuku else R.string.setting_setup_shizuku),
+                    apply = {
+                        dismissGuide()
+                        if (root) TaskServiceManager.switchMode(activity, PrivilegeMode.SHIZUKU) { error ->
+                            if (error == null) setupShizuku()
+                            else message = getString(R.string.privilege_switch_failed)
+                        } else setupShizuku()
+                    }, cancel = dismissGuide)
+            }
+        }
         val replacement = confirmReplace
         AiRearWallpaperReplaceDialog(
             show = replacement != null,
@@ -774,6 +845,59 @@ internal class AiRearWallpaperEditor(
                 if (replacement != null && replacement == confirmReplace) {
                     confirmReplace = null
                     changeWallpaper(false, replacement)
+                }
+            },
+        )
+    }
+
+    private fun setupShizuku() {
+        if (AiRearWallpaperSupport.shellReady(activity)) {
+            TaskServiceManager.acquire(activity, connection)
+            return
+        }
+        val requested = runCatching {
+            if (rikka.shizuku.Shizuku.pingBinder() && rikka.shizuku.Shizuku.getUid() == 2000 &&
+                rikka.shizuku.Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                rikka.shizuku.Shizuku.requestPermission(701)
+                true
+            } else false
+        }.getOrDefault(false)
+        if (!requested && !PermissionChecks.openSettings(activity, PermissionChecks.Item.SHIZUKU))
+            message = getString(R.string.ui_permission_settings_unavailable)
+    }
+
+    @Composable
+    private fun ShortcutOverlays(appLookup: Map<String, AiRearApp>) {
+        val entry = builtInDraft.entryAtSlot(shortcutSlot)
+        if (shortcutOverlay == ShortcutOverlay.TILE && entry != null) {
+            WindowDialog(show = true,
+                title = appLookup[entry.component]?.label ?: getString(R.string.ai_rear_unavailable),
+                onDismissRequest = { shortcutOverlay = null }) {
+                Column {
+                    AppRow(getString(R.string.ai_rear_change_app), null,
+                        Modifier.testTag("ai_rear_tile_replace"), action = { shortcutOverlay = ShortcutOverlay.REPLACE })
+                    AppDivider()
+                    AppRow(getString(R.string.ai_rear_remove_shortcut), null,
+                        Modifier.testTag("ai_rear_tile_remove"), action = {
+                            shortcutOverlay = null
+                            saveShortcuts(builtInDraft.remove(entry.key))
+                        })
+                }
+            }
+        }
+        AiRearShortcutPickerSheet(
+            show = shortcutOverlay == ShortcutOverlay.ADD || shortcutOverlay == ShortcutOverlay.REPLACE,
+            replacing = shortcutSlot >= 0,
+            draft = builtInDraft, apps = apps, loading = loadingApps,
+            dismiss = { shortcutOverlay = null },
+            choose = { component ->
+                when (shortcutOverlay) {
+                    ShortcutOverlay.ADD -> saveShortcuts(builtInDraft.toggleSelection(component))
+                    ShortcutOverlay.REPLACE -> {
+                        saveShortcuts(builtInDraft.replaceAtSlot(shortcutSlot, component))
+                        shortcutOverlay = null
+                    }
+                    else -> Unit
                 }
             },
         )

@@ -226,22 +226,23 @@ internal const val SETTINGS_EXIT_MS = 150
 @Composable internal fun AppRow(title: String, summary: String?, modifier: Modifier = Modifier,
     enabled: Boolean = true, action: (() -> Unit)? = null, value: String? = null, trailing: @Composable (() -> Unit)? = null) {
     val interactionSource = remember { MutableInteractionSource() }
-    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, trailing)
+    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, trailing = trailing)
 }
 
 @Composable internal fun AppToggle(title: String, summary: String?, checked: Boolean, enabled: Boolean = true,
-    modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    modifier: Modifier = Modifier, compact: Boolean = false, onChange: (Boolean) -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val toggleModifier = modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch,
         interactionSource = interactionSource, indication = null, onValueChange = onChange)
-    AppRowContent(title, summary, toggleModifier, enabled, interactionSource, action = null, observePress = true, value = null) {
+    AppRowContent(title, summary, toggleModifier, enabled, interactionSource, action = null,
+        observePress = true, value = null, compact = compact) {
         Switch(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
 @Composable private fun AppRowContent(title: String, summary: String?, modifier: Modifier,
     enabled: Boolean, interactionSource: MutableInteractionSource, action: (() -> Unit)?,
-    observePress: Boolean, value: String?, trailing: @Composable (() -> Unit)?) {
+    observePress: Boolean, value: String?, compact: Boolean = false, trailing: @Composable (() -> Unit)?) {
     val pressed by interactionSource.collectIsPressedAsState()
     var pointerPressed by remember { mutableStateOf(false) }
     val pointerPressObserver = if (observePress) Modifier.pointerInput(enabled) {
@@ -283,7 +284,9 @@ internal const val SETTINGS_EXIT_MS = 150
         Modifier.background(AppPalette.text().copy(alpha = .055f * pressProgress), RoundedCornerShape(20.dp))
     ).then(if (action != null) Modifier.clickable(enabled = enabled, interactionSource = interactionSource,
         indication = null, onClick = action) else Modifier)
-        .heightIn(min = 64.dp).padding(18.dp, 16.dp), verticalAlignment = Alignment.CenterVertically,
+        .heightIn(min = if (compact) 48.dp else 64.dp)
+        .padding(horizontal = if (compact) 0.dp else 18.dp, vertical = if (compact) 8.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())
@@ -339,12 +342,15 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
     }
 }
 
-@Composable internal fun AppPageHeader(title: String, back: () -> Unit, backTag: String, modifier: Modifier = Modifier) {
+@Composable internal fun AppPageHeader(title: String, back: () -> Unit, backTag: String,
+    modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null,
+) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         AppBackButton(back, Modifier.testTag(backTag))
         Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppPalette.text(),
             modifier = Modifier.weight(1f).semantics { heading() })
+        action?.invoke()
     }
 }
 
@@ -365,6 +371,8 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
 @Composable internal fun AppPageContent(title: String, back: () -> Unit, backTag: String,
     modifier: Modifier = Modifier, scrollState: LazyListState? = null, gridState: LazyGridState? = null,
     bodyScrollState: ScrollState? = null, fadeEnabled: Boolean = true,
+    headerAction: (@Composable () -> Unit)? = null,
+    headerContent: (@Composable (Modifier) -> Unit)? = null,
     content: @Composable (Modifier, Dp) -> Unit) {
     val background = AppPalette.background()
     val density = LocalDensity.current
@@ -387,8 +395,10 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
     // A short restored list must not be clamped against the pre-insets viewport.
     if (!insetsReady) return
     Column(modifier.fillMaxSize().background(background), horizontalAlignment = Alignment.CenterHorizontally) {
-        AppPageHeader(title, back, backTag, Modifier.widthIn(max = 680.dp)
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp))
+        val header = Modifier.widthIn(max = 680.dp)
+            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp)
+        if (headerContent == null) AppPageHeader(title, back, backTag, header, action = headerAction)
+        else headerContent(header)
         CompositionLocalProvider(LocalBringIntoViewSpec provides PageBodyFocus) {
             Box(Modifier.fillMaxWidth().weight(1f).clipToBounds(), contentAlignment = Alignment.TopCenter) {
                 val viewport = Modifier.widthIn(max = 680.dp).fillMaxSize()

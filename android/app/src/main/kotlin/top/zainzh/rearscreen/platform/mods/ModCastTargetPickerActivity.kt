@@ -6,25 +6,12 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import top.zainzh.rearscreen.R
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +19,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.job
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.zainzh.rearscreen.BuildConfig
-import top.zainzh.rearscreen.AppCard
 import top.zainzh.rearscreen.CastApprovalFailure
 import top.zainzh.rearscreen.CastApprovalPane
-import top.zainzh.rearscreen.AppPalette
 import top.zainzh.rearscreen.miuixContent
 import top.zainzh.rearscreen.platform.CastCommitResult
 import top.zainzh.rearscreen.platform.CastEvent
@@ -142,36 +125,21 @@ class ModCastTargetPickerActivity : ComponentActivity() {
                     onConfirm = ::confirmPrepared,
                     onCancelFlow = if (mainSettingsFlow) null else ::finishCancelled,
                 )
-                else -> LazyColumn(
-                    Modifier.fillMaxSize().safeDrawingPadding().imePadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item("intro") {
-                        AppCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("选择要投放的主屏应用", fontSize = 22.sp, color = AppPalette.text())
-                                Text("核对目标和占用后再确认；确认前不会切换任务。", color = AppPalette.secondary())
-                            }
-                        }
-                    }
-                    error.takeIf { it.isNotBlank() }?.let { detail ->
-                        item("error") { Text(detail, color = AppPalette.destructive(),
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                    }
-                    if (choices.isEmpty()) item("message") { Text(message, color = AppPalette.secondary()) }
-                    items(choices, key = { it.opaqueToken }) { choice ->
-                        AppCard(Modifier.fillMaxWidth().clickable { select(choice) }) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(choice.label)
-                                Text(choice.packageName, color = AppPalette.secondary())
-                            }
-                        }
-                    }
-                    item("cancel") { TextButton("取消", ::finishCancelled, Modifier.fillMaxWidth(), minHeight = 48.dp) }
-                }
+                else -> TargetChoices()
             }
         }
+    }
+
+    @Composable private fun TargetChoices() {
+        CastAppChoiceList(
+            choices, { it.label }, { it.packageName }, { it.opaqueToken },
+            { it.baseComponent.ifBlank { it.packageName } },
+            listTag = "cast_target_choice_list", backTag = "cast_target_choice_back",
+            status = message.takeIf { choices.isEmpty() && error.isBlank() },
+            error = error.ifBlank { null }, interactive = true,
+            choose = ::select, cancel = ::finishCancelled,
+            samePackageDetail = { stringResource(R.string.app_catalog_task_number, it.taskId) },
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -283,9 +251,9 @@ class ModCastTargetPickerActivity : ComponentActivity() {
             return fail("E_MOD_REVOKED")
         }
         choices = runCatching { runtime.coordinator.listTargetChoices(activeOwner) }.getOrElse {
-            error = "E_TARGETS_UNAVAILABLE"; emptyList()
+            error = castFailureMessage("E_TARGETS_UNAVAILABLE"); emptyList()
         }
-        message = if (choices.isEmpty()) "当前没有符合条件的主屏应用" else "选择一个应用后，先核对目标与背屏占用，再单独确认。"
+        message = "当前没有符合条件的主屏应用"
     }
 
     private fun select(choice: top.zainzh.rearscreen.platform.HostCastTargetChoice) {

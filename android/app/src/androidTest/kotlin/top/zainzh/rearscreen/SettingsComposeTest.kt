@@ -1,8 +1,15 @@
 package top.zainzh.rearscreen
 
 import android.app.Instrumentation
+import android.app.LocaleManager
+import android.content.ClipboardManager
+import android.os.Bundle
+import android.os.LocaleList
+import android.util.Base64
 import android.graphics.Bitmap
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,6 +22,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 
 class SettingsComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -64,9 +72,169 @@ class SettingsComposeTest {
             compose.onNodeWithTag("about_details_back").performClick()
             compose.onNodeWithText(s("uri_title")).performClick()
             compose.onNodeWithText(BuildConfig.URI_SCHEME + "://switch?current=1", substring = true).assertExists()
-            compose.onNodeWithText(s("uri_copy")).assertExists()
+            compose.onNodeWithTag("automation_copy_switch").assertExists()
         } finally { instrumentation.removeMonitor(monitor) }
     }
+    @Test fun automationCopiesEachExactUriAndReturnsToMore() = withChineseLocale {
+        tab("nav_settings")
+        row("uri_title", "settings_list").performClick()
+        compose.onNodeWithTag("automation_sheet").assertIsDisplayed()
+        capturePagePolish("automation")
+        val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+        for ((tag, suffix) in listOf("switch" to "switch?current=1", "return" to "return?current=1",
+                "screenshot" to "screenshot", "config" to "config?dpi=300&rotation=0")) {
+            compose.onNodeWithTag("automation_copy_$tag").performScrollTo().performClick()
+            compose.runOnIdle {
+                assertEquals("${BuildConfig.URI_SCHEME}://$suffix", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+            }
+            compose.onNodeWithTag("automation_copy_$tag").assertTextContains(s("copied"))
+        }
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("automation_sheet").assertIsDisplayed()
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithTag("automation_sheet").assertDoesNotExist()
+        compose.onNodeWithTag("settings_list").assertIsDisplayed()
+    }
+
+    @Test fun pausedNotificationForwardingHasOneContextualGrantAction() = withChineseLocale {
+        org.junit.Assume.assumeFalse(PermissionChecks.listenerGranted(compose.activity))
+        val prefs = NativePreferences(compose.activity)
+        val original = prefs.getBoolean("notification_service_enabled")
+        val opened = AtomicReference<Intent>()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS &&
+                    intent.action != android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) return null
+                opened.set(intent)
+                return Instrumentation.ActivityResult(0, null)
+            }
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            prefs.putBoolean("notification_service_enabled", true)
+            compose.activityRule.scenario.recreate()
+            tab("notifications_title")
+            compose.onNodeWithTag("notification_service_switch").assertIsOn()
+            compose.onNodeWithTag("notification_forwarding_status")
+                .assertTextContains(s(R.string.ui_notification_forwarding_paused))
+                .assertTextContains(s(R.string.ui_notification_listener_missing))
+            compose.onNodeWithTag("notification_apps_entry").assertIsDisplayed()
+            compose.onNodeWithText(s("notification_permission")).assertDoesNotExist()
+            capturePagePolish("notification")
+            compose.onNodeWithTag("notification_grant_listener").performClick()
+            compose.runOnIdle {
+                assertEquals(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, opened.get()?.action)
+                assertEquals(android.content.ComponentName(compose.activity, NotificationService::class.java).flattenToString(),
+                    opened.get()?.getStringExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME))
+                assertTrue(prefs.getBoolean("notification_service_enabled"))
+            }
+            compose.onNodeWithTag("notification_service_switch").performClick().assertIsOff()
+            compose.onNodeWithText(s(R.string.ui_notification_forwarding_paused)).assertDoesNotExist()
+            compose.onNodeWithTag("notification_grant_listener").assertIsDisplayed()
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            prefs.putBoolean("notification_service_enabled", original)
+        }
+    }
+
+    @Test fun notificationAutomationAndRecoveryFitInDarkLargeLandscape() {
+        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText().trim() }
+        val night = shell("cmd uimode night").substringAfterLast(' ')
+        val font = shell("settings get system font_scale")
+        val auto = shell("settings get system accelerometer_rotation")
+        val rotation = shell("settings get system user_rotation").toIntOrNull() ?: 0
+        val prefs = NativePreferences(compose.activity)
+        val oldAnimation = prefs.getBoolean("charging_animation_enabled")
+        val oldAlways = prefs.getBoolean("charging_always_on_enabled")
+        try {
+            prefs.putBoolean("charging_animation_enabled", false)
+            prefs.putBoolean("charging_always_on_enabled", true)
+            shell("cmd uimode night yes")
+            shell("settings put system font_scale 1.6")
+            shell("wm user-rotation -d 0 lock 1")
+            compose.waitUntil(10_000) {
+                val config = compose.activity.resources.configuration
+                config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+                    config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES &&
+                    config.fontScale == 1.6f
+            }
+            tab("notifications_title")
+            if (!PermissionChecks.listenerGranted(compose.activity)) {
+                compose.onNodeWithTag("notification_grant_listener").assertIsDisplayed()
+            }
+            compose.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notification_apps_entry"))
+            compose.onNodeWithTag("notification_apps_entry").assertIsDisplayed()
+            compose.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notification_click_action_entry"))
+            compose.onNodeWithTag("notification_click_action_entry").performClick()
+            compose.onNodeWithTag("modal_action_3").performScrollTo().assertIsDisplayed()
+            capturePagePolish("guide-landscape")
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("setting_guide_sheet").assertDoesNotExist()
+            tab("screen_title")
+            compose.onNodeWithTag("home_list").performScrollToNode(hasTestTag("charging_settings_entry"))
+            compose.onNodeWithTag("charging_settings_entry").performClick()
+            compose.onNodeWithTag("rear_settings_12_list").performScrollToNode(hasTestTag("setting_recovery_link"))
+            val link = compose.onNodeWithTag("setting_recovery_link").assertIsDisplayed()
+            // Navigation semantics publish before the last visual transition frame.
+            android.os.SystemClock.sleep(300)
+            capturePagePolish("paused-link-landscape")
+            link.performClick()
+            compose.onNodeWithTag("modal_action_0").performScrollTo().assertIsDisplayed().assertIsOff()
+            capturePagePolish("prerequisite-switch-landscape")
+            compose.onNodeWithTag("modal_action_1").performScrollTo().assertIsDisplayed().performClick()
+            assertFalse(prefs.getBoolean("charging_animation_enabled"))
+            assertTrue(prefs.getBoolean("charging_always_on_enabled"))
+            compose.onNodeWithTag("charging_settings_back").performClick()
+            compose.onNodeWithTag("home_list").assertIsDisplayed()
+
+            tab("nav_settings")
+            row("uri_title", "settings_list").performClick()
+            compose.onNodeWithTag("automation_copy_config").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("automation_copy_config").assertTextContains(s("copied"))
+            capturePagePolish("automation-landscape")
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("automation_sheet").assertDoesNotExist()
+            compose.onNodeWithTag("settings_list").assertIsDisplayed()
+        } finally {
+            prefs.putBoolean("charging_animation_enabled", oldAnimation)
+            prefs.putBoolean("charging_always_on_enabled", oldAlways)
+            shell("cmd uimode night $night")
+            shell(if (font == "null") "settings delete system font_scale" else "settings put system font_scale $font")
+            shell(if (auto == "1") "wm user-rotation -d 0 free" else "wm user-rotation -d 0 lock $rotation")
+        }
+    }
+
+    private fun withChineseLocale(body: () -> Unit) {
+        val locales = compose.activity.getSystemService(LocaleManager::class.java)
+        val old = locales.applicationLocales
+        try {
+            locales.applicationLocales = LocaleList.forLanguageTags("zh-CN")
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.locales[0].language == "zh" }
+            body()
+        } finally {
+            locales.applicationLocales = old
+        }
+    }
+
+    private fun capturePagePolish(name: String) {
+        compose.waitForIdle()
+        val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val width = if (bitmap.width > bitmap.height) 660 else 420
+        val image = Bitmap.createScaledBitmap(bitmap, width, bitmap.height * width / bitmap.width, true)
+        try {
+            val buffer = ByteArrayOutputStream()
+            check(image.compress(Bitmap.CompressFormat.JPEG, 82, buffer))
+            instrumentation.addResults(Bundle().apply {
+                putString("polish-$name", Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP))
+            })
+        } finally {
+            if (image !== bitmap) image.recycle()
+            bitmap.recycle()
+        }
+    }
+
     @Test fun proxyChoiceSurvivesPageAndActivityRecreation() {
         val prefs = compose.activity.getSharedPreferences("mrss_settings", 0)
         val old = UpdateNetwork.proxyEnabled(compose.activity)
@@ -96,34 +264,82 @@ class SettingsComposeTest {
     @Test fun appSearchSystemFilterAndBulkActionsOnlyAffectVisibleApps() {
         val prefs = compose.activity.getSharedPreferences("mrss_settings", 0)
         val old = prefs.getStringSet("notification_selected_apps", emptySet())!!.toSet()
+        val locales = compose.activity.getSystemService(android.app.LocaleManager::class.java)
+        val oldLocales = locales.applicationLocales
         try {
+            locales.applicationLocales = android.os.LocaleList.forLanguageTags("zh-CN")
+            compose.waitUntil(10_000) { compose.activity.resources.configuration.locales[0].language == "zh" }
             prefs.edit().putStringSet("notification_selected_apps", setOf("outside.app")).commit()
             tab("notifications_title"); row("notification_apps", "notifications_list").performClick()
-            compose.onNodeWithText(s("system_apps")).performClick()
+            val more = compose.onNodeWithTag("picker_more")
+            val searchButton = compose.onNodeWithTag("picker_open_search").assertIsDisplayed()
+            compose.onNodeWithTag("app_search").assertDoesNotExist()
+            assertTrue(searchButton.fetchSemanticsNode().boundsInRoot.right <= more.fetchSemanticsNode().boundsInRoot.left)
+            compose.onNodeWithTag("picker_select_visible").assertDoesNotExist()
+            more.performClick()
+            compose.onNodeWithTag("picker_system_apps_toggle").performClick().assertIsOn()
+            instrumentation.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK").close()
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("picker_more_menu")).fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
+            compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
+            compose.onNodeWithTag("picker_selected").assertDoesNotExist()
+            compose.onNodeWithTag("picker_selected_heading").assertDoesNotExist()
+            captureNotificationPicker("notification-full")
+            searchButton.performClick()
             compose.onNodeWithTag("app_search").performTextReplacement("com.android.settings")
             compose.runOnIdle {
                 compose.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                     .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
             }
             compose.waitUntil(5000) { compose.onAllNodes(hasText("com.android.settings") and isToggleable()).fetchSemanticsNodes().isNotEmpty() }
+            more.performClick()
             val selectVisible = compose.onNodeWithTag("picker_select_visible")
-            val visibleLabel = selectVisible.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+            selectVisible.assertTextContains(s(R.string.app_catalog_select_all))
+            compose.onNodeWithText(s(R.string.app_catalog_batch_search)).assertIsDisplayed()
+            captureNotificationPicker("notification-menu")
             selectVisible.performClick()
             compose.waitForIdle()
             val selected = prefs.getStringSet("notification_selected_apps", emptySet())!!
             assertTrue(selected.containsAll(setOf("outside.app", "com.android.settings")))
             assertTrue(selected.all { it == "outside.app" || it.contains("com.android.settings") })
-            val scopedCount = selected.size - 1
-            assertEquals(s("select_all").replace("{0}", scopedCount.toString()), visibleLabel)
+            compose.onNodeWithTag("picker_selected_heading").assertIsDisplayed()
+            compose.onNodeWithTag("picker_app_com.android.settings").assertIsOn()
             compose.activityRule.scenario.recreate()
             compose.onNodeWithTag("app_search").assertTextContains("com.android.settings")
-            compose.onNodeWithText(s("system_apps")).assertIsOn()
+            more.performClick()
+            compose.onNodeWithTag("picker_system_apps_toggle").assertIsOn()
             compose.onNodeWithTag("picker_clear_visible").assertTextContains(
-                s("deselect_all").replace("{0}", scopedCount.toString())
+                s(R.string.app_catalog_clear_all)
             ).performClick()
             assertEquals(setOf("outside.app"), prefs.getStringSet("notification_selected_apps", emptySet()))
-        } finally { prefs.edit().putStringSet("notification_selected_apps", old).commit() }
+            compose.onNodeWithTag("picker_selected_heading").assertDoesNotExist()
+            compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.onNodeWithTag("app_search").assertDoesNotExist()
+            compose.onNodeWithTag("app_picker_list").assertIsDisplayed()
+            searchButton.assertIsDisplayed()
+        } finally {
+            prefs.edit().putStringSet("notification_selected_apps", old).commit()
+            locales.applicationLocales = oldLocales
+        }
     }
+
+    private fun captureNotificationPicker(label: String) {
+        val full = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val scaled = Bitmap.createScaledBitmap(full, 400, full.height * 400 / full.width, true)
+        try {
+            val bytes = java.io.ByteArrayOutputStream().use {
+                check(scaled.compress(Bitmap.CompressFormat.JPEG, 76, it))
+                it.toByteArray()
+            }
+            instrumentation.addResults(android.os.Bundle().apply {
+                putString(label, android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+            })
+        } finally {
+            if (scaled !== full) scaled.recycle()
+            full.recycle()
+        }
+    }
+
     @Test fun notificationTapModeKeepsLegacyChoicesAndPersistsRearChoice() {
         val prefs = NativePreferences(compose.activity)
         org.junit.Assume.assumeTrue(BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33
@@ -133,35 +349,19 @@ class SettingsComposeTest {
         val savedAction = saved.getString(NotificationTapAction.PREF, null)
         val oldAction = prefs.notificationClickAction()
         assertEquals(s(R.string.ui_notification_click_open_rear_idle), s("notification_click_open_rear_idle"))
-        fun openRules() {
-            tab("notifications_title")
-            compose.onNodeWithTag("notifications_list").performScrollToNode(hasText(s("notification_rules")))
-            compose.onNodeWithText(s("notification_rules")).performClick()
-        }
         fun scrollToChoice() {
-            compose.onNodeWithTag("notification_rules_list")
-                .performScrollToNode(hasText(s("notification_click_action")))
+            compose.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notification_click_action_entry"))
         }
         fun openChoices() {
             scrollToChoice()
-            compose.onNodeWithText(s("notification_click_action")).performClick()
+            compose.onNodeWithTag("notification_click_action_entry").performClick()
         }
         fun pick(index: Int, label: String) {
             compose.onNodeWithTag("modal_action_$index").assertTextContains(s(label)).performScrollTo().performClick()
         }
         try {
-            openRules()
+            tab("notifications_title")
             openChoices()
-            val folder = "/data/local/tmp/remrss-notification-choice"
-            fun shell(command: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
-            if (shell("getprop ro.kernel.qemu") == "1") {
-                compose.onNodeWithTag("modal_action_1").assertIsDisplayed()
-                compose.waitForIdle()
-                android.os.SystemClock.sleep(350)
-                shell("mkdir -p $folder")
-                shell("screencap -p $folder/choices.png")
-            }
             pick(2, "notification_click_open_rear_idle")
             assertTrue(prefs.getBoolean(RearNotificationCastRequest.PREF))
             assertFalse(prefs.isNotificationDismissOnly())
@@ -202,6 +402,55 @@ class SettingsComposeTest {
         }
     }
 
+    @Test fun turningOnChargingAlwaysOnOffersTheActualPrerequisiteSwitch() = withChineseLocale {
+        val prefs = NativePreferences(compose.activity)
+        val oldAnimation = prefs.getBoolean("charging_animation_enabled")
+        val oldAlways = prefs.getBoolean("charging_always_on_enabled")
+        try {
+            prefs.putBoolean("charging_animation_enabled", false)
+            prefs.putBoolean("charging_always_on_enabled", false)
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithTag("charging_settings_entry").performScrollTo().performClick()
+            compose.onNodeWithTag("charging_always_on_enabled").assertIsOff().performClick()
+            compose.onNodeWithTag("setting_guide_sheet").assertIsDisplayed()
+            compose.onNodeWithTag("modal_action_0").assertIsOff().assertTextContains(s("charging_animation"))
+            capturePagePolish("prerequisite-switch")
+            compose.onNodeWithTag("modal_action_1").performClick()
+            compose.onNodeWithTag("charging_always_on_enabled").assertIsOff()
+            assertFalse(prefs.getBoolean("charging_animation_enabled"))
+            assertFalse(prefs.getBoolean("charging_always_on_enabled"))
+        } finally {
+            prefs.putBoolean("charging_animation_enabled", oldAnimation)
+            prefs.putBoolean("charging_always_on_enabled", oldAlways)
+        }
+    }
+
+    @Test fun pausedChargingKeepsSavedStateAndLinkOpensTheSameSwitch() = withChineseLocale {
+        val prefs = NativePreferences(compose.activity)
+        val oldAnimation = prefs.getBoolean("charging_animation_enabled")
+        val oldAlways = prefs.getBoolean("charging_always_on_enabled")
+        try {
+            prefs.putBoolean("charging_animation_enabled", true)
+            prefs.putBoolean("charging_always_on_enabled", true)
+            compose.activityRule.scenario.recreate()
+            compose.onNodeWithTag("charging_settings_entry").performScrollTo().performClick()
+            compose.onNodeWithText(s("charging_animation")).assertIsOn().performClick()
+            compose.onNodeWithTag("modal_action_0").assertTextContains(s(R.string.setting_close_anyway)).performClick()
+            compose.onNodeWithTag("charging_always_on_enabled").assertIsOn()
+            compose.onNodeWithTag("setting_recovery_link").assertTextContains(s(R.string.setting_enable_charging))
+            capturePagePolish("paused-link")
+            compose.onNodeWithTag("setting_recovery_link").performClick()
+            compose.onNodeWithTag("modal_action_0").assertIsOff().assertTextContains(s("charging_animation"))
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("setting_guide_sheet").assertDoesNotExist()
+            assertFalse(prefs.getBoolean("charging_animation_enabled"))
+            assertTrue(prefs.getBoolean("charging_always_on_enabled"))
+        } finally {
+            prefs.putBoolean("charging_animation_enabled", oldAnimation)
+            prefs.putBoolean("charging_always_on_enabled", oldAlways)
+        }
+    }
+
     @Test fun choosingANotificationOpenActionWithoutAccessDoesNotReplaceTheSavedChoice() {
         org.junit.Assume.assumeTrue(BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33)
         org.junit.Assume.assumeFalse(PermissionChecks.listenerGranted(compose.activity))
@@ -210,20 +459,17 @@ class SettingsComposeTest {
         val savedAction = saved.getString(NotificationTapAction.PREF, null)
         val oldAction = prefs.notificationClickAction()
         fun openChoices() {
-            compose.onNodeWithTag("notification_rules_list")
-                .performScrollToNode(hasText(s("notification_click_action")))
-            compose.onNodeWithText(s("notification_click_action")).performClick()
+            compose.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notification_click_action_entry"))
+            compose.onNodeWithTag("notification_click_action_entry").performClick()
         }
         try {
             tab("notifications_title")
-            compose.onNodeWithTag("notifications_list").performScrollToNode(hasText(s("notification_rules")))
-            compose.onNodeWithText(s("notification_rules")).performClick()
             openChoices()
             compose.onNodeWithText(s("notification_click_dismiss")).performScrollTo().performClick()
             for (choice in listOf("notification_click_open_rear", "notification_click_open_rear_idle", "notification_click_open")) {
                 openChoices()
                 compose.onNodeWithText(s(choice)).performScrollTo().performClick()
-                compose.onNodeWithText(s("notification_access_help")).assertIsDisplayed()
+                compose.onNodeWithTag("modal_message").assertIsDisplayed().assertTextContains(s(R.string.ui_notification_listener_missing))
                 compose.onNodeWithText(s("cancel")).performClick()
                 assertTrue(prefs.isNotificationDismissOnly())
                 assertFalse(prefs.getBoolean(RearNotificationCastRequest.PREF))
@@ -233,6 +479,40 @@ class SettingsComposeTest {
             if (savedAction == null) saved.edit().remove(NotificationTapAction.PREF).commit()
         }
     }
+    @Test fun grantingNotificationAccessReturnsToTheNextPrerequisiteOnTheSamePage() {
+        org.junit.Assume.assumeFalse(PermissionChecks.listenerGranted(compose.activity))
+        org.junit.Assume.assumeFalse(compose.activity.isTaskServiceReady())
+        val prefs = NativePreferences(compose.activity)
+        val wasEnabled = prefs.getBoolean("notification_service_enabled")
+        val component = android.content.ComponentName(compose.activity, NotificationService::class.java).flattenToString()
+        fun setGrant(granted: Boolean) {
+            val verb = if (granted) "allow_listener" else "disallow_listener"
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation
+                .executeShellCommand("cmd notification $verb $component")).use { it.readBytes() }
+        }
+        try {
+            prefs.putBoolean("notification_service_enabled", false)
+            compose.activityRule.scenario.recreate()
+            tab("notifications_title")
+            compose.onNodeWithTag("notification_service_switch").assertIsOff().performClick()
+            compose.onNodeWithTag("modal_message").assertTextContains(s(R.string.ui_notification_listener_missing))
+            compose.onNodeWithTag("modal_action_0").performClick()
+            compose.waitUntil(8_000) {
+                instrumentation.uiAutomation.rootInActiveWindow?.packageName == "com.android.settings"
+            }
+            setGrant(true)
+            assertTrue(PermissionChecks.listenerGranted(compose.activity))
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("modal_message").assertTextContains(s(R.string.ui_notification_connection_missing))
+            compose.onNodeWithTag("modal_action_1").performClick()
+            compose.onNodeWithTag("notification_service_switch").assertIsOff()
+            assertFalse(prefs.getBoolean("notification_service_enabled"))
+        } finally {
+            setGrant(false)
+            prefs.putBoolean("notification_service_enabled", wasEnabled)
+        }
+    }
+
     @Test fun notificationDurationDraftSurvivesRecreationAndInvalidInputStaysOpen() {
         tab("notifications_title")
         compose.onNodeWithText(s("notification_rules")).performClick()

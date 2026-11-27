@@ -43,7 +43,7 @@ final class RearScreenshotShell {
     static boolean saveLegacy(ParcelFileDescriptor source) {
         File pending = null;
         try (InputStream input = new ParcelFileDescriptor.AutoCloseInputStream(source)) {
-            File directory = new File("/storage/emulated/0/Pictures/RearDisplay");
+            File directory = new File("/storage/emulated/0/" + RearScreenshotPipeline.SAVE_LOCATION);
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create screenshot directory");
             String name = "RD_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8) + ".png";
             pending = new File(directory, "." + name);

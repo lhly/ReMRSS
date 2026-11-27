@@ -13,6 +13,7 @@ import java.util.UUID;
 
 /** Capture first, then compose and publish; a failed shell must never lose a valid raw capture. */
 final class RearScreenshotPipeline {
+    static final String SAVE_LOCATION = "Pictures/RearDisplay";
     enum Result { ORIGINAL, SHELL, SHELL_AND_ORIGINAL, ORIGINAL_FALLBACK, SHELL_ORIGINAL_FAILED }
     interface Progress { void preparingShell(); }
     interface ShellLoader { RearShellRepository.Asset load(String style, String color) throws Exception; }
@@ -98,7 +99,7 @@ final class RearScreenshotPipeline {
         }
         String name = "RD_" + System.currentTimeMillis() + "_"
                 + UUID.randomUUID().toString().substring(0, 8) + (shell ? "_shell" : "") + ".png";
-        Uri uri = publishPng(context, bitmap, name, "Pictures/RearDisplay");
+        Uri uri = publishPng(context, bitmap, name, SAVE_LOCATION);
         Log.i("RearScreenshot", "Saved " + (shell ? "shell" : "original") + " " + bitmap.getWidth() + "x" + bitmap.getHeight() + " " + uri);
         return uri;
     }

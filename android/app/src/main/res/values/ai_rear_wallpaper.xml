@@ -46,6 +46,11 @@
     <string name="ai_rear_legacy_changed">确认期间这张壁纸发生了变化。请重新检查后再替换。</string>
     <string name="ai_rear_legacy_not_written">无法写入这张壁纸，旧主题和原画备份均未改动。</string>
     <string name="ai_rear_grid_confirm">只替换选中的作品，并保留原作备份。替换后请在妙享背屏重新应用。锁屏时也能点按快捷键，请选择适合在锁屏使用的应用。</string>
+    <string name="ai_rear_shortcut_add_title">添加应用</string>
+    <string name="ai_rear_shortcut_add_count">已添加 %1$d / %2$d 个应用</string>
+    <string name="ai_rear_shortcut_added">已添加</string>
+    <string name="ai_rear_shortcuts_library_hint">占用右下角第六格，锁屏也能浏览应用。</string>
+    <string name="ai_rear_shortcuts_manage_empty">还没有快捷应用。</string>
     <string name="ai_rear_add_shortcuts">添加快捷应用</string>
     <string name="ai_rear_visible_buttons">已选 %1$d 格</string>
     <string name="ai_rear_minimum_shortcut">至少添加一个快捷应用，或开启「全部应用」。</string>
@@ -76,10 +81,9 @@
     <string name="ai_rear_app_unavailable_short">不支持投放</string>
     <string name="ai_rear_edit_draft">这是布局草稿。应用新版前，请先恢复原壁纸。</string>
     <string name="ai_rear_shortcuts_title">快捷应用</string>
-    <string name="ai_rear_available_shortcuts">未添加</string>
     <string name="ai_rear_shortcut_can_park">可暂存第六个应用，关闭「全部应用」后显示。</string>
     <string name="ai_rear_shortcut_parked">暂不显示 · 第六格由「全部应用」占用</string>
-    <string name="ai_rear_shortcuts_empty">勾选下方的应用即可添加。</string>
+    <string name="ai_rear_shortcuts_empty">点按下方的应用即可添加。</string>
     <string name="ai_rear_shortcuts_full">最多添加 6 个应用，移除一个后可继续添加。</string>
     <string name="ai_rear_shortcuts_no_results">没有匹配的未添加应用。</string>
     <string name="ai_rear_reorder_app">排序 %1$s</string>
@@ -110,4 +114,15 @@
     <string name="ai_rear_mod_uninstalled">已卸载 %1$s，并恢复原壁纸。请在妙享背屏重新应用原作。</string>
     <string name="ai_rear_written_work">已备份并替换「%1$s」。请在妙享背屏重新应用这张作品。</string>
     <string name="ai_rear_current_work">当前作品</string>
+    <string name="ai_rear_all_apps_entry">全部应用入口</string>
+    <string name="ai_rear_all_apps_entry_note">占用第六格，锁屏也可浏览。</string>
+    <string name="ai_rear_parked_badge">暂存</string>
+    <string name="ai_rear_capacity_reached">已满</string>
+    <string name="ai_rear_picker_done">完成</string>
+    <string name="ai_rear_change_app">更换应用</string>
+    <string name="ai_rear_remove_shortcut">移除</string>
+    <string name="ai_rear_edit_tile">编辑快捷应用</string>
+    <string name="ai_rear_move_earlier">前移</string>
+    <string name="ai_rear_move_later">后移</string>
+    <string name="ai_rear_picker_no_match">没有匹配的应用。</string>
 </resources>

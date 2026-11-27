@@ -68,6 +68,11 @@ import top.zainzh.rearscreen.AppStandaloneRoutes
 import top.zainzh.rearscreen.MOD_DETAIL_ROUTE
 import top.zainzh.rearscreen.MOD_MANAGEMENT_ROUTE
 import top.zainzh.rearscreen.R
+import top.zainzh.rearscreen.SettingGuideDecision
+import top.zainzh.rearscreen.SettingGuideSheet
+import top.zainzh.rearscreen.SettingGuideToggle
+import top.zainzh.rearscreen.SettingRecovery
+import top.zainzh.rearscreen.SettingRecoveryLine
 import top.zainzh.rearscreen.listState
 import top.zainzh.rearscreen.miuixContent
 import top.zainzh.rearscreen.saveList
@@ -173,6 +178,13 @@ internal class ModSettingsPage(
         activity.startActivity(AiRearWallpaperEditorActivity.open(activity, it))
     },
 ) : ContextWrapper(activity) {
+    private data class RecoveryGuide(
+        val title: String, val reason: String, val actionLabel: String, val action: () -> Unit,
+        val isSwitch: Boolean = false,
+    )
+
+    private var recoveryGuide by mutableStateOf<RecoveryGuide?>(null)
+    private var untrustedAuthors by mutableStateOf(emptySet<String>())
     private var mods by mutableStateOf<List<InstalledMod>>(emptyList())
     private var loaded by mutableStateOf(false)
     private var pending by mutableStateOf<VerifiedModPackage?>(null)
@@ -223,10 +235,11 @@ internal class ModSettingsPage(
         activity.lifecycle.removeObserver(visibility)
     }
 
-    val canPreviewBack get() = !installing && pending == null && destructiveAction == null
+    val canPreviewBack get() = !installing && pending == null && destructiveAction == null && recoveryGuide == null
 
     fun consumeBack(): Boolean = when {
         installing -> true
+        recoveryGuide != null -> { recoveryGuide = null; true }
         pending != null -> { dismissInstall(); true }
         destructiveAction != null -> { destructiveAction = null; true }
         else -> false
@@ -264,6 +277,8 @@ internal class ModSettingsPage(
         Decisions(active)
     }
 
+    private fun importZip() = picker.launch(arrayOf("application/zip", "application/octet-stream"))
+
     @Composable
     private fun ModList(
         modifier: Modifier, state: LazyListState, padding: PaddingValues, heading: (@Composable () -> Unit)? = null,
@@ -278,7 +293,7 @@ internal class ModSettingsPage(
                         Text("安装前会显示作者和所需能力。", color = AppPalette.secondary(), fontSize = 13.sp)
                         TextButton(
                             if (working) "正在验证…" else "选择 ZIP 文件",
-                            { picker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            ::importZip,
                             Modifier.fillMaxWidth().testTag("mod_import_zip"),
                             enabled = !working, minHeight = 48.dp,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -323,7 +338,12 @@ internal class ModSettingsPage(
                     item("identity") {
                         AppCard { AppToggle("启用", "${mod.authorName} · ${mod.version}", mod.enabled, enabled = !working) {
                             changeEnabled(mod, it, fromDetail = true)
-                        } }
+                        }
+                            enableBlock(mod)?.let { reason ->
+                                SettingRecoveryLine(SettingRecovery(reason, getString(R.string.setting_mod_import_update), Runnable(::importZip)),
+                                    Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp), interactive = !working)
+                            }
+                        }
                     }
                     if (feedbackModId == mod.id && error.isNotEmpty()) item("error") {
                         Text(error, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -360,9 +380,13 @@ internal class ModSettingsPage(
             AppRow("本机预览", "同源原生渲染；不连接背屏", Modifier.testTag("mod_preview_${mod.id}"),
                 action = { openPreview(mod.id) })
             AppDivider()
-            AppRow("设置", if (mod.enabled) null else "启用此 Mod 后可配置",
-                modifier = Modifier.testTag("mod_config_${mod.id}"), enabled = mod.enabled && !working,
-                action = { openConfig(mod.id) })
+            AppRow("设置", null, modifier = Modifier.testTag("mod_config_${mod.id}"), enabled = !working,
+                action = { requireEnabled(mod) { openConfig(mod.id) } })
+            if (!mod.enabled && enableBlock(mod) == null) {
+                ModRecovery(getString(R.string.setting_mod_required), getString(R.string.setting_mod_enable)) {
+                    requireEnabled(mod)
+                }
+            }
             if (mod.wallpaperTheme != null && canConfigureWallpaper()) {
                 val needsEnable = mod.wallpaperTheme == ModWallpaperThemeKind.DRAWN_CONTROLS && !mod.enabled
                 AppDivider()
@@ -370,22 +394,34 @@ internal class ModSettingsPage(
                     wallpaperWorks[mod.id]?.takeIf { it.isNotEmpty() }
                         ?.joinToString(" · ") ?: getString(R.string.ai_rear_theme_no_work),
                     modifier = Modifier.testTag("mod_wallpaper_${mod.id}"), enabled = !working,
-                    action = { configureWallpaper(mod, needsEnable) })
+                    action = {
+                        if (needsEnable) requireEnabled(mod) { openWallpaper(mod.id) }
+                        else openWallpaper(mod.id)
+                    })
             }
-            val optionalScene = mod.optionalCapabilities.any { it.name == "rear.scene" }
-            if (optionalScene || mod.requiredCapabilities.any { it.name == "rear.scene" }) {
+            val optionalScene = mod.optionalCapabilities.firstOrNull { it.name == "rear.scene" }
+            if (optionalScene != null || mod.requiredCapabilities.any { it.name == "rear.scene" }) {
                 val sceneAllowed = "rear.scene" in mod.grantedCapabilities
                 val ready = sceneAllowed && mod.enabled
-                val guidance = when {
-                    !sceneAllowed && !optionalScene -> "更新此 Mod 时，请在安装审核中授权「背屏显示」。"
-                    !sceneAllowed && !mod.enabled -> "在「能力与权限」开启「背屏显示」，再启用 Mod。"
-                    !sceneAllowed -> "在「能力与权限」开启「背屏显示」。"
-                    !mod.enabled -> "打开上方「启用」开关。"
-                    else -> null
+                val showRear = { openRear(mod.id) }
+                val recover = {
+                    when {
+                        sceneAllowed -> requireEnabled(mod, showRear)
+                        optionalScene != null -> guideSceneGrant(mod, optionalScene, after = {
+                            val updated = mods.firstOrNull { it.id == mod.id }
+                            if (detailId == mod.id && updated != null) requireEnabled(updated, showRear)
+                        })
+                        else -> guideModReview(mod, getString(R.string.setting_mod_required_capability))
+                    }
                 }
                 AppDivider()
-                AppRow("显示到背屏", guidance, Modifier.testTag("mod_show_rear_${mod.id}"),
-                    enabled = !working, action = if (ready) ({ openRear(mod.id) }) else null)
+                AppRow("显示到背屏", null, Modifier.testTag("mod_show_rear_${mod.id}"),
+                    enabled = !working, action = recover)
+                if (!sceneAllowed && optionalScene != null) {
+                    ModRecovery(getString(R.string.setting_mod_scene_missing), capabilityLabel("rear.scene")) {
+                        guideSceneGrant(mod, optionalScene)
+                    }
+                }
                 if (ready) {
                     Text(getString(R.string.mod_scene_cover_behavior_note),
                         Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
@@ -393,6 +429,12 @@ internal class ModSettingsPage(
                 }
             }
         }
+    }
+
+    @Composable
+    private fun ModRecovery(reason: String, label: String, action: () -> Unit) {
+        SettingRecoveryLine(SettingRecovery(reason, label, Runnable(action)),
+            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp), interactive = !working)
     }
 
     @Composable
@@ -467,6 +509,19 @@ internal class ModSettingsPage(
                 }
             }
         }
+        val guide = recoveryGuide
+        val dismissGuide = { recoveryGuide = null }
+        SettingGuideSheet(guide != null, guide?.title.orEmpty(), guide?.reason.orEmpty(), dismissGuide) {
+            if (guide != null) {
+                val apply = {
+                    dismissGuide()
+                    guide.action()
+                }
+                if (guide.isSwitch) {
+                    SettingGuideToggle(guide.actionLabel, false) { enabled -> if (enabled) apply() }
+                } else SettingGuideDecision(guide.actionLabel, apply, dismissGuide)
+            }
+        }
         val action = destructiveAction
         WindowDialog(show = action != null, title = when (action) {
             is ModDestructiveAction.RevokeAuthor -> "撤销作者信任？"
@@ -511,6 +566,9 @@ internal class ModSettingsPage(
             reportFeedback(it.message ?: "无法读取 Mod 列表", failed = true)
             return
         }
+        untrustedAuthors = installed.map { it.authorFingerprint }.distinct().filterNot {
+            ModPackageStore.isAuthorTrusted(this, it)
+        }.toSet()
         mods = installed
         val installations = AiRearWallpaperInstallations.forApp(this)
         val prefs = getSharedPreferences(AiRearWallpaperBinding.PREFS, MODE_PRIVATE)
@@ -523,23 +581,32 @@ internal class ModSettingsPage(
         loaded = true
     }
 
-    private fun configureWallpaper(mod: InstalledMod, enable: Boolean) {
-        if (working || closed) return
-        if (!enable) {
-            openWallpaper(mod.id)
+    private fun enableBlock(mod: InstalledMod): String? = when {
+        mod.authorFingerprint in untrustedAuthors -> getString(R.string.setting_mod_author_untrusted)
+        mod.requiredCapabilities.any { it.name !in mod.grantedCapabilities } ->
+            getString(R.string.setting_mod_required_capability)
+        else -> null
+    }
+
+    private fun guideModReview(mod: InstalledMod, reason: String) {
+        recoveryGuide = RecoveryGuide(mod.name, reason, getString(R.string.setting_mod_import_update), ::importZip)
+    }
+
+    private fun requireEnabled(mod: InstalledMod, next: (() -> Unit)? = null) {
+        if (mod.enabled) {
+            next?.invoke()
             return
         }
-        working = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { ModPackageStore.setEnabled(activity, mod.id, true) }
-            }
-            working = false
-            result.onSuccess {
-                reload()
-                if (!closed) openWallpaper(mod.id)
-            }.onFailure { reportFeedback(it.message ?: "启用 Mod 失败", failed = true, modId = mod.id) }
-        }
+        val reason = enableBlock(mod)
+        if (reason != null) guideModReview(mod, reason)
+        else recoveryGuide = RecoveryGuide(mod.name, getString(R.string.setting_mod_required),
+            getString(R.string.setting_mod_enable), { changeEnabled(mod, true, fromDetail = true, after = next) },
+            isSwitch = true)
+    }
+
+    private fun guideSceneGrant(mod: InstalledMod, capability: ModCapability, after: (() -> Unit)? = null) {
+        recoveryGuide = RecoveryGuide(mod.name, getString(R.string.setting_mod_scene_missing),
+            capabilityLabel(capability.name), { changeGrant(mod, capability, true, after) }, isSwitch = true)
     }
 
     private fun inspectArchive(uri: Uri) {
@@ -622,7 +689,10 @@ internal class ModSettingsPage(
         }
     }
 
-    private fun changeEnabled(mod: InstalledMod, enabled: Boolean, fromDetail: Boolean = false) {
+    private fun changeEnabled(mod: InstalledMod, enabled: Boolean, fromDetail: Boolean = false, after: (() -> Unit)? = null) {
+        if (working || closed) return
+        if (enabled) enableBlock(mod)?.let { reason -> guideModReview(mod, reason); return }
+        working = true
         val feedbackTarget = mod.id.takeIf { fromDetail }
         scope.launch(Dispatchers.IO) {
             runCatching {
@@ -636,15 +706,20 @@ internal class ModSettingsPage(
                         "Mod 已停用；Cast owner 已失权并提交异步收尾，结束状态待核验。"
                     else "Mod 已停用；Cast owner 收尾请求未确认，授权保持撤销。"
                     reportFeedback(message, modId = feedbackTarget)
+                    working = false
+                    if (!closed) after?.invoke()
                 } }
                 .onFailure { withContext(Dispatchers.Main) {
+                    working = false
                     reload()
                     reportFeedback(it.message ?: "状态更新失败", failed = true, modId = feedbackTarget)
                 } }
         }
     }
 
-    private fun changeGrant(mod: InstalledMod, capability: ModCapability, enabled: Boolean) {
+    private fun changeGrant(mod: InstalledMod, capability: ModCapability, enabled: Boolean, after: (() -> Unit)? = null) {
+        if (working || closed) return
+        working = true
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val updated = ModPackageStore.setCapabilityGrant(activity, mod.id, capability.name, capability.minimumVersion, enabled)
@@ -657,8 +732,11 @@ internal class ModSettingsPage(
                         "能力已撤销；Cast owner 已失权并提交异步收尾，结束状态待核验。"
                     else "能力已撤销；Cast owner 收尾请求未确认，授权保持撤销。"
                     reportFeedback(message, modId = mod.id)
+                    working = false
+                    if (!closed) after?.invoke()
                 } }
                 .onFailure { withContext(Dispatchers.Main) {
+                    working = false
                     reload()
                     reportFeedback(it.message ?: "授权更新失败", failed = true, modId = mod.id)
                 } }
