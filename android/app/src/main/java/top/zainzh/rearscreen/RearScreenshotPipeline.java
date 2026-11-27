@@ -96,11 +96,18 @@ final class RearScreenshotPipeline {
                 return Uri.EMPTY;
             } finally { if (!file.delete()) Log.w("RearScreenshot", "Could not remove export cache"); }
         }
+        String name = "RD_" + System.currentTimeMillis() + "_"
+                + UUID.randomUUID().toString().substring(0, 8) + (shell ? "_shell" : "") + ".png";
+        Uri uri = publishPng(context, bitmap, name, "Pictures/RearDisplay");
+        Log.i("RearScreenshot", "Saved " + (shell ? "shell" : "original") + " " + bitmap.getWidth() + "x" + bitmap.getHeight() + " " + uri);
+        return uri;
+    }
+
+    static Uri publishPng(Context context, Bitmap bitmap, String name, String folder) throws Exception {
         ContentValues values = new ContentValues();
-        values.put(MediaStore.Images.Media.DISPLAY_NAME, "RD_" + System.currentTimeMillis() + "_"
-                + UUID.randomUUID().toString().substring(0, 8) + (shell ? "_shell" : "") + ".png");
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
         values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
-        values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/RearDisplay");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, folder);
         values.put(MediaStore.Images.Media.IS_PENDING, 1);
         Uri uri = context.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IOException("Cannot create screenshot in media library");
@@ -110,7 +117,6 @@ final class RearScreenshotPipeline {
             }
             values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0);
             if (context.getContentResolver().update(uri, values, null, null) != 1) throw new IOException("Cannot publish screenshot");
-            Log.i("RearScreenshot", "Saved " + (shell ? "shell" : "original") + " " + bitmap.getWidth() + "x" + bitmap.getHeight() + " " + uri);
             return uri;
         } catch (Exception | OutOfMemoryError e) {
             try { context.getContentResolver().delete(uri, null, null); }

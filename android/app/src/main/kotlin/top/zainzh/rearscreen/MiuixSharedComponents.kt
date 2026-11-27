@@ -309,23 +309,32 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
     }
 
 @Composable internal fun AppBackButton(back: () -> Unit, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.ui_back)
+    AppHeaderIconButton(R.drawable.ic_navigation_back, stringResource(R.string.ui_back), back, modifier, iconSize = 26.dp)
+}
+
+@Composable internal fun AppHeaderIconButton(
+    @androidx.annotation.DrawableRes icon: Int,
+    label: String,
+    action: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 24.dp,
+) {
     val feedback = remember { NavigationPress() }
     val press = animateFloatAsState(if (feedback.down) 1f else 0f,
         if (feedback.down) androidx.compose.animation.core.snap() else spring(dampingRatio = 1f, stiffness = 650f),
-        label = "back_press")
+        label = "header_icon_press")
     val ink = AppPalette.text()
-    IconButton(onClick = back, modifier = modifier.size(48.dp).then(feedback.modifier)
+    IconButton(onClick = action, modifier = modifier.size(48.dp).then(feedback.modifier)
         .background(ink.copy(alpha = .07f * press.value), CircleShape)
         .border(1.dp, ink.copy(alpha = .12f), CircleShape)
         .clearAndSetSemantics {
         contentDescription = label
         role = Role.Button
-        onClick { back(); true }
+        onClick { action(); true }
     }, minWidth = 48.dp, minHeight = 48.dp,
         backgroundColor = Color.Transparent) {
-        Icon(painterResource(R.drawable.ic_navigation_back), contentDescription = null,
-            modifier = Modifier.size(26.dp).graphicsLayer { scaleX = 1f - .04f * press.value; scaleY = scaleX },
+        Icon(painterResource(icon), contentDescription = null,
+            modifier = Modifier.size(iconSize).graphicsLayer { scaleX = 1f - .04f * press.value; scaleY = scaleX },
             tint = ink)
     }
 }

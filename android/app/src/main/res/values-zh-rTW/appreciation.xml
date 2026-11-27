@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appreciation_title">贊賞</string>
+    <string name="appreciation_gratitude">謝謝你的支持</string>
+    <string name="appreciation_thanks">如果 映橋 讓你的背螢幕更好用，歡迎隨心贊賞，支持專案持續開發。</string>
+    <string name="appreciation_alipay">支付寶</string>
+    <string name="appreciation_wechat">微信支付</string>
+    <string name="appreciation_qr_label">%1$s 贊賞 QR 碼</string>
+    <string name="appreciation_open_hint">點背螢幕換碼</string>
+    <string name="appreciation_swipe_hint">左右滑動，放開後切換</string>
+    <string name="appreciation_shell_loading">正在載入官方機身圖…</string>
+    <string name="appreciation_shell_unavailable">重試載入機身圖</string>
+    <string name="appreciation_save_image">儲存收款圖</string>
+    <string name="appreciation_save_code">儲存 QR 碼</string>
+    <string name="appreciation_saving">正在儲存…</string>
+    <string name="appreciation_saved">已儲存到相簿，可嘗試從支付 App 選圖。</string>
+    <string name="appreciation_save_failed">儲存失敗，請重試。</string>
+</resources>

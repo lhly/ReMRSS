@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appreciation_title">赞赏</string>
+    <string name="appreciation_gratitude">谢谢你的支持</string>
+    <string name="appreciation_thanks">如果 ReMRSS 让你的背屏更好用，欢迎随心赞赏，支持项目继续开发。</string>
+    <string name="appreciation_alipay">支付宝</string>
+    <string name="appreciation_wechat">微信支付</string>
+    <string name="appreciation_qr_label">%1$s赞赏二维码</string>
+    <string name="appreciation_open_hint">点背屏换码</string>
+    <string name="appreciation_swipe_hint">左右滑动，松手切换</string>
+    <string name="appreciation_shell_loading">正在加载官方机身图…</string>
+    <string name="appreciation_shell_unavailable">重试加载机身图</string>
+    <string name="appreciation_save_image">保存收款图</string>
+    <string name="appreciation_save_code">保存二维码</string>
+    <string name="appreciation_saving">正在保存…</string>
+    <string name="appreciation_saved">已保存到相册，可尝试从支付 App 选图。</string>
+    <string name="appreciation_save_failed">保存失败，请重试。</string>
+</resources>

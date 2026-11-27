@@ -20,6 +20,9 @@ class NavigationMotionTest {
         assertEquals(1, NavigationMotion.routeForTab(100))
         assertEquals(3, NavigationMotion.routeForTab(40))
         assertEquals(NavigationRoutePair(3, TUTORIAL_ROUTE), NavigationMotion.pairBetween(3, TUTORIAL_ROUTE))
+        assertTrue(APPRECIATION_ROUTE != TUTORIAL_ROUTE)
+        assertEquals(NavigationRoutePair(3, APPRECIATION_ROUTE), NavigationMotion.pairBetween(3, APPRECIATION_ROUTE))
+        assertEquals(3, NavigationMotion.routeForTab(APPRECIATION_ROUTE))
         assertEquals(NavigationRoutePair(10, DENSITY_SETTINGS_ROUTE), NavigationMotion.pairBetween(DENSITY_SETTINGS_ROUTE, 10))
         assertEquals(NavigationRoutePair(TUTORIAL_ROUTE, TUTORIAL_PERMISSION_ROUTE),
             NavigationMotion.pairBetween(TUTORIAL_ROUTE, TUTORIAL_PERMISSION_ROUTE))

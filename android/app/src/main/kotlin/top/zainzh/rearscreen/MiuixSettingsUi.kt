@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -109,6 +110,7 @@ class MiuixSettingsUi(
     private val modulesList = savedState.listState("modules_list")
     private val settingsList = savedState.listState("settings_list")
     private val aboutList = savedState.listState("about_list")
+    private val appreciationList = savedState.listState("appreciation_list")
     private val rearSettingsLists = (10..12).associateWith { savedState.listState("rear_settings_$it") }
     private val tutorialGuide = TutorialGuide(activity, savedState)
     private val permissionChecks = PermissionChecksPage(activity, savedState)
@@ -226,6 +228,7 @@ class MiuixSettingsUi(
         bundle.saveList("modules_list", modulesList)
         bundle.saveList("settings_list", settingsList)
         bundle.saveList("about_list", aboutList)
+        bundle.saveList("appreciation_list", appreciationList)
         rearSettingsLists.forEach { (route, state) -> bundle.saveList("rear_settings_$route", state) }
         tutorialGuide.save(bundle)
         permissionChecks.save(bundle)
@@ -341,6 +344,7 @@ class MiuixSettingsUi(
                 DENSITY_SETTINGS_ROUTE -> densitySettings.Content({ actions.navigate(10) }, active)
                 in 20..21 -> NotificationsSubpage(route)
                 40 -> AboutDetails()
+                APPRECIATION_ROUTE -> AppreciationPage(appreciationList, activity, active) { actions.navigate(3) }
                 TUTORIAL_ROUTE -> tutorialGuide.Content({ actions.navigate(3) }) {
                     actions.navigate(TUTORIAL_PERMISSION_ROUTE)
                 }
@@ -768,7 +772,18 @@ class MiuixSettingsUi(
         LazyColumn(modifier.testTag("settings_list"), state = settingsList,
             contentPadding = PaddingValues(20.dp, 22.dp, 20.dp, tailPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item("title") { PageTitle(s("nav_settings")) }
+            item("title") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PageTitle(s("nav_settings"), modifier = Modifier.weight(1f))
+                    AppHeaderIconButton(
+                        icon = R.drawable.ic_appreciation,
+                        label = stringResource(R.string.appreciation_title),
+                        action = { actions.navigate(APPRECIATION_ROUTE) },
+                        modifier = Modifier.testTag("appreciation_entry"),
+                    )
+                }
+            }
             item("app_preferences") {
                 AppSection(activity.getString(R.string.app_preferences_title))
                 AppCard {
@@ -841,8 +856,8 @@ class MiuixSettingsUi(
         }
     }
 
-    @Composable private fun PageTitle(title: String, subtitle: String? = null) {
-        Column(Modifier.padding(start = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    @Composable private fun PageTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+        Column(modifier.padding(start = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = AppPalette.text(), modifier = Modifier.semantics { heading() })
             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = AppPalette.secondary())
         }

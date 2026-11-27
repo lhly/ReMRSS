@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appreciation_title">Support ReMRSS</string>
+    <string name="appreciation_gratitude">Thank you for your support</string>
+    <string name="appreciation_thanks">If ReMRSS makes your rear screen more useful, a tip helps us keep improving it.</string>
+    <string name="appreciation_alipay">Alipay</string>
+    <string name="appreciation_wechat">WeChat Pay</string>
+    <string name="appreciation_qr_label">%1$s payment QR code</string>
+    <string name="appreciation_open_hint">Tap the rear display to switch</string>
+    <string name="appreciation_swipe_hint">Swipe, then release to switch</string>
+    <string name="appreciation_shell_loading">Loading the official frame…</string>
+    <string name="appreciation_shell_unavailable">Retry loading frame</string>
+    <string name="appreciation_save_image">Save framed image</string>
+    <string name="appreciation_save_code">Save QR code</string>
+    <string name="appreciation_saving">Saving…</string>
+    <string name="appreciation_saved">Saved to Photos. Try scanning it from the payment app’s album.</string>
+    <string name="appreciation_save_failed">Couldn’t save. Try again.</string>
+</resources>
