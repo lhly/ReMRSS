@@ -521,7 +521,7 @@ class AiRearWallpaperStudioUiTest {
                 scene.onActivity { activity ->
                     activity.miuixContent {
                         AiRearArtworkScope {
-                            AiRearShortcutPickerSheet(show = true, replacing = false, draft.value, apps,
+                            AiRearShortcutPickerSheet(show = true, replacing = false, draft.value, AiRearShortcutPickerCatalog(apps),
                                 loading = false, dismiss = {}) {
                                 draft.value = draft.value.toggleSelection(it)
                             }
@@ -533,13 +533,18 @@ class AiRearWallpaperStudioUiTest {
                     .performTouchInput { click(center) }
                 compose.onNodeWithTag("ai_rear_picker_done").assertDoesNotExist()
                 compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
+                val list = compose.onNodeWithTag("ai_rear_picker_list")
+                val configured = draft.value.entries.map { it.component }.toSet()
+                apps.filter { it.canCast || it.component in configured }.forEach { app ->
+                    list.performScrollToKey(app.component)
+                    compose.onNodeWithTag("ai_rear_available_${app.component}").assertIsDisplayed()
+                }
                 val candidate = apps[3]
                 search.performTouchInput { click(center) }
                 search.performTextReplacement(candidate.label)
                 search.assertTextContains(candidate.label)
                 // Android Back first gives the landscape keyboard its own dismissal.
                 instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-                val list = compose.onNodeWithTag("ai_rear_picker_list")
                 list.performScrollToKey(candidate.component)
                 compose.onNodeWithTag("ai_rear_available_${candidate.component}").assertIsOff().assertIsDisplayed()
                     .performTouchInput { click(center) }

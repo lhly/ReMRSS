@@ -1,5 +1,6 @@
 package top.zainzh.rearscreen
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
@@ -88,6 +89,11 @@ class DensityCompatibilityActivity : ComponentActivity() {
         miuixContent { AppPageWindow { page.Content(::finish) } }
     }
 
+    override fun onDestroy() {
+        if (::page.isInitialized) page.close()
+        super.onDestroy()
+    }
+
     override fun onSaveInstanceState(out: Bundle) {
         if (::page.isInitialized) page.save(out)
         super.onSaveInstanceState(out)
@@ -99,6 +105,9 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
     private fun getString(id: Int) = host.getString(id)
     private fun getString(id: Int, vararg args: Any) = host.getString(id, *args)
     private data class App(val packageName: String, val label: String, val component: String)
+    private data class Catalog(val apps: List<App>, val labels: Map<String, Int>)
+    private data class Choice(val enabled: Boolean, val dpi: Int)
+    private data class Snapshot(val catalog: Catalog, val choices: Map<String, Choice>)
     private enum class AppFilter(val label: Int, val testTag: String) {
         ALL(R.string.app_catalog_all, "density_all_apps"),
         ENABLED(R.string.app_catalog_enabled, "density_enabled_group"),
@@ -113,11 +122,11 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
     private var searching by mutableStateOf(saved?.getBoolean("density_search_open", !saved.getString("density_search").isNullOrEmpty()) == true)
     private var resetOpen by mutableStateOf(saved?.getBoolean("density_reset_open") == true)
     private var feedbackToast: Toast? = null
-    private var apps by mutableStateOf(emptyList<App>())
+    private var snapshot by mutableStateOf<Snapshot?>(null)
+    private val apps get() = snapshot?.catalog?.apps.orEmpty()
     private val search = TextFieldState(saved?.getString("density_search").orEmpty())
     private var loading by mutableStateOf(true)
     private var failed by mutableStateOf(false)
-    private var revision by mutableIntStateOf(0)
     private var editingPackage by mutableStateOf(saved?.getString("density_editing_package"))
     private var draft by mutableStateOf(saved?.getString("density_dpi_draft").orEmpty())
     private var invalid by mutableStateOf(saved?.getBoolean("density_dpi_invalid", false) ?: false)
@@ -125,10 +134,15 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
     private val preferences = RearDensityPreferences.preferences(host)
     private var session = 0
     private var active = false
+    private var packageChanges: BroadcastReceiver? = null
+    private var closed = false
+    private var generation = 0
+    // Only the worker reads or writes this catalog; preference changes don't enumerate packages.
+    private var queriedCatalog: Catalog? = null
     private val preferenceRefreshQueued = AtomicBoolean(false)
     private val refreshPreferences = Runnable {
         preferenceRefreshQueued.set(false)
-        if (active && !host.isDestroyed && !host.isFinishing) revision++
+        if (!closed) load()
     }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && (key.startsWith("enabled:") || key.startsWith("dpi:"))
@@ -143,6 +157,22 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
     }
 
 
+    fun prepare() {
+        if (closed || packageChanges != null) return
+        packageChanges = observeAppPackageChanges(host) { load(refreshCatalog = true) }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        load()
+    }
+
+    fun close() {
+        closed = true
+        packageChanges?.let(host::unregisterReceiver)
+        packageChanges = null
+        preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        mainHandler.removeCallbacks(refreshPreferences)
+        feedbackToast?.cancel()
+    }
+
     val searchOpen get() = searching
 
     fun closeSearch(): Boolean {
@@ -153,39 +183,40 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
         return true
     }
 
-    @Composable fun Content(back: () -> Unit, interactive: Boolean = true) = AiRearArtworkScope {
+    @Composable fun Content(back: () -> Unit, interactive: () -> Boolean = { true }) = AiRearArtworkScope {
+        DisposableEffect(Unit) {
+            prepare()
+            onDispose { }
+        }
+        TrackInteraction(interactive)
         LayoutAdaptationContent(back, interactive)
     }
 
     @Composable
-    private fun LayoutAdaptationContent(back: () -> Unit, interactive: Boolean) {
-        if (interactive) {
-            DisposableEffect(Unit) {
-                active = true
+    private fun TrackInteraction(interactive: () -> Boolean) {
+        if (interactive()) DisposableEffect(Unit) {
+            active = true
+            session++
+            onDispose {
+                active = false
                 session++
-                preferences.registerOnSharedPreferenceChangeListener(listener)
-                revision++
-                load()
-                onDispose {
-                    active = false
-                    session++
-                    preferences.unregisterOnSharedPreferenceChangeListener(listener)
-                    mainHandler.removeCallbacks(refreshPreferences)
-                    preferenceRefreshQueued.set(false)
-                    feedbackToast?.cancel()
-                    feedbackToast = null
-                }
+                feedbackToast?.cancel()
+                feedbackToast = null
             }
-            LaunchedEffect(list) {
-                snapshotFlow { search.text.toString() }.drop(1).collect { list.requestScrollToItem(0) }
-            }
+        }
+    }
+
+    @Composable
+    private fun LayoutAdaptationContent(back: () -> Unit, interactive: () -> Boolean) {
+        LaunchedEffect(list) {
+            snapshotFlow { search.text.toString() }.drop(1).collect { if (interactive()) list.requestScrollToItem(0) }
         }
         val keyboard = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
         val focusRequester = remember { FocusRequester() }
         var focusSearch by remember { mutableStateOf(false) }
-        LaunchedEffect(focusSearch, searching, interactive) {
-            if (focusSearch && searching && interactive) {
+        LaunchedEffect(focusSearch, searching) {
+            if (focusSearch && searching && interactive()) {
                 focusRequester.requestFocus()
                 keyboard?.show()
                 focusSearch = false
@@ -195,29 +226,31 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
         val compactEditor = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             && WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val query = search.text.toString().trim().lowercase(Locale.ROOT)
-        val selected = remember(apps, revision) { apps.associate { it.packageName to RearDensityPreferences.enabled(host, it.packageName) } }
-        val dpiValues = remember(apps, revision) { apps.associate { it.packageName to RearDensityPreferences.layoutDensity(host, it.packageName) } }
-        val filterStates = selected.takeUnless { filter == AppFilter.ALL }
+        val prepared = snapshot
+        val choices = prepared?.choices.orEmpty()
+        val filterStates = choices.takeUnless { filter == AppFilter.ALL }
         val visible = remember(apps, query, filter, filterStates) {
-            apps.filter { app ->
+            if (query.isEmpty() && filterStates == null) apps else apps.filter { app ->
                 val matchesQuery = query.isEmpty() || app.label.contains(query, ignoreCase = true) ||
                     app.packageName.contains(query, ignoreCase = true)
                 matchesQuery && (filterStates == null ||
-                    (filterStates[app.packageName] == true) == (filter == AppFilter.ENABLED))
+                    (filterStates[app.packageName]?.enabled == true) == (filter == AppFilter.ENABLED))
             }
         }
-        val labels = remember(apps) { apps.groupingBy { it.label.lowercase(Locale.ROOT) }.eachCount() }
+        val labels = prepared?.catalog?.labels.orEmpty()
         val title = getString(R.string.rear_density_title)
         val onBack: () -> Unit = {
-            focusSearch = false
-            if (!closeSearch()) back()
+            if (interactive()) {
+                focusSearch = false
+                if (!closeSearch()) back()
+            }
         }
         val hasApps = !loading && !failed && apps.isNotEmpty()
         val bulkRunning = DensityBulkOperation.running
         val bulkEnabled = hasApps && !bulkRunning
         val prepareMenu = { keyboard?.hide(); focusManager.clearFocus() }
         AppPageContent(title, onBack, "density_back", scrollState = list, headerContent = { modifier ->
-            DensityToolbar(title, modifier, onBack, interactive, focusRequester,
+            DensityToolbar(title, modifier, onBack, interactive(), focusRequester,
                 openSearch = { searching = true; focusSearch = true },
                 prepareMenu = prepareMenu, bulkEnabled = bulkEnabled)
         }) { pageModifier, _ ->
@@ -228,36 +261,41 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
                         Box(Modifier.weight(1f)) {
                             AppSection(getString(R.string.rear_density_name_order))
                         }
-                        DensityFilter(interactive, prepareMenu)
+                        DensityFilter(interactive(), prepareMenu)
                     }
                 }
                 if (loading || failed || visible.isEmpty()) item("status") {
                     Text(getString(if (loading) R.string.rear_density_loading else if (failed) R.string.rear_density_failed else R.string.rear_density_empty),
                         Modifier.padding(horizontal = 14.dp, vertical = 16.dp), fontSize = 14.sp, color = AppPalette.secondary())
-                    if (failed) TextButton(getString(R.string.rear_density_retry), ::load, minHeight = 48.dp, enabled = interactive)
+                    if (failed) TextButton(getString(R.string.rear_density_retry), { load(refreshCatalog = true) }, minHeight = 48.dp, enabled = interactive())
                 } else {
                     itemsIndexed(visible, key = { _, app -> app.packageName }) { index, app ->
-                        val enabled = selected[app.packageName] == true
-                        val dpi = dpiValues[app.packageName] ?: 0
+                        val choice = choices[app.packageName]
+                        val enabled = choice?.enabled == true
+                        val dpi = choice?.dpi ?: 0
                         val currentDpi = if (dpi == 0) VirtualCastRequest.DEFAULT_DENSITY_DPI else dpi
                         val identify = (labels[app.label.lowercase(Locale.ROOT)] ?: 0) > 1 ||
                             query.isNotEmpty() && !app.label.contains(query, ignoreCase = true)
-                        DensityAppRow(app, app.packageName.takeIf { identify }, currentDpi, enabled, interactive && !bulkRunning,
+                        DensityAppRow(app, app.packageName.takeIf { identify }, currentDpi, enabled, !bulkRunning,
                             first = index == 0, last = index == visible.lastIndex, edit = {
-                                editingPackage = app.packageName
-                                draft = currentDpi.toString()
-                                invalid = false
+                                if (interactive()) {
+                                    editingPackage = app.packageName
+                                    draft = currentDpi.toString()
+                                    invalid = false
+                                }
                             }, toggle = { checked ->
-                                RearDensityPreferences.setEnabled(host, app.packageName, checked)
-                                val feedback = if (checked) R.string.rear_density_enabled_next_cast
-                                    else R.string.rear_density_disabled_next_cast
-                                showFeedback(getString(feedback, app.label))
+                                if (interactive()) {
+                                    RearDensityPreferences.setEnabled(host, app.packageName, checked)
+                                    val feedback = if (checked) R.string.rear_density_enabled_next_cast
+                                        else R.string.rear_density_disabled_next_cast
+                                    showFeedback(getString(feedback, app.label))
+                                }
                             })
                     }
                 }
             }
         }
-        WindowDialog(show = interactive && resetOpen, title = getString(BulkAction.RESET.label),
+        WindowDialog(show = resetOpen && interactive(), title = getString(BulkAction.RESET.label),
             onDismissRequest = { resetOpen = false }) {
             AppDialogDecisionContent(footer = {
                 AppActionPair(
@@ -275,7 +313,7 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
                     fontSize = 15.sp, color = AppPalette.text())
             }
         }
-        WindowDialog(show = interactive && editingPackage != null, title = if (compactEditor) null else getString(R.string.rear_density_layout_title),
+        WindowDialog(show = editingPackage != null && interactive(), title = if (compactEditor) null else getString(R.string.rear_density_layout_title),
             onDismissRequest = { editingPackage = null; keyboard?.hide() }) {
             Column(Modifier.fillMaxWidth()
                 .heightIn(max = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * if (compactEditor) 1f else .72f }),
@@ -292,7 +330,7 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
                         modifier = Modifier.fillMaxWidth().testTag("density_dpi_input"))
                     if (invalid) Text(getString(R.string.rear_density_layout_error), color = AppPalette.destructive())
                     if (!compactEditor) {
-                        if (editingPackage?.let { selected[it] } != true) {
+                        if (editingPackage?.let { choices[it]?.enabled } != true) {
                             Text(getString(R.string.rear_density_layout_off_help), fontSize = 13.sp,
                                 color = AppPalette.secondary())
                         }
@@ -339,6 +377,7 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
     @Composable
     private fun DensityMore(interactive: Boolean, prepareMenu: () -> Unit, bulkEnabled: Boolean) {
         var opened by remember { mutableStateOf(false) }
+        LaunchedEffect(interactive) { if (!interactive) opened = false }
         Box {
             DensityToolbarButton(R.drawable.ic_density_more, getString(R.string.rear_density_more),
                 "density_more", interactive) {
@@ -379,6 +418,7 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
     @Composable
     private fun DensityFilter(interactive: Boolean, prepareMenu: () -> Unit) {
         var opened by remember { mutableStateOf(false) }
+        LaunchedEffect(interactive) { if (!interactive) opened = false }
         val label = getString(filter.label)
         val filterDescription = getString(R.string.rear_density_filter)
         Box(contentAlignment = Alignment.CenterEnd) {
@@ -516,24 +556,47 @@ internal class DensityCompatibilityPage(private val host: ComponentActivity, sav
         editingPackage = null
         return true
     }
-    private fun load() {
-        val token = session
-        loading = true; failed = false
+    private fun load(refreshCatalog: Boolean = false) {
+        if (closed) return
+        val request = ++generation
+        if (snapshot == null) {
+            loading = true
+            failed = false
+        }
         worker.execute {
             val result = runCatching {
-                val collator = Collator.getInstance(host.resources.configuration.locales[0])
-                host.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                    .distinctBy { it.activityInfo.packageName }.filter { it.activityInfo.packageName != host.packageName }
-                    .map { result ->
-                        val info = result.activityInfo
-                        App(info.packageName, host.packageManager.getApplicationLabel(info.applicationInfo).toString(),
-                            ComponentName(info.packageName, info.name).flattenToString())
-                    }.sortedWith(compareBy(collator, App::label).thenBy(App::packageName))
+                if (refreshCatalog) queriedCatalog = null
+                val catalog = queriedCatalog ?: queryCatalog().also { queriedCatalog = it }
+                val stored = preferences.all
+                val choices = catalog.apps.associate { app ->
+                    val enabled = stored[RearDensityPreferences.key(app.packageName)] == true
+                    val dpi = RearDensityPreferences.validLayoutDensity(
+                        stored[RearDensityPreferences.dpiKey(app.packageName)] as? Int ?: 0,
+                    )
+                    app.packageName to Choice(enabled, dpi)
+                }
+                Snapshot(catalog, choices)
             }
-            host.runOnUiThread { if (active && token == session && !host.isDestroyed && !host.isFinishing) {
-                apps = result.getOrDefault(emptyList()); failed = result.isFailure; loading = false
-            } }
+            mainHandler.post {
+                if (closed || request != generation || host.isDestroyed || host.isFinishing) return@post
+                result.onSuccess { snapshot = it }
+                failed = result.isFailure && snapshot == null
+                loading = false
+            }
         }
+    }
+
+    private fun queryCatalog(): Catalog {
+        val collator = Collator.getInstance(host.resources.configuration.locales[0])
+        val manager = host.packageManager
+        val apps = manager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .distinctBy { it.activityInfo.packageName }.filter { it.activityInfo.packageName != host.packageName }
+            .map { result ->
+                val info = result.activityInfo
+                App(info.packageName, manager.getApplicationLabel(info.applicationInfo).toString(),
+                    ComponentName(info.packageName, info.name).flattenToString())
+            }.sortedWith(compareBy(collator, App::label).thenBy(App::packageName))
+        return Catalog(apps, apps.groupingBy { it.label.lowercase(Locale.ROOT) }.eachCount())
     }
     fun save(out: Bundle) {
         out.putString("density_search", search.text.toString())

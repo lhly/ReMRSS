@@ -451,7 +451,7 @@ class SharedInteractionMotionComposeTest {
     }
 
     @Test
-    fun firstSelectionMovesToTheTopAndBackKeepsTheLivePickerSnapshot() {
+    fun firstSelectionMovesToTheTopAndBackRetainsThePreparedPicker() {
         withPickerApps(listOf("Alpha", "Alpine", "Bravo", "Charlie")) { picker ->
             val list = getPrivateLazyList(picker)
             val rowTag = "picker_app_${picker.apps.last().info.packageName}"
@@ -468,13 +468,8 @@ class SharedInteractionMotionComposeTest {
             compose.mainClock.autoAdvance = false
             compose.onNodeWithTag("app_picker_back").performClick()
             assertEquals(1, route())
-            val controller = settingsController()
-            assertNull(privateValue(controller, "picker"))
-            val ui = privateValue(controller, "composeUi") as MiuixSettingsUi
-            val snapshot = stateValue(ui, "pickerExitSnapshot") ?: error("Missing read-only exit snapshot")
-            assertTrue(list === privateValue(snapshot, "list"))
-            assertEquals(picker.selected, privateValue(snapshot, "selected"))
-            assertTrue(executorShutdown(picker))
+            assertTrue(picker === pickerModel())
+            assertTrue(list === getPrivateLazyList(picker))
             compose.mainClock.advanceTimeBy(400)
             assertFalse(mergedTagExists("navigation_motion_child"))
         }
@@ -490,6 +485,9 @@ class SharedInteractionMotionComposeTest {
             val wechat = picker.apps.first { it.name == "微信" }.info.packageName
             compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
             compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals("the prepared provider includes every eligible fixture row", labels.size, modelList.layoutInfo.totalItemsCount)
+            }
 
             list.performScrollToNode(hasTestTag("picker_app_$wechat"))
             compose.onNodeWithTag("picker_app_$wechat").performClick().assertIsOn()
@@ -543,10 +541,10 @@ class SharedInteractionMotionComposeTest {
         try {
             compose.waitUntil(5_000) { !model.loading }
             compose.runOnIdle {
-                model.apps = ('A'..'Z').map { letter ->
+                model.setFixtureApps(('A'..'Z').map { letter ->
                     val info = ApplicationInfo().apply { packageName = "app.index.fixture.${letter.lowercaseChar()}" }
                     AppPickerModel.App(info, "$letter App", system = false)
-                }
+                })
             }
             compose.onNodeWithTag("app_alphabet_rail").assertDoesNotExist()
             compose.onNodeWithTag("app_alphabet_open").assertDoesNotExist()
@@ -577,22 +575,34 @@ class SharedInteractionMotionComposeTest {
             compose.runOnIdle {
                 picker.search = ""
                 picker.includeSystem = false
-                picker.apps = labels.mapIndexed { index, label ->
+                picker.setFixtureApps(labels.mapIndexed { index, label ->
                     val info = ApplicationInfo().apply { packageName = "app.index.fixture.p$index" }
                     AppPickerModel.App(info, label, system = false)
-                }
+                })
             }
             block(picker)
         } finally {
             compose.mainClock.autoAdvance = true
             preferences.edit().putStringSet(preferenceKey, priorSelection).commit()
             compose.runOnIdle {
-                picker.apps = priorApps
+                picker.setFixtureApps(priorApps)
                 picker.includeSystem = priorInclude
                 picker.search = priorSearch
             }
             leavePicker()
         }
+    }
+
+    private fun AppPickerModel.setFixtureApps(apps: List<AppPickerModel.App>) {
+        val directory = AppPickerModel::class.java.getDeclaredField("catalog").apply { isAccessible = true }
+            .get(this) as NotificationAppCatalog
+        val state = NotificationAppCatalog::class.java.getDeclaredField("snapshot\$delegate").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val snapshot = state.get(directory) as androidx.compose.runtime.MutableState<NotificationAppCatalog.Snapshot>
+        snapshot.value = NotificationAppCatalog.Snapshot(
+            appLetterGroups(apps, { it.name }, { it.info.packageName }).flatMap { it.apps },
+            apps.groupingBy { it.name.lowercase(java.util.Locale.ROOT) }.eachCount(),
+        )
     }
 
     private fun openPicker(): AppPickerModel {
@@ -649,10 +659,6 @@ class SharedInteractionMotionComposeTest {
     private fun getPrivateLazyList(model: AppPickerModel): androidx.compose.foundation.lazy.LazyListState =
         AppPickerModel::class.java.getDeclaredField("list").apply { isAccessible = true }.get(model) as androidx.compose.foundation.lazy.LazyListState
 
-    private fun executorShutdown(model: AppPickerModel): Boolean {
-        val executor = AppPickerModel::class.java.getDeclaredField("executor").apply { isAccessible = true }.get(model)
-        return (executor as java.util.concurrent.ExecutorService).isShutdown
-    }
 
     private fun captureComposePng(label: String) {
         compose.waitForIdle()

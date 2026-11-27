@@ -72,6 +72,7 @@ import java.util.Date
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -201,7 +202,11 @@ internal class AiRearWallpaperEditor(
     private var background by mutableStateOf<Bitmap?>(null)
     private var slots by mutableStateOf<List<Slot>?>(null)
     private var selected by mutableStateOf<String?>(null)
-    private var apps by mutableStateOf(emptyList<AiRearApp>())
+    private data class AppDirectory(val apps: List<AiRearApp>, val picker: AiRearShortcutPickerCatalog)
+    private var appDirectory by mutableStateOf<AppDirectory?>(null)
+    private val apps get() = appDirectory?.apps.orEmpty()
+    private var appRefresh: Job? = null
+    private val packageChanges = observeAppPackageChanges(activity) { refreshShortcutApps() }
     private var loadingApps by mutableStateOf(true)
     private var appearance by mutableStateOf(false)
     private var dependencyGuide by mutableStateOf<AiRearStudioAction?>(null)
@@ -299,17 +304,26 @@ internal class AiRearWallpaperEditor(
         appearance = savedState?.getBoolean("appearance") == true
         shortcutSlot = savedState?.getInt("shortcut_slot", -1) ?: -1
         shortcutOverlay = ShortcutOverlay.entries.firstOrNull { it.name == savedState?.getString("shortcut_overlay") }
+        refreshShortcutApps()
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching { AiRearAppCatalog.list(activity) }.getOrDefault(emptyList()) to
-                    BitmapFactory.decodeFile(wallpaperFile.path)
-            }
-            apps = loaded.first
-            loadingApps = false
-            background = loaded.second
+            background = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(wallpaperFile.path) }
         }
         if (!TaskServiceManager.isRoot(activity)) TaskServiceManager.acquire(activity, connection)
         activity.lifecycle.addObserver(lifecycle)
+    }
+
+    private fun refreshShortcutApps() {
+        appRefresh?.cancel()
+        appRefresh = scope.launch {
+            val directory = withContext(Dispatchers.IO) {
+                runCatching {
+                    val apps = AiRearAppCatalog.list(activity)
+                    AppDirectory(apps, AiRearShortcutPickerCatalog(apps))
+                }
+            }
+            directory.onSuccess { appDirectory = it }
+            loadingApps = false
+        }
     }
 
     val canNavigateBack get() =
@@ -433,6 +447,7 @@ internal class AiRearWallpaperEditor(
 
     fun close() {
         activity.lifecycle.removeObserver(lifecycle)
+        activity.unregisterReceiver(packageChanges)
         chooseImage.unregister()
         scope.cancel()
         TaskServiceManager.release(connection)
@@ -888,7 +903,7 @@ internal class AiRearWallpaperEditor(
         AiRearShortcutPickerSheet(
             show = shortcutOverlay == ShortcutOverlay.ADD || shortcutOverlay == ShortcutOverlay.REPLACE,
             replacing = shortcutSlot >= 0,
-            draft = builtInDraft, apps = apps, loading = loadingApps,
+            draft = builtInDraft, catalog = appDirectory?.picker, loading = loadingApps,
             dismiss = { shortcutOverlay = null },
             choose = { component ->
                 when (shortcutOverlay) {

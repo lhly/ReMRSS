@@ -12,7 +12,7 @@ public final class RearDensityPreferences {
     private static final String PREFS = "rear_density_compatibility";
     public static SharedPreferences preferences(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     static String key(String packageName) { return "enabled:" + VirtualCastRequest.packageName(packageName); }
-    private static String dpiKey(String packageName) { return "dpi:" + VirtualCastRequest.packageName(packageName); }
+    static String dpiKey(String packageName) { return "dpi:" + VirtualCastRequest.packageName(packageName); }
     public static boolean enabled(Context context, String packageName) {
         return BuildConfig.VIRTUAL_CAST_ENABLED && preferences(context).getBoolean(key(packageName), false);
     }
@@ -45,6 +45,9 @@ public final class RearDensityPreferences {
         int value;
         try { value = preferences(context).getInt(key, 0); }
         catch (ClassCastException corrupt) { return 0; }
+        return validLayoutDensity(value);
+    }
+    static int validLayoutDensity(int value) {
         return value >= 72 && value <= 640 ? value : 0;
     }
     public static void setLayoutDensity(Context context, String packageName, int value) {

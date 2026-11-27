@@ -2,11 +2,7 @@ package top.zainzh.rearscreen
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.os.Bundle
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +18,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
@@ -30,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.flow.drop
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -66,11 +60,12 @@ class AppPickerModel @JvmOverloads constructor(
         !destroyed && pkg in selected && lockedHomeSupported && pkg in lockEligible
 
     private val executor = Executors.newFixedThreadPool(2)
-    private val icons = LruCache<String, Drawable>(64)
+    private val catalog = NotificationAppCatalog(activity)
+    private val catalogListener = { refreshLockEligibility() }
     private var destroyed = false
-    private var granted = queryGranted()
     internal var selected by mutableStateOf(preferences.getStringSet(selectedKey, emptySet()).orEmpty().toSet())
         private set
+    fun selectionCount(): Int = selected.size
     private var lockedHomes by mutableStateOf(retainedLockedHomes())
     private var lockEligible by mutableStateOf(emptySet<String>())
     private var lockUnavailable by mutableStateOf(emptySet<String>())
@@ -82,17 +77,20 @@ class AppPickerModel @JvmOverloads constructor(
     internal var search: String
         get() = searchInput.text.toString()
         set(query) { if (query != search) searchInput.setTextAndPlaceCursorAtEnd(query) }
-    internal var loading by mutableStateOf(false)
-    internal var failure by mutableStateOf<String?>(null)
-    internal var apps by mutableStateOf(emptyList<App>())
+    internal val loading get() = catalog.loading
+    internal val failure get() = catalog.failure
+    internal val apps get() = catalog.snapshot.apps
     private val list = saved.listState("picker_list")
-    init { load() }
+    init {
+        catalog.prepare()
+        catalog.addListener(catalogListener)
+    }
+
     fun onResume() {
-        val next = queryGranted()
         selected = preferences.getStringSet(selectedKey, emptySet()).orEmpty().toSet()
         lockedHomes = retainedLockedHomes()
-        if (next != granted) { granted = next; load() }
-        else if (!loading) refreshLockEligibility()
+        catalog.prepare()
+        if (!loading) refreshLockEligibility()
     }
 
     internal fun openSearch() { searchOpen = true }
@@ -103,57 +101,32 @@ class AppPickerModel @JvmOverloads constructor(
         search = ""
         return true
     }
-    fun destroy() { destroyed = true; executor.shutdownNow(); icons.evictAll() }
-    @JvmName("snapshotForExit")
-    internal fun snapshotForExit(): AppPickerExitSnapshot = AppPickerExitSnapshot(
-        apps = apps.toList(),
-        selected = selected.toSet(),
-        lockedHomes = lockedHomes,
-        lockEligible = lockEligible,
-        lockUnavailable = lockUnavailable,
-        lockedHomeSupported = lockedHomeSupported,
-        searchOpen = searchOpen,
-        includeSystem = includeSystem,
-        granted = granted,
-        search = search,
-        loading = loading,
-        failure = failure,
-        list = list,
-        loadedIcons = icons.snapshot().mapNotNull { (packageName, drawable) ->
-            (drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()?.let { packageName to it }
-        }.toMap(),
-    )
+    fun destroy() {
+        destroyed = true
+        catalog.removeListener(catalogListener)
+        executor.shutdownNow()
+        catalog.close()
+    }
     fun saveState(bundle: Bundle) {
         bundle.putBoolean("native_include_system", includeSystem)
         bundle.putBoolean("picker_search_open", searchOpen)
         bundle.putString("native_search", search)
         bundle.saveList("picker_list", list)
     }
-    private fun queryGranted() = activity.checkSelfPermission("android.permission.QUERY_ALL_PACKAGES") == PackageManager.PERMISSION_GRANTED
-    internal fun load() {
-        if (destroyed || loading) return
-        loading = true
-        executor.execute {
-            val result = runCatching {
-                val manager = activity.packageManager
-                manager.getInstalledApplications(0).asSequence().filter { it.packageName != activity.packageName }
-                    .map {
-                        App(it, manager.getApplicationLabel(it).toString(), it.flags and ApplicationInfo.FLAG_SYSTEM != 0 ||
-                            it.packageName.startsWith("com.android.") || it.packageName.startsWith("com.google.android.") || it.packageName.startsWith("android"))
-                    }.toList()
-            }
-            activity.runOnUiThread {
-                if (destroyed) return@runOnUiThread
-                loading = false
-                apps = result.getOrDefault(emptyList())
-                failure = result.exceptionOrNull()?.message
-                refreshLockEligibility()
-            }
+    companion object {
+        @JvmStatic fun copySavedState(from: Bundle, to: Bundle) {
+            to.putBoolean("native_include_system", from.getBoolean("native_include_system"))
+            val search = from.getString("native_search", "")
+            to.putString("native_search", search)
+            to.putBoolean("picker_search_open", from.getBoolean("picker_search_open", search.isNotEmpty()))
+            to.saveList("picker_list", from.listState("picker_list"))
         }
     }
-    internal val queryPackagesGranted: Boolean get() = granted
+
+    internal fun load() { if (!destroyed) catalog.refresh() }
+    internal val queryPackagesGranted get() = catalog.granted
     internal val canInteract: Boolean get() = !destroyed
-    internal fun renderState() = AppPickerRenderState(apps, selected, lockedHomes, lockEligible, lockUnavailable,
+    internal fun renderState() = AppPickerRenderState(apps, catalog.snapshot.duplicateLabels, selected, lockedHomes, lockEligible, lockUnavailable,
         lockedHomeSupported, includeSystem, searchOpen, searchInput, loading, failure, list)
 
     private fun refreshLockEligibility() {
@@ -247,19 +220,22 @@ class AppPickerModel @JvmOverloads constructor(
     }
     internal fun backFromContent() { back.run() }
     internal fun requestAccessFromContent() { activity.runAction("requestQueryAllPackagesPermission", null, null) }
-    @Composable internal fun Content() { AppPickerSlot(this, null) }
+    @Composable internal fun Content() { AppPickerSlot(this) }
     @Composable internal fun renderIcon(app: App) { AppIcon(app) }
     @Composable private fun AppIcon(app: App) {
-        var bitmap by remember(app.info.packageName) { mutableStateOf(icons.get(app.info.packageName)?.toBitmap(80, 80)?.asImageBitmap()) }
-        DisposableEffect(app.info.packageName) {
-            if (destroyed || executor.isShutdown) return@DisposableEffect onDispose { }
+        val pkg = app.info.packageName
+        var bitmap by remember(app.info) { mutableStateOf(catalog.icon(pkg)) }
+        DisposableEffect(app.info) {
+            if (bitmap != null || destroyed) return@DisposableEffect onDispose { }
             var attached = true
             val future: Future<*> = executor.submit {
-                val icon = runCatching { activity.packageManager.getApplicationIcon(app.info).toBitmap(80, 80) }.getOrNull()
-                activity.runOnUiThread { if (!destroyed && icon != null) {
-                    icons.put(app.info.packageName, android.graphics.drawable.BitmapDrawable(activity.resources, icon))
-                    if (attached) bitmap = icon.asImageBitmap()
-                } }
+                val icon = catalog.loadIcon(app.info)
+                activity.runOnUiThread {
+                    if (attached && !destroyed && icon != null) {
+                        catalog.rememberIcon(pkg, icon)
+                        bitmap = icon
+                    }
+                }
             }
             onDispose { attached = false; future.cancel(true) }
         }
@@ -268,25 +244,9 @@ class AppPickerModel @JvmOverloads constructor(
     }
 }
 
-internal data class AppPickerExitSnapshot(
-    val apps: List<AppPickerModel.App>,
-    val selected: Set<String>,
-    val lockedHomes: Set<String>,
-    val lockEligible: Set<String>,
-    val lockUnavailable: Set<String>,
-    val lockedHomeSupported: Boolean,
-    val searchOpen: Boolean,
-    val includeSystem: Boolean,
-    val granted: Boolean,
-    val search: String,
-    val loading: Boolean,
-    val failure: String?,
-    val list: LazyListState,
-    val loadedIcons: Map<String, ImageBitmap>,
-)
-
 internal data class AppPickerRenderState(
     val apps: List<AppPickerModel.App>,
+    val duplicateLabels: Map<String, Int>,
     val selected: Set<String>,
     val lockedHomes: Set<String>,
     val lockEligible: Set<String>,
@@ -303,33 +263,25 @@ internal data class AppPickerRenderState(
 }
 
 @Composable internal fun AppPickerSlot(
-    model: AppPickerModel?, snapshot: AppPickerExitSnapshot?, lockedRecovery: SettingRecovery? = null,
+    model: AppPickerModel,
+    active: () -> Boolean = { true },
+    lockedRecovery: SettingRecovery? = null,
 ) {
-    val state = model?.renderState() ?: snapshot?.let {
-        val input = remember(it) { TextFieldState(it.search) }
-        AppPickerRenderState(it.apps, it.selected, it.lockedHomes, it.lockEligible, it.lockUnavailable,
-            it.lockedHomeSupported, it.includeSystem, it.searchOpen, input, it.loading, it.failure, it.list)
-    } ?: return
-    val interactive = model?.canInteract == true
-    val granted = model?.queryPackagesGranted ?: snapshot?.granted ?: false
+    val state by remember(model) { derivedStateOf { model.renderState() } }
+    val acceptsActions = remember(model, active) { { active() && model.canInteract } }
     PickerContent(
         state = state,
-        interactive = interactive,
-        granted = granted,
+        active = active,
+        granted = model.queryPackagesGranted,
         lockedRecovery = lockedRecovery,
-        onBack = { model?.takeIf { it.canInteract }?.let { if (!it.consumeSearchBack()) it.backFromContent() } },
-        onOpenSearch = { model?.takeIf { it.canInteract }?.openSearch() },
-        onIncludeSystem = { included -> model?.takeIf { it.canInteract }?.let { it.includeSystem = included } },
-        onChoose = { packages, enabled -> model?.takeIf { it.canInteract }?.choose(packages, enabled) },
-        onChooseLocked = { pkg, enabled -> model?.takeIf { it.canInteract }?.chooseLockedHome(pkg, enabled) },
-        onRefresh = { model?.takeIf { it.canInteract }?.load() },
-        onRequestAccess = { model?.takeIf { it.canInteract }?.requestAccessFromContent() },
-        icon = { app ->
-            if (model != null && model.canInteract) model.renderIcon(app)
-            else snapshot?.loadedIcons?.get(app.info.packageName)?.let {
-                Image(it, contentDescription = null, modifier = Modifier.size(32.dp))
-            } ?: Spacer(Modifier.size(32.dp))
-        },
+        onBack = { if (acceptsActions() && !model.consumeSearchBack()) model.backFromContent() },
+        onOpenSearch = { if (acceptsActions()) model.openSearch() },
+        onIncludeSystem = { included -> if (acceptsActions()) model.includeSystem = included },
+        onChoose = { packages, enabled -> if (acceptsActions()) model.choose(packages, enabled) },
+        onChooseLocked = { pkg, enabled -> if (acceptsActions()) model.chooseLockedHome(pkg, enabled) },
+        onRefresh = { if (acceptsActions()) model.load() },
+        onRequestAccess = { if (acceptsActions()) model.requestAccessFromContent() },
+        icon = { model.renderIcon(it) },
     )
 }
 
@@ -337,7 +289,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
 
 @Composable private fun PickerContent(
     state: AppPickerRenderState,
-    interactive: Boolean,
+    active: () -> Boolean,
     granted: Boolean,
     lockedRecovery: SettingRecovery?,
     onBack: () -> Unit,
@@ -352,11 +304,8 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
     val context = LocalContext.current
     fun s(key: String) = NativeStrings.get(context, key)
     val query = state.search.trim().lowercase(Locale.ROOT)
-    val sorted = remember(state.apps) {
-        appLetterGroups(state.apps, { it.name }, { it.info.packageName }).flatMap { it.apps }
-    }
-    val visible = remember(sorted, query, state.includeSystem, state.selected) {
-        sorted.filter { app ->
+    val visible = remember(state.apps, query, state.includeSystem, state.selected) {
+        state.apps.filter { app ->
             val pkg = app.info.packageName
             // Hiding new system candidates must not make already selected sources unmanageable.
             val inScope = state.includeSystem || !app.system || pkg in state.selected
@@ -365,36 +314,34 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
     }
     val (selected, others) = remember(visible, state.selected) { visible.partition { it.info.packageName in state.selected } }
     val visiblePackages = remember(visible) { visible.map { it.info.packageName } }
-    val duplicateLabels = remember(state.apps) {
-        state.apps.groupingBy { it.name.lowercase(Locale.ROOT) }.eachCount()
-    }
+    val duplicateLabels = state.duplicateLabels
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     var requestFocus by remember { mutableStateOf(false) }
     var promotionScroll by remember(state.list) { mutableStateOf<PromotionScroll?>(null) }
-    LaunchedEffect(state.selected, promotionScroll, interactive) {
+    LaunchedEffect(state.selected, promotionScroll) {
         val pending = promotionScroll
-        if (interactive && pending != null && pending.packageName in state.selected) {
+        if (active() && pending != null && pending.packageName in state.selected) {
             // Scroll against the new sections, after the promoted row is in the item provider.
             state.list.scrollToItem(pending.targetIndex)
             promotionScroll = null
         }
     }
-    LaunchedEffect(state.searchOpen, requestFocus, interactive) {
-        if (interactive && state.searchOpen && requestFocus) {
+    LaunchedEffect(state.searchOpen, requestFocus) {
+        if (active() && state.searchOpen && requestFocus) {
             requester.requestFocus()
             keyboard?.show()
             requestFocus = false
         }
     }
-    if (interactive) LaunchedEffect(state.searchInput, state.list) {
-        snapshotFlow { state.search }.drop(1).collect { state.list.requestScrollToItem(0) }
+    LaunchedEffect(state.searchInput, state.list) {
+        snapshotFlow { state.search }.drop(1).collect { if (active()) state.list.requestScrollToItem(0) }
     }
-    val back = { keyboard?.hide(); if (interactive) onBack() }
+    val back = { keyboard?.hide(); if (active()) onBack() }
     val title = s("notification_apps")
     val more: @Composable () -> Unit = {
-        NotificationCatalogMenu(state, visiblePackages.size, interactive,
+        NotificationCatalogMenu(state, visiblePackages.size, active(),
             onOpen = { keyboard?.hide(); focus.clearFocus() },
             onIncludeSystem = {
                 onIncludeSystem(it)
@@ -411,7 +358,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
                     AppBackButton(back, Modifier.testTag("app_picker_back"))
                     AppCatalogSearchField(state.searchInput, s("search_apps"),
                         modifier = Modifier.weight(1f).focusRequester(requester).testTag("app_search"),
-                        interactive = interactive)
+                        interactive = active())
                     more()
                 }
             } else {
@@ -419,7 +366,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
                     Row {
                         IconButton(onClick = { requestFocus = true; onOpenSearch() },
                             modifier = Modifier.size(48.dp).testTag("picker_open_search"),
-                            enabled = interactive, backgroundColor = Color.Transparent, minWidth = 48.dp, minHeight = 48.dp) {
+                            enabled = active(), backgroundColor = Color.Transparent, minWidth = 48.dp, minHeight = 48.dp) {
                             Icon(painterResource(R.drawable.ic_app_catalog_search), s("search_apps"),
                                 Modifier.size(24.dp), AppPalette.text())
                         }
@@ -432,7 +379,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
             contentPadding = PaddingValues(start = 20.dp, top = headerInset, end = 20.dp, bottom = 20.dp)) {
             if (!granted) item("access") {
                 TextButton(s("apps_access_help"), onRequestAccess, minHeight = 48.dp,
-                    enabled = interactive, modifier = Modifier.testTag("apps_access_help"))
+                    enabled = active(), modifier = Modifier.testTag("apps_access_help"))
             }
             if (visible.isEmpty()) item("empty") {
                 Text(state.failure ?: s(if (state.loading) "loading_apps" else "no_apps_found"),
@@ -451,17 +398,17 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
                         }
                         if (state.lockedHomeSupported && lockedRecovery != null) {
                             SettingRecoveryLine(lockedRecovery, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp),
-                                interactive = interactive)
+                                interactive = active())
                         }
                     }
                 }
                 appCatalogCard(selected, { it.info.packageName }) { app ->
                     val pkg = app.info.packageName
-                    NotificationAppRow(app, query, duplicateLabels, checked = true, interactive, { icon(app) },
+                    NotificationAppRow(app, query, duplicateLabels, checked = true, { icon(app) },
                         onChoose = { onChoose(listOf(pkg), it) }) {
                         if (state.lockedHomeSupported) when (pkg) {
                             in state.lockEligible, in state.lockedHomes -> NotificationLockSwitch(app,
-                                pkg in state.lockedHomes, interactive) { onChooseLocked(pkg, it) }
+                                pkg in state.lockedHomes) { onChooseLocked(pkg, it) }
                             in state.lockUnavailable -> Text(stringResource(R.string.app_catalog_locked_unsupported),
                                 fontSize = 12.sp, color = AppPalette.secondary())
                             else -> Spacer(Modifier.width(48.dp))
@@ -476,7 +423,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
                         fontSize = 13.sp, color = AppPalette.secondary())
                 }
                 appCatalogCard(others, { it.info.packageName }) { app ->
-                    NotificationAppRow(app, query, duplicateLabels, checked = false, interactive, { icon(app) },
+                    NotificationAppRow(app, query, duplicateLabels, checked = false, { icon(app) },
                         onChoose = { checked ->
                             val pkg = app.info.packageName
                             val list = state.list
@@ -503,7 +450,6 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
     query: String,
     duplicateLabels: Map<String, Int>,
     checked: Boolean,
-    interactive: Boolean,
     icon: @Composable () -> Unit,
     onChoose: (Boolean) -> Unit,
     trailing: @Composable () -> Unit = {},
@@ -512,7 +458,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
     val showPackage = (duplicateLabels[app.name.lowercase(Locale.ROOT)] ?: 0) > 1 ||
         query.isNotEmpty() && !app.name.contains(query, ignoreCase = true)
     AppCatalogRow(app.name, pkg.takeIf { showPackage }, icon = icon,
-        modifier = Modifier.testTag("picker_app_$pkg").toggleable(checked, enabled = interactive,
+        modifier = Modifier.testTag("picker_app_$pkg").toggleable(checked,
             role = Role.Checkbox, onValueChange = onChoose),
         leading = {
             Checkbox(if (checked) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off,
@@ -522,14 +468,14 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
 }
 
 @Composable private fun NotificationLockSwitch(
-    app: AppPickerModel.App, checked: Boolean, interactive: Boolean, onChange: (Boolean) -> Unit,
+    app: AppPickerModel.App, checked: Boolean, onChange: (Boolean) -> Unit,
 ) {
     val description = stringResource(R.string.app_catalog_locked_app, app.name)
     Box(Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
         .testTag("picker_locked_${app.info.packageName}").semantics { contentDescription = description }
-        .toggleable(checked, enabled = interactive, role = Role.Switch, onValueChange = onChange),
+        .toggleable(checked, role = Role.Switch, onValueChange = onChange),
         contentAlignment = Alignment.Center) {
-        Switch(checked, onCheckedChange = null, enabled = interactive, modifier = Modifier.clearAndSetSemantics { })
+        Switch(checked, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
@@ -545,6 +491,7 @@ private data class PromotionScroll(val packageName: String, val targetIndex: Int
     val context = LocalContext.current
     fun s(key: String) = NativeStrings.get(context, key)
     var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(interactive) { if (!interactive) opened = false }
     Box {
         IconButton(onClick = { onOpen(); opened = true },
             modifier = Modifier.size(48.dp).testTag("picker_more"),

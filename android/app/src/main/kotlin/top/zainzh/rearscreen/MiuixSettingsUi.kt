@@ -152,7 +152,6 @@ class MiuixSettingsUi(
 
     private val routeMotion = AppRouteMotion(activity, page, ::parentRoute)
     private val transitionPair get() = routeMotion.transitionPair
-    private var pickerExitSnapshot by mutableStateOf<AppPickerExitSnapshot?>(null)
     private val listState = LazyListState(savedState?.getInt("compose_home_index", 0) ?: 0, savedState?.getInt("compose_home_offset", 0) ?: 0)
     private val mainRailBottomMargin = 12.dp
     private val mainRailContentGap = 8.dp
@@ -165,8 +164,7 @@ class MiuixSettingsUi(
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             val dark = isSystemInDarkTheme()
-            val routeMotionProgress = routeMotion.Progress(page) {
-                pickerExitSnapshot = null
+            val routeMotionProgress = routeMotion.ProgressState(page) {
                 wallpaperMods.releaseUnusedPages()
             }
             val motionDurationScale = routeMotion.durationScale
@@ -187,12 +185,17 @@ class MiuixSettingsUi(
             LaunchedEffect(page) { if (page != 100) focusManager.clearFocus(force = true) }
             AppTheme {
                 val pair = transitionPair ?: parentRoute(page)?.let { NavigationRoutePair(it, page) }
-                val progress = if (transitionPair == null && pair != null) 1f else routeMotionProgress.coerceIn(0f, 1f)
+                val settled = transitionPair == null
+                val progress = remember(pair, settled, routeMotionProgress) {
+                    { if (settled && pair != null) 1f else routeMotionProgress.value.coerceIn(0f, 1f) }
+                }
+                val notificationContext = NavigationMotion.routeForTab(page, ::parentRoute) == 1
+                val canPrelayoutPicker = page == 1 && settled && pager.currentPage == 1 && !pager.isScrollInProgress
                 AppNavigationFrame(
                     Modifier.fillMaxSize(),
                     content = { TabSurface(it, dark, pager, pair?.parentRoute, progress) },
                     navigation = { Navigation(pager, pair, progress) },
-                    foreground = { SecondarySurfaces(pair, progress) },
+                    foreground = { SecondarySurfaces(pair, progress, notificationContext, canPrelayoutPicker, settled) },
                 )
                 AutomationCommandsSheet(automationOpen, automationWarning, automationVisit) { automationOpen = false }
             }
@@ -201,11 +204,10 @@ class MiuixSettingsUi(
     fun getView(): View = view
     fun closeOwnedPages() {
         screenshotSettings.close()
+        densitySettings.close()
         wallpaperMods.close()
     }
-    fun showPicker(model: AppPickerModel?) { picker = model; if (model != null) pickerExitSnapshot = null }
-    @JvmName("showPickerExitSnapshot")
-    internal fun showPickerExitSnapshot(snapshot: AppPickerExitSnapshot) { pickerExitSnapshot = snapshot }
+    fun showPicker(model: AppPickerModel) { picker = model }
     @JvmName("syncSettledPage")
     internal fun syncSettledPage(target: Int) {
         if (page in 0..3 && target in 0..3) page = target
@@ -217,6 +219,9 @@ class MiuixSettingsUi(
                        lockedRecovery: SettingRecovery? = null) {
         settings = SettingsState(selected, listener, duration, updates, checking, proxy, neverAutoClose,
             openOnRear, showInRecents, lockedHomeExitLabel, notificationClickLabel, forwardingRecovery, lockedRecovery)
+    }
+    fun updateNotificationSelectionCount(count: Int) {
+        settings = settings.copy(selected = count)
     }
     fun updateUriConflict(warning: String) { automationWarning = warning }
     fun showAutomationSheet() {
@@ -277,7 +282,7 @@ class MiuixSettingsUi(
     private fun s(key: String) = NativeStrings.get(activity, key)
 
     @OptIn(ExperimentalFoundationApi::class)
-    @Composable private fun TabSurface(modifier: Modifier, dark: Boolean, pager: PagerState, parentRoute: Int?, progress: Float) {
+    @Composable private fun TabSurface(modifier: Modifier, dark: Boolean, pager: PagerState, parentRoute: Int?, progress: () -> Float) {
         val d = LocalDensity.current
         val direction = if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
         val nested = parentRoute != null && parentRoute !in 0..3
@@ -341,17 +346,67 @@ class MiuixSettingsUi(
         )
     }
 
-    @Composable private fun SecondarySurfaces(pair: NavigationRoutePair?, progress: Float) {
-        if (pair == null) return
+    @Composable private fun SecondarySurfaces(
+        pair: NavigationRoutePair?, progress: () -> Float, notificationContext: Boolean, canPrelayoutPicker: Boolean,
+        settled: Boolean,
+    ) {
+        val pickerModel = picker
+        val pickerVisible = pair?.childRoute == 100
+        // The list stays laid out at its final viewport size. Move the same layer into
+        // view, rather than placing or replacing a LazyColumn on the first animation frame.
+        var pickerPrepared by remember(pickerModel, notificationContext) { mutableStateOf(false) }
+        if (pickerVisible || canPrelayoutPicker) SideEffect { pickerPrepared = true }
+        val keepPicker = pickerModel != null && (pickerVisible || (notificationContext && pickerPrepared))
+        val densityVisible = pair?.childRoute == DENSITY_SETTINGS_ROUTE
+        val densityContext = BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33 &&
+            (page == 10 || page == DENSITY_SETTINGS_ROUTE)
+        var densityPrepared by remember(densityContext) { mutableStateOf(false) }
+        if (densityVisible || (densityContext && page == 10 && settled)) SideEffect { densityPrepared = true }
+        val keepDensity = densityVisible || densityContext && densityPrepared
+        if (pair == null && !keepPicker && !keepDensity) return
+
         val direction = if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
         Box(Modifier.fillMaxSize().clipToBounds()) {
-            if (pair.parentRoute !in 0..3) {
-                SecondaryPane(pair.parentRoute, page == pair.parentRoute,
-                    Modifier.retreatingRoute(progress, direction).testTag("navigation_motion_parent"))
+            if (keepPicker && pickerModel != null) {
+                val active = remember { { page == 100 } }
+                RetainedPickerPane(pickerVisible, active(), progress) {
+                    AppPickerSlot(pickerModel, active, settings.lockedRecovery)
+                }
             }
-            SecondaryPane(pair.childRoute, page == pair.childRoute,
-                Modifier.enteringRoute(progress, direction).testTag("navigation_motion_child"))
+            if (pair != null && !pickerVisible) {
+                if (pair.parentRoute !in 0..3) {
+                    SecondaryPane(pair.parentRoute, page == pair.parentRoute,
+                        Modifier.retreatingRoute(progress, direction).testTag("navigation_motion_parent"))
+                }
+                if (!densityVisible) {
+                    SecondaryPane(pair.childRoute, page == pair.childRoute,
+                        Modifier.enteringRoute(progress, direction).testTag("navigation_motion_child"))
+                }
+            }
+            if (keepDensity) {
+                val active = remember { { page == DENSITY_SETTINGS_ROUTE } }
+                RetainedPickerPane(densityVisible, active(), progress) {
+                    densitySettings.Content({ actions.navigate(10) }, active)
+                }
+            }
         }
+    }
+
+    @Composable private fun RetainedPickerPane(
+        visible: Boolean, active: Boolean, progress: () -> Float, content: @Composable () -> Unit,
+    ) {
+        val direction = if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
+        val shown = rememberUpdatedState(visible)
+        val position = rememberUpdatedState(progress)
+        val layer = remember(direction) {
+            Modifier.graphicsLayer {
+                val shownNow = shown.value
+                translationX = size.width * direction * (if (shownNow) 1f - position.value() else 1f)
+                alpha = if (shownNow) 1f else 0f
+            }
+        }
+        val motion = if (visible) layer.testTag("navigation_motion_child") else layer
+        AppRoutePane(active, motion, contentInsets = pageInsets(), content = content)
     }
 
     @Composable private fun SecondaryPane(route: Int, active: Boolean, motion: Modifier) {
@@ -359,14 +414,8 @@ class MiuixSettingsUi(
             when (route) {
                 in WALLPAPER_STUDIO_ROUTE..WALLPAPER_SHORTCUT_ADD_ROUTE,
                 in MOD_MANAGEMENT_ROUTE..MOD_DETAIL_ROUTE -> wallpaperMods.Content(route, active)
-                100 -> AppPickerSlot(
-                    model = if (active) picker else null,
-                    snapshot = if (active) null else pickerExitSnapshot,
-                    lockedRecovery = settings.lockedRecovery,
-                )
                 in 10..12 -> BackSubpage(route)
                 SCREENSHOT_SETTINGS_ROUTE -> screenshotSettings.Content({ actions.navigate(0) }, active)
-                DENSITY_SETTINGS_ROUTE -> densitySettings.Content({ actions.navigate(10) }, active)
                 in 20..21 -> NotificationsSubpage(route)
                 40 -> AboutDetails()
                 APPRECIATION_ROUTE -> AppreciationPage(appreciationList, activity, active) { actions.navigate(3) }
@@ -379,8 +428,7 @@ class MiuixSettingsUi(
         }
     }
 
-    @Composable private fun BoxScope.Navigation(pager: PagerState, pair: NavigationRoutePair?, progress: Float) {
-        val navigationProgress = if (pair == null) 1f else 1f - progress
+    @Composable private fun BoxScope.Navigation(pager: PagerState, pair: NavigationRoutePair?, progress: () -> Float) {
         val shouldRender = page in 0..3 || (transitionPair?.parentRoute ?: -1) in 0..3
         if (!shouldRender || insets.ime > insets.bottom) return
         val bottom = with(LocalDensity.current) { insets.bottom.toDp() }
@@ -388,6 +436,7 @@ class MiuixSettingsUi(
             .padding(start = 20.dp, end = 20.dp, bottom = bottom + mainRailBottomMargin)
             .widthIn(max = 360.dp).fillMaxWidth()
             .graphicsLayer {
+                val navigationProgress = if (pair == null) 1f else 1f - progress()
                 alpha = navigationProgress
                 translationY = size.height * .42f * (1f - navigationProgress)
                 // Partial alpha composites the rail offscreen. Keep its soft elevation

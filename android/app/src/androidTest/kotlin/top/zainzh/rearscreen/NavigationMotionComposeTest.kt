@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -860,7 +862,7 @@ class NavigationMotionComposeTest {
             compose.mainClock.advanceTimeBy(16)
             compose.waitForIdle()
             assertEquals("the subsequent back commit still uses the existing route mapping", 1, route())
-            assertTrue("the selector is released only after the final commit", executorShutdown(originalPicker))
+            assertTrue("the final commit retains the prepared selector", originalPicker === pickerModel())
         } finally {
             runDeviceShell("settings put global $key $previous")
             compose.mainClock.autoAdvance = true
@@ -929,7 +931,27 @@ class NavigationMotionComposeTest {
         }
     }
 
-    @Test fun pickerPreviewKeepsModelAndCommittedExitUsesReadOnlySnapshot() {
+    @Test fun layoutAdaptationKeepsItsPreparedRowsAcrossAnIntegratedReturn() {
+        compose.onNodeWithTag("cast_settings_entry").performClick()
+        compose.waitUntil(10_000) { route() == 10 }
+        val entry = compose.onNodeWithTag("density_compatibility_entry")
+        entry.performClick()
+        compose.waitUntil(10_000) { route() == DENSITY_SETTINGS_ROUTE }
+        val list = compose.onNodeWithTag("density_app_list")
+        list.performScrollToNode(hasTestTag("density_app_com.android.settings"))
+        compose.onNodeWithTag("density_app_com.android.settings").assertIsDisplayed()
+        compose.onNodeWithTag("density_back").performClick()
+        compose.waitUntil(10_000) { route() == 10 }
+        entry.assertIsDisplayed()
+        entry.performClick()
+        compose.waitUntil(10_000) { route() == DENSITY_SETTINGS_ROUTE }
+        compose.onNodeWithTag("density_app_com.android.settings").assertIsDisplayed()
+        compose.onNodeWithTag("density_open_search").performClick()
+        compose.onNodeWithTag("density_app_search").performTextReplacement("com.android.settings")
+        compose.onNodeWithTag("density_app_com.android.settings").assertIsDisplayed()
+    }
+
+    @Test fun pickerPreviewAndReturnKeepTheWarmListReadOnlyOffstage() {
         compose.onNodeWithContentDescription(NativeStrings.get(compose.activity, "notifications_title")).performClick()
         compose.waitUntil(10_000) {
             route() == 1 && runCatching { compose.onNodeWithTag("notifications_list").assertIsDisplayed(); true }.getOrDefault(false)
@@ -1007,15 +1029,8 @@ class NavigationMotionComposeTest {
             compose.onNodeWithTag("main_navigation").assertExists()
             assertTrue("committing back restores the parent tab subtree to Android accessibility",
                 hasVisibleAccessibilityText(notificationsTab))
-            assertTrue("committing exit shuts down the original app-loading executor", executorShutdown(originalPicker))
-            val originalGranted = AppPickerModel::class.java.getDeclaredField("granted").apply { isAccessible = true }
-                .getBoolean(originalPicker)
-            val exitSnapshotState = MiuixSettingsUi::class.java.getDeclaredField("pickerExitSnapshot\$delegate")
-                .apply { isAccessible = true }.get(composeUi()) as androidx.compose.runtime.MutableState<*>
-            val exitSnapshot = exitSnapshotState.value ?: error("Picker exit snapshot was not retained during the transition")
-            val snapshotGranted = exitSnapshot.javaClass.getDeclaredField("granted").apply { isAccessible = true }
-                .getBoolean(exitSnapshot)
-            assertEquals("the read-only picker snapshot must preserve the permission affordance state", originalGranted, snapshotGranted)
+            assertTrue("committing back retains the prepared picker without making it active",
+                originalPicker === pickerModel())
             compose.mainClock.advanceTimeBy(32)
             compose.onNodeWithTag("navigation_motion_child").assertExists()
             assertTrue("the committed picker subtree is hidden from the real Android accessibility tree",
@@ -1025,12 +1040,12 @@ class NavigationMotionComposeTest {
             assertFalse("the exiting selector cannot retain TextField focus", isFocused("app_search"))
             assertEquals("a physical tap on the visible outgoing app row cannot change selection",
                 selectedBeforeExit, originalPicker.selected)
-            assertEquals("a physical tap cannot navigate through the read-only exit snapshot", 1, route())
+            assertEquals("a physical tap cannot navigate through the outgoing selector", 1, route())
             val scrollStart = visiblePointAfterTranslation(listBoundsAtRest, childDeltaX, .78f)
             val scrollEnd = visiblePointAfterTranslation(listBoundsAtRest, childDeltaX, .34f)
             performMainPagerSwipe(scrollStart, scrollEnd, 100)
             compose.mainClock.advanceTimeBy(16)
-            assertEquals("a physical swipe cannot scroll the exiting picker snapshot", scrollBeforeExit,
+            assertEquals("a physical swipe cannot scroll the exiting selector", scrollBeforeExit,
                 list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
             compose.mainClock.advanceTimeBy(400)
             compose.onNodeWithTag("navigation_motion_child").assertDoesNotExist()
@@ -1040,7 +1055,8 @@ class NavigationMotionComposeTest {
             compose.waitUntil(10_000) {
                 route() == 100 && runCatching { compose.onNodeWithTag("app_picker_list").assertIsDisplayed(); true }.getOrDefault(false)
             }
-            val restoredPicker = pickerModel() ?: error("Reopened picker model was not created")
+            val restoredPicker = pickerModel() ?: error("Reopened picker model is missing")
+            assertTrue("reopening reuses the prepared picker", originalPicker === restoredPicker)
             compose.waitUntil(10_000) { !restoredPicker.loading }
             assertTrue("system apps remain included after committed exit", restoredPicker.includeSystem)
             assertEquals("closed search stays closed after reopening the selector", "", restoredPicker.search)
@@ -1052,8 +1068,4 @@ class NavigationMotionComposeTest {
         }
     }
 
-    private fun executorShutdown(model: Any): Boolean {
-        val field = AppPickerModel::class.java.getDeclaredField("executor").apply { isAccessible = true }
-        return (field.get(model) as java.util.concurrent.ExecutorService).isShutdown
-    }
 }

@@ -149,7 +149,11 @@ final class SettingsController {
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) ViewCompat.requestApplyInsets(root);
         });
         if (page == 100) navigate(100);
-        else { composeUi.showPage(page); refreshStatus(); }
+        else {
+            if (page == 1) prepareNotificationPicker();
+            composeUi.showPage(page);
+            refreshStatus();
+        }
         if (state != null && state.containsKey("compatibility_report")) {
             String restored = state.getString("compatibility_report");
             root.post(() -> { if (!destroyed) presentDiagnostics(restored); });
@@ -230,6 +234,7 @@ final class SettingsController {
         state.putInt("native_dpi", currentDpi);
         state.putInt("native_rotation", rotation);
         if (picker != null) picker.saveState(state);
+        else if (pickerState != null) AppPickerModel.copySavedState(pickerState, state);
         modal.saveState(state);
         if (diagnosticsReport != null && modal.isShowing(s("diagnostics"))) state.putString("compatibility_report", diagnosticsReport);
     }
@@ -246,7 +251,7 @@ final class SettingsController {
             composeUi.cancelBackPreview();
             return true;
         }
-        if (picker != null && picker.consumeSearchBack()) {
+        if (page == 100 && picker != null && picker.consumeSearchBack()) {
             hideKeyboard();
             return true;
         }
@@ -257,7 +262,7 @@ final class SettingsController {
     }
 
     void startBackPreview(float progress) {
-        if (modal.isVisible() || !composeUi.canPreviewBack() || (picker != null && picker.hasOpenSearch())) return;
+        if (modal.isVisible() || !composeUi.canPreviewBack() || (page == 100 && picker != null && picker.hasOpenSearch())) return;
         int target = backTarget();
         if (target >= 0) composeUi.startBackPreview(target, progress);
     }
@@ -273,29 +278,30 @@ final class SettingsController {
     private void navigate(int target) {
         if (destroyed) return;
         target = normalizePage(target);
-        if (page != target) { listenerContinuation = null; connectionContinuation = null; }
-        if (picker != null && target != 100) {
-            Bundle savedPicker = new Bundle();
-            picker.saveState(savedPicker);
-            pickerState = savedPicker;
-            composeUi.showPickerExitSnapshot(picker.snapshotForExit());
-            picker.destroy();
-            picker = null;
-            composeUi.showPicker(null);
-        }
+        int previous = page;
+        if (previous != target) { listenerContinuation = null; connectionContinuation = null; }
         page = target;
+        if (page == 1 || page == 100) prepareNotificationPicker();
         updateDialog.setManualFeedbackVisible(page == 3);
-        hideKeyboard();
-        if (target == 100 && picker == null) {
-            picker = new AppPickerModel(activity, pickerState, this::closePicker,
-                    modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE));
-            picker.setLockedHomeGuidance(this::guideLockedHome);
-            composeUi.showPicker(picker);
-            if (resumed) picker.onResume();
-        }
+        if (previous != 1 || target != 100) hideKeyboard();
         composeUi.showPage(target);
-        ViewCompat.requestApplyInsets(root);
-        refreshStatus();
+        if (previous == 1 && target == 100 || previous == 100 && target == 1) {
+            // This is a local page swap. Insets still follow the keyboard/window and the
+            // controller continues refreshing connection state on its existing schedule.
+            if (target == 1) composeUi.updateNotificationSelectionCount(picker.selectionCount());
+        } else {
+            ViewCompat.requestApplyInsets(root);
+            refreshStatus();
+        }
+    }
+
+    private void prepareNotificationPicker() {
+        if (picker != null) return;
+        picker = new AppPickerModel(activity, pickerState, this::closePicker,
+                modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE));
+        pickerState = null;
+        picker.setLockedHomeGuidance(this::guideLockedHome);
+        composeUi.showPicker(picker);
     }
 
     static int normalizePage(int route) {
@@ -315,6 +321,7 @@ final class SettingsController {
         listenerContinuation = null;
         connectionContinuation = null;
         page = target;
+        if (page == 1) prepareNotificationPicker();
         updateDialog.setManualFeedbackVisible(page == 3);
         composeUi.syncSettledPage(target);
         refreshStatus();
@@ -807,7 +814,7 @@ final class SettingsController {
 
     private void guideLockedHome(String pkg) {
         AppPickerModel current = picker;
-        if (current == null || !current.isLockedHomeCandidate(pkg)) return;
+        if (page != 100 || current == null || !current.isLockedHomeCandidate(pkg)) return;
         Runnable next = () -> { if (picker == current) guideLockedHome(pkg); };
         SettingRecovery recovery = notificationClickRecovery(true, next);
         if (recovery == null) {

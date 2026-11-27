@@ -127,12 +127,18 @@ internal fun AiRearShortcutAddPage(
     }
 }
 
+/** Prepared with the launcher app directory, before the sheet is opened. */
+internal class AiRearShortcutPickerCatalog(apps: List<AiRearApp>) {
+    val ordered = appLetterGroups(apps, AiRearApp::label, AiRearApp::component).flatMap { it.apps }
+    val labelCounts = apps.groupingBy(AiRearApp::label).eachCount()
+}
+
 @Composable
 internal fun AiRearShortcutPickerSheet(
     show: Boolean,
     replacing: Boolean,
     draft: AiRearShortcutDraft,
-    apps: List<AiRearApp>,
+    catalog: AiRearShortcutPickerCatalog?,
     loading: Boolean,
     dismiss: () -> Unit,
     choose: (String) -> Unit,
@@ -149,9 +155,7 @@ internal fun AiRearShortcutPickerSheet(
         val search = rememberTextFieldState()
         val query = search.text.toString().trim()
         val configured = remember(draft.entries) { draft.entries.map { it.component }.toSet() }
-        val sorted = remember(apps) {
-            appLetterGroups(apps, AiRearApp::label, AiRearApp::component).flatMap { it.apps }
-        }
+        val sorted = catalog?.ordered.orEmpty()
         val results = remember(sorted, configured, replacing, showSystem, query) {
             sorted.filter { app ->
                 val checked = app.component in configured
@@ -161,7 +165,7 @@ internal fun AiRearShortcutPickerSheet(
                     app.component.contains(query, ignoreCase = true))
             }
         }
-        val duplicates = remember(apps) { apps.groupingBy(AiRearApp::label).eachCount() }
+        val duplicates = catalog?.labelCounts.orEmpty()
         LaunchedEffect(list, search) {
             snapshotFlow { search.text.toString() to showSystem }.drop(1).collect { list.requestScrollToItem(0) }
         }

@@ -79,10 +79,15 @@ internal class AppRouteMotion(
         animationRequest = MotionAnimationRequest(++animationGeneration, clampedStart, clampedTarget,
             durationMillis, velocity, springSettle, immediate)
     }
-    @Composable fun Progress(route: Int, onPopSettled: () -> Unit = {}): Float {
+    @Composable fun Progress(route: Int, onPopSettled: () -> Unit = {}): Float =
+        ProgressState(route, onPopSettled).value
+
+    @Composable fun ProgressState(route: Int, onPopSettled: () -> Unit = {}): State<Float> {
         val settledCallback by rememberUpdatedState(onPopSettled)
         val motionProgress = remember { Animatable(lastDisplayedProgress) }
-        val routeMotionProgress = backPreviewProgress ?: progressOverride.takeIf { it.isFinite() } ?: motionProgress.value
+        val routeMotionProgress = remember(motionProgress) {
+            derivedStateOf { backPreviewProgress ?: progressOverride.takeIf { it.isFinite() } ?: motionProgress.value }
+        }
         LaunchedEffect(motionProgress) {
             snapshotFlow { motionProgress.value }.collect {
                 lastDisplayedProgress = it
@@ -188,7 +193,11 @@ internal class AppRouteMotion(
     }
 }
 
-internal fun Modifier.retreatingRoute(progress: Float, direction: Float): Modifier = graphicsLayer {
+internal fun Modifier.retreatingRoute(progress: Float, direction: Float): Modifier =
+    retreatingRoute({ progress }, direction)
+
+internal fun Modifier.retreatingRoute(readProgress: () -> Float, direction: Float): Modifier = graphicsLayer {
+    val progress = readProgress()
     val retreat = .018f * progress
     scaleX = 1f - retreat
     scaleY = 1f - retreat
@@ -196,8 +205,11 @@ internal fun Modifier.retreatingRoute(progress: Float, direction: Float): Modifi
     alpha = 1f - .07f * progress
 }
 
-internal fun Modifier.enteringRoute(progress: Float, direction: Float): Modifier = graphicsLayer {
-    translationX = size.width * (1f - progress) * direction
+internal fun Modifier.enteringRoute(progress: Float, direction: Float): Modifier =
+    enteringRoute({ progress }, direction)
+
+internal fun Modifier.enteringRoute(readProgress: () -> Float, direction: Float): Modifier = graphicsLayer {
+    translationX = size.width * (1f - readProgress()) * direction
 }
 
 internal fun inactiveRouteModifier(inactive: Boolean): Modifier = if (!inactive) Modifier else Modifier

@@ -120,6 +120,12 @@ class RearDensityBulkUiTest {
             compose.onNodeWithTag("density_bulk_reset").performClick()
             compose.onNodeWithTag("density_bulk_reset_cancel").performClick()
 
+            packages.forEach { packageName ->
+                val tag = "density_app_$packageName"
+                reveal(tag)
+                compose.onNodeWithTag(tag).assertIsDisplayed()
+            }
+
             val playStore = compose.activity.packageManager.getApplicationInfo("com.android.vending", 0)
             val longLabel = compose.activity.packageManager.getApplicationLabel(playStore).toString()
             reveal("density_app_com.android.vending")
