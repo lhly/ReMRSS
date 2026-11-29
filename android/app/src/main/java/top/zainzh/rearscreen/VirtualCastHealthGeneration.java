@@ -9,7 +9,6 @@ final class VirtualCastHealthGeneration {
     synchronized long advance() { return ++structure; }
     synchronized long renewLease() { return ++lease; }
     synchronized boolean isCurrent(long captured) { return structure == captured; }
-    synchronized boolean isLeaseCurrent(long captured) { return lease == captured; }
     synchronized boolean runIfCurrent(long captured, Runnable action) {
         if (structure != captured) return false;
         action.run();

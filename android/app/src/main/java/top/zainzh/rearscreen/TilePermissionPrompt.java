@@ -3,7 +3,6 @@ package top.zainzh.rearscreen;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 import android.service.quicksettings.TileService;
 import android.widget.Toast;
@@ -33,12 +32,8 @@ final class TilePermissionPrompt {
     private static void open(TileService tile, int request, Intent intent, int failure) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                tile.startActivityAndCollapse(PendingIntent.getActivity(tile, request, intent,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-            } else {
-                tile.startActivityAndCollapse(intent);
-            }
+            tile.startActivityAndCollapse(PendingIntent.getActivity(tile, request, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         } catch (RuntimeException unavailable) {
             Toast.makeText(tile, failure, Toast.LENGTH_LONG).show();
         }

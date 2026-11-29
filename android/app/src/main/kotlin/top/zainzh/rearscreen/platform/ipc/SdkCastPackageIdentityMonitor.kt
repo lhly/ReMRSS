@@ -75,14 +75,8 @@ internal object SdkCastPackageIdentityMonitor {
     }
 
     private fun signingDigest(context: Context, packageName: String): String {
-        val info = if (android.os.Build.VERSION.SDK_INT >= 28) {
-            context.packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
-        } else {
-            @Suppress("DEPRECATION") context.packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNATURES)
-        }
-        val signatures = if (android.os.Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else {
-            @Suppress("DEPRECATION") info.signatures
-        }
+        val info = context.packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+        val signatures = info.signingInfo?.apkContentsSigners
         val certificate = signatures?.firstOrNull()?.toByteArray() ?: return ""
         return MessageDigest.getInstance("SHA-256").digest(certificate).joinToString("") { "%02X".format(it) }
     }

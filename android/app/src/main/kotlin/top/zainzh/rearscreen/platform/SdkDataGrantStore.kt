@@ -2,7 +2,6 @@ package top.zainzh.rearscreen.platform
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import top.zainzh.rearscreen.platform.data.DataField
 import java.security.MessageDigest
 
@@ -35,10 +34,8 @@ internal class SdkDataGrantStore(context: Context) {
         if (owner.transportPackageName != packageName) return false
         val packages = app.packageManager.getPackagesForUid(owner.transportUid)?.toSet().orEmpty()
         if (packageName !in packages) return false
-        val info = if (Build.VERSION.SDK_INT >= 28) app.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        else @Suppress("DEPRECATION") app.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-        val cert = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
-        else @Suppress("DEPRECATION") info.signatures?.firstOrNull()?.toByteArray()
+        val info = app.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val cert = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
         val digest = cert?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { b -> "%02X".format(b) } }
             ?: return false
         return digest.equals(owner.transportSigningCertificateDigest, ignoreCase = true)

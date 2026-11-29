@@ -46,7 +46,6 @@ STUBS = {
         i.logicalDensityDpi=0;fails(()->RearCastGeometry.read(),"invalid density accepted");i.logicalDensityDpi=450;
         i.rotation=1;fails(()->RearCastGeometry.read(),"unprepared physical rotation accepted");i.rotation=0;
         i.displayCutout=new DisplayCutout();i.displayCutout.left=1000;fails(()->RearCastGeometry.read(),"invalid obstruction accepted");
-        android.os.Build.VERSION.SDK_INT=30;fails(()->RearCastGeometry.read(),"old system accepted");
         System.out.println("PASS "+checks+" geometry discovery checks: 17 obstruction, dynamic ID, explicit null, unknown metadata and invalid geometry");
        }
       }''',

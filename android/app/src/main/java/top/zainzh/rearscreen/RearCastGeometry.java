@@ -13,7 +13,6 @@ final class RearCastGeometry {
         return info.getClass().getField("logicalDensityDpi").getInt(info);
     }
     static RearCastViewport read() throws Exception {
-        if (android.os.Build.VERSION.SDK_INT < 31) throw new IOException("Safe rear casting requires Android 12 or later");
         Object global = Class.forName("android.hardware.display.DisplayManagerGlobal").getMethod("getInstance").invoke(null);
         Object info = global.getClass().getMethod("getDisplayInfo", int.class).invoke(global, RearDisplay.requireId());
         if (info == null) throw new IOException("Rear display unavailable");

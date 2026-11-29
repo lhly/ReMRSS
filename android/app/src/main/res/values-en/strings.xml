@@ -38,4 +38,9 @@
     <string name="notification_publisher_consent_detail">Text only. The app can update or cancel only its own notifications.</string>
     <string name="notification_publisher_consent_footer">You can turn this off at any time. The global notification switch, Do Not Disturb, and privacy settings still apply.</string>
     <string name="notification_publisher_consent_save">Save choice</string>
+    <string name="app_name">Yingqiao</string>
+    <string name="app_name_debug">Yingqiao Debug</string>
+    <string name="app_name_root_test">Yingqiao Root Test</string>
+    <string name="app_name_compatibility">Yingqiao Compatibility Test</string>
+    <string name="app_name_ux_test">Yingqiao UX Test</string>
 </resources>

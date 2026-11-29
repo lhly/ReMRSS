@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract checks for uniform defaults, existing choices, per-App persistence and disabled-feature isolation."""
+"""Contract checks for uniform defaults, existing choices, per-App persistence."""
 from pathlib import Path
 import os, subprocess, tempfile
 ROOT=Path(__file__).resolve().parents[1]
@@ -23,16 +23,6 @@ STUBS={
 'PrefsTest.java': '''package top.zainzh.rearscreen;import android.content.Context;import java.util.Arrays; public class PrefsTest {
  static void eq(boolean a,boolean b){if(a!=b)throw new AssertionError(a+" != "+b);}
  public static void main(String[] args){Context a=new Context();String first="com.example.reader",other="com.example.video",third="com.example.browser";
-  if(!BuildConfig.VIRTUAL_CAST_ENABLED){
-   RearDensityPreferences.preferences(a).edit().putBoolean(RearDensityPreferences.key(first),true).apply();
-   eq(RearDensityPreferences.enabled(a,first),false);RearDensityPreferences.setEnabled(a,other,true);eq(RearDensityPreferences.enabled(a,other),false);
-   if(RearDensityPreferences.preferences(a).getBoolean(RearDensityPreferences.key(other),false))throw new AssertionError("Disabled feature wrote preference");
-   RearDensityPreferences.setLayoutDensity(a,other,240);
-   if(RearDensityPreferences.layoutDensity(a,other)!=0)throw new AssertionError("Disabled feature wrote DPI");
-   eq(RearCastMode.useVirtual(a),false);
-   RearCastMode.setVirtual(a,true);eq(RearCastMode.useVirtual(a),false);
-   System.out.println("PASS disabled feature ignores compatibility preferences and writes");return;
-  }
   eq(RearCastMode.useVirtual(a),true);
   RearCastMode.setVirtual(a,false);eq(RearCastMode.useVirtual(a),false);
   RearCastMode.setVirtual(a,true);eq(RearCastMode.useVirtual(a),true);
@@ -73,10 +63,8 @@ STUBS={
  }
 }'''}
 jdk=Path(os.environ.get('JAVA_HOME',ROOT/'.local/toolchains/jdk21'))/'bin';src=ROOT/'android/app/src/main/java/top/zainzh/rearscreen'
-for enabled in [True,False]:
- with tempfile.TemporaryDirectory() as tmp:
-  out=Path(tmp);files=[]
-  for name,text in STUBS.items():p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text);files.append(str(p))
-  p=out/'BuildConfig.java';p.write_text('package top.zainzh.rearscreen;final class BuildConfig {static final boolean VIRTUAL_CAST_ENABLED='+str(enabled).lower()+';}');files.append(str(p))
-  subprocess.run([str(jdk/'javac'),'-d',tmp,*files,*[str(src/name) for name in ['RearDensityPreferences.java','RearCastMode.java','VirtualCastRequest.java']]],check=True)
-  subprocess.run([str(jdk/'java'),'-cp',tmp,'top.zainzh.rearscreen.PrefsTest'],check=True)
+with tempfile.TemporaryDirectory() as tmp:
+ out=Path(tmp);files=[]
+ for name,text in STUBS.items():p=out/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text);files.append(str(p))
+ subprocess.run([str(jdk/'javac'),'-d',tmp,*files,*[str(src/name) for name in ['RearDensityPreferences.java','RearCastMode.java','VirtualCastRequest.java']]],check=True)
+ subprocess.run([str(jdk/'java'),'-cp',tmp,'top.zainzh.rearscreen.PrefsTest'],check=True)

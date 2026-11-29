@@ -32,7 +32,7 @@ public class UriReceiverActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        setShowWhenLocked(true);
         dispatch(getIntent());
     }
 
@@ -69,8 +69,7 @@ public class UriReceiverActivity extends Activity {
                 Intent serviceIntent = new Intent(this, UriCommandService.class);
                 serviceIntent.setData(uri);
                 serviceIntent.putExtra("fromQuickSettings", intent.getBooleanExtra("fromQuickSettings", false));
-                if (BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent);
-                else startService(serviceIntent);
+                startForegroundService(serviceIntent);
                 
                 Log.d(TAG, "✓ 已转发到UriCommandService");
             }

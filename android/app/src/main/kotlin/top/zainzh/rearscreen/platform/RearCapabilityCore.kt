@@ -388,11 +388,7 @@ private class PrivilegedRearSceneGateway(private val context: Context) : RearSce
         }
         if (request.component.packageName != expectedPackage || owner.transportPackageName != expectedPackage) return SceneError.INVALID_COMPONENT
         try {
-            val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                context.packageManager.getActivityInfo(request.component, PackageManager.ComponentInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION") context.packageManager.getActivityInfo(request.component, 0)
-            }
+            val info = context.packageManager.getActivityInfo(request.component, PackageManager.ComponentInfoFlags.of(0))
             // Scene Activities must use a dedicated standard task, never an existing affinity task.
             if (!SceneActivityLaunchPolicy.allows(info, request.component.packageName)) return SceneError.INVALID_COMPONENT
         } catch (_: PackageManager.NameNotFoundException) { return SceneError.INVALID_COMPONENT }

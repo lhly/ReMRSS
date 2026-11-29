@@ -20,7 +20,6 @@
     <string name="ui_notification_click_main_unavailable">無法在主屏開啟這則通知。</string>
     <string name="ui_notification_click_expired">這則通知已失效。</string>
     <string name="ui_notification_click_target_in_use">來源應用程式已有開啟的工作，未切換目前投放。</string>
-    <string name="ui_notification_click_rear_unsupported">目前裝置不支援在背屏開啟通知。</string>
     <string name="ui_notification_click_enable_service_confirm">要使用此點按行為，是否同時開啟背屏通知？</string>
     <string name="ui_notification_click_paused_access">暫不生效：需要通知讀取權限。</string>
     <string name="ui_notification_click_paused_service">暫不生效：背屏通知已關閉。</string>

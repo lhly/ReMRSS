@@ -18,7 +18,6 @@ public final class RearFreezeGuardProcess {
     private static final BlockingQueue<String> packageUpdates = new ArrayBlockingQueue<>(4);
 
     static String command(String... args) throws Exception {
-        if (android.os.Build.VERSION.SDK_INT < 33) throw new UnsupportedOperationException("Virtual casting requires Android 13");
         java.lang.Process process = new ProcessBuilder(args).redirectErrorStream(true).start();
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Thread reader = new Thread(() -> {
@@ -61,7 +60,6 @@ public final class RearFreezeGuardProcess {
         }
     }
     private static void run(String[] args) throws Exception {
-        if (android.os.Build.VERSION.SDK_INT < 33) throw new UnsupportedOperationException("Virtual casting requires Android 13");
         if (Process.myUid() != 2000 && Process.myUid() != 0) throw new SecurityException("Shell freeze guard only");
         if (args.length != 1) throw new IllegalArgumentException("A cast package is required");
         if ("--recover".equals(args[0])) { recover(); return; }

@@ -49,7 +49,7 @@ public class TaskService extends ITaskService.Stub {
     private final SystemMetricsReader systemMetrics = new SystemMetricsReader();
     @Override public String readSystemMetrics() { return systemMetrics.read(); }
     @Override public String readSystemWeather() {
-        return android.os.Build.VERSION.SDK_INT >= 26 ? SystemWeatherReader.read() : "{}";
+        return SystemWeatherReader.read();
     }
     private final RearInputProxy inputProxy = new RearInputProxy(this::isTaskOnDisplay);
     private final RearVirtualCast virtualCast = new RearVirtualCast(this, inputProxy);
@@ -126,7 +126,6 @@ public class TaskService extends ITaskService.Stub {
     }
 
     @Override public String getRearCastViewport() {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) throw new SecurityException("Virtual casting is unavailable");
         try { return RearCastGeometry.encode(RearCastGeometry.read()); }
         catch (Exception e) { throw new IllegalStateException("Rear safe area: " + e, e); }
     }
@@ -193,7 +192,7 @@ public class TaskService extends ITaskService.Stub {
 
     @Override public boolean stageLockedRearNotificationHost(int rearDisplay, int noticeTask,
             String ticket, ISceneTaskActionGate gate) {
-        if (!isHostApplicationCaller() || !BuildConfig.VIRTUAL_CAST_ENABLED || rearDisplay <= 0 || noticeTask <= 0
+        if (!isHostApplicationCaller() || rearDisplay <= 0 || noticeTask <= 0
                 || ticket == null || !ticket.matches("[a-f0-9-]{36}") || gate == null) return false;
         long caller = android.os.Binder.clearCallingIdentity();
         String component = new android.content.ComponentName(BuildConfig.APPLICATION_ID,

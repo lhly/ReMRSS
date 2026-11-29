@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_review_install_title">Install %1$s</string>
+    <string name="mod_review_update_title">Update %1$s</string>
+    <string name="mod_review_install_identity">%1$s · %2$s</string>
+    <string name="mod_review_versions">%1$s → %2$s</string>
+    <string name="mod_review_required">Needs: %1$s</string>
+    <string name="mod_review_required_changes">New requirements: %1$s</string>
+    <string name="mod_review_optional">Optional</string>
+    <string name="mod_review_optional_changes">New or changed access</string>
+    <string name="mod_review_optional_technical">Optional: %1$s</string>
+    <string name="mod_review_grant_changed">Previously allowed. Choose again.</string>
+    <string name="mod_review_revoked">After updating, this Mod loses access to: %1$s</string>
+    <string name="mod_review_rear_description">Open this Mod on the rear display.</string>
+    <string name="mod_review_show_details">View details</string>
+    <string name="mod_review_hide_details">Hide details</string>
+    <string name="mod_review_author">Author: %1$s</string>
+    <string name="mod_review_fingerprint">RSA fingerprint: %1$s</string>
+    <string name="mod_review_version_code">Build number: %1$d</string>
+    <string name="mod_review_permission_note">Declared Android permissions. Installing does not grant them.</string>
+    <string name="mod_review_cancel">Cancel</string>
+    <string name="mod_review_confirm_install">Confirm installation</string>
+    <string name="mod_review_update">Update</string>
+    <string name="mod_review_busy">Working…</string>
+    <string name="mod_review_battery">Read battery level</string>
+    <string name="mod_review_rear">Show on rear display</string>
+    <string name="mod_review_separator">", "</string>
+    <string name="mod_review_rear_info">Read rear display info</string>
+    <string name="mod_review_keep_visible">Keep the rear scene visible</string>
+    <string name="mod_review_full_region">Use the full rear display</string>
+    <string name="mod_review_orientation">Change rear content orientation</string>
+    <string name="mod_review_virtual_cast">Cast apps to the rear display</string>
+    <string name="mod_review_direct_cast">Cast apps directly to the rear display</string>
+    <string name="mod_review_metrics">Read device performance data</string>
+    <string name="mod_review_mod_data">Read and save local Mod data</string>
+    <string name="mod_review_mod_ui">Show a Mod interface</string>
+    <string name="mod_review_dialog">Show dialogs</string>
+    <string name="mod_review_actions">Run actions linked to this Mod</string>
+    <string name="mod_review_schedule">Refresh periodically while visible</string>
+    <string name="mod_review_clock">Read the current time</string>
+    <string name="mod_review_notifications">Post rear display notifications</string>
+    <string name="mod_review_other_capability">Other Mod capability</string>
+</resources>

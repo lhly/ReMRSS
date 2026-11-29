@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 import java.util.ArrayList;
@@ -34,7 +33,7 @@ final class PermissionChecks {
         }
     }
 
-    enum State { GRANTED, DENIED, NOT_CONNECTED, NOT_RUNNING, UNKNOWN, MANUAL, NOT_REQUIRED }
+    enum State { GRANTED, DENIED, NOT_CONNECTED, NOT_RUNNING, UNKNOWN, MANUAL }
 
     static State read(Context context, Item item) {
         try {
@@ -56,14 +55,13 @@ final class PermissionChecks {
                 case NOTIFICATIONS:
                     NotificationManager manager = context.getSystemService(NotificationManager.class);
                     if (manager == null) return State.UNKNOWN;
-                    return granted(manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33
-                            || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                            == PackageManager.PERMISSION_GRANTED));
+                    return granted(manager.areNotificationsEnabled()
+                            && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED);
                 case OVERLAY:
                     return granted(Settings.canDrawOverlays(context));
                 case INSTALL:
-                    return Build.VERSION.SDK_INT < 26 ? State.NOT_REQUIRED
-                            : granted(context.getPackageManager().canRequestPackageInstalls());
+                    return granted(context.getPackageManager().canRequestPackageInstalls());
                 case BATTERY:
                     PowerManager power = context.getSystemService(PowerManager.class);
                     return power == null ? State.UNKNOWN
@@ -79,15 +77,8 @@ final class PermissionChecks {
 
     static boolean listenerGranted(Context context) {
         ComponentName listener = new ComponentName(context, NotificationService.class);
-        if (Build.VERSION.SDK_INT >= 27) {
-            NotificationManager manager = context.getSystemService(NotificationManager.class);
-            return manager != null && manager.isNotificationListenerAccessGranted(listener);
-        }
-        String enabled = Settings.Secure.getString(context.getContentResolver(), "enabled_notification_listeners");
-        if (enabled != null) for (String name : enabled.split(":")) {
-            if (listener.equals(ComponentName.unflattenFromString(name))) return true;
-        }
-        return false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        return manager != null && manager.isNotificationListenerAccessGranted(listener);
     }
 
     private static State granted(boolean granted) { return granted ? State.GRANTED : State.DENIED; }
@@ -115,7 +106,6 @@ final class PermissionChecks {
             case NOT_CONNECTED: return R.string.privilege_not_connected;
             case NOT_RUNNING: return R.string.ui_permission_not_running;
             case MANUAL: return R.string.ui_permission_manual;
-            case NOT_REQUIRED: return R.string.ui_permission_not_required;
             default: return R.string.ui_permission_unknown;
         }
     }
@@ -139,20 +129,20 @@ final class PermissionChecks {
                 intents.add(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/")));
                 break;
             case LISTENER:
-                if (Build.VERSION.SDK_INT >= 30) intents.add(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                intents.add(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                         .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
                                 new ComponentName(context, NotificationService.class).flattenToString()));
                 intents.add(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 break;
             case NOTIFICATIONS:
-                if (Build.VERSION.SDK_INT >= 26) intents.add(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                intents.add(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                         .putExtra(Settings.EXTRA_APP_PACKAGE, pkg));
                 break;
             case OVERLAY:
                 intents.add(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri));
                 break;
             case INSTALL:
-                if (Build.VERSION.SDK_INT >= 26) intents.add(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri));
+                intents.add(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri));
                 break;
             case BATTERY:
                 intents.add(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));

@@ -4,7 +4,6 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.*;
 import android.net.Uri;
-import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -40,7 +39,7 @@ final class RearScreenshotPipeline {
         }
         Bitmap framed = null;
         try {
-            if (!options.shell) { save(context, service, raw, false); return Result.ORIGINAL; }
+            if (!options.shell) { save(context, raw, false); return Result.ORIGINAL; }
             try {
                 if (!RearShellRepository.cached(context, options.style, options.color)) progress.preparingShell();
                 try (RearShellRepository.Asset asset = loader.load(options.style, options.color)) {
@@ -48,17 +47,17 @@ final class RearScreenshotPipeline {
                 }
             } catch (Exception | OutOfMemoryError e) {
                 Log.w("RearScreenshot", "Shell unavailable; saving the original", e);
-                save(context, service, raw, false);
+                save(context, raw, false);
                 return Result.ORIGINAL_FALLBACK;
             }
             // If publishing the larger composite fails, also try to retain the smaller original.
-            try { save(context, service, framed, true); }
+            try { save(context, framed, true); }
             catch (Exception e) {
                 Log.w("RearScreenshot", "Shell export failed; saving the original", e);
-                save(context, service, raw, false); return Result.ORIGINAL_FALLBACK;
+                save(context, raw, false); return Result.ORIGINAL_FALLBACK;
             }
             if (!options.keepOriginal) return Result.SHELL;
-            try { save(context, service, raw, false); return Result.SHELL_AND_ORIGINAL; }
+            try { save(context, raw, false); return Result.SHELL_AND_ORIGINAL; }
             catch (Exception e) {
                 Log.w("RearScreenshot", "Composite saved but original export failed", e);
                 return Result.SHELL_ORIGINAL_FAILED;
@@ -84,19 +83,7 @@ final class RearScreenshotPipeline {
         } catch (Exception | OutOfMemoryError e) { if (result != null) result.recycle(); throw e; }
         finally { if (source != raw) source.recycle(); }
     }
-    static Uri save(Context context, ITaskService service, Bitmap bitmap, boolean shell) throws Exception {
-        if (Build.VERSION.SDK_INT < 29) {
-            File file = File.createTempFile("rear-screenshot-", ".png", context.getCacheDir());
-            try {
-                try (OutputStream output = new FileOutputStream(file)) {
-                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) throw new IOException("PNG encoding failed");
-                }
-                try (ParcelFileDescriptor source = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)) {
-                    if (!service.saveRearScreenshotLegacy(source)) throw new IOException("Screenshot save failed");
-                }
-                return Uri.EMPTY;
-            } finally { if (!file.delete()) Log.w("RearScreenshot", "Could not remove export cache"); }
-        }
+    static Uri save(Context context, Bitmap bitmap, boolean shell) throws Exception {
         String name = "RD_" + System.currentTimeMillis() + "_"
                 + UUID.randomUUID().toString().substring(0, 8) + (shell ? "_shell" : "") + ".png";
         Uri uri = publishPng(context, bitmap, name, SAVE_LOCATION);

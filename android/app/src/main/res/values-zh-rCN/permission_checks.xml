@@ -26,7 +26,6 @@
     <string name="ui_permission_not_running">Shizuku 未运行或未连接</string>
     <string name="ui_permission_unknown">暂时无法检测</string>
     <string name="ui_permission_manual">需手动检查</string>
-    <string name="ui_permission_not_required">当前系统无需单独授权</string>
     <string name="ui_permission_exempt">已豁免 Android 电池优化</string>
     <string name="ui_permission_not_exempt">未豁免 Android 电池优化</string>
     <string name="ui_permission_authorize">去授权</string>

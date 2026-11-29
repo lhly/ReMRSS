@@ -15,8 +15,7 @@ internal class ControlledCastRuntime private constructor(context: Context) {
 
     /** Capabilities are derived from the actual configured backend, never from requested mode alone. */
     fun modeAvailable(mode: CastMode): Boolean = when (mode) {
-        CastMode.VIRTUAL -> BuildConfig.VIRTUAL_CAST_ENABLED &&
-            TaskServiceManager.connectionStateName(taskServiceContext) == "READY"
+        CastMode.VIRTUAL -> TaskServiceManager.connectionStateName(taskServiceContext) == "READY"
         // Runtime support is available; each prepare still fails closed on any occupied/unknown rear owner.
         CastMode.DIRECT_PHYSICAL -> TaskServiceManager.connectionStateName(taskServiceContext) == "READY"
     }

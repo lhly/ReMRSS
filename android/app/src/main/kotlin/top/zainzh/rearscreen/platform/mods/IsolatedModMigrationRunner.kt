@@ -1,7 +1,6 @@
 package top.zainzh.rearscreen.platform.mods
 
 import android.content.Context
-import android.os.Build
 import org.json.JSONObject
 import top.zainzh.rearscreen.platform.runtime.IsolatedModRuntimeClient
 import java.util.concurrent.CountDownLatch
@@ -26,7 +25,6 @@ class IsolatedModMigrationRunner(context: Context) : ModMigrationRunner {
     internal var afterMigrationRequestForTesting: (() -> Unit)? = null
 
     override fun migrate(oldPackage: VerifiedModPackage, newPackage: VerifiedModPackage, model: ModPersistedModel): ModMigrationResult {
-        require(Build.VERSION.SDK_INT >= 29) { "dataVersion 迁移需要 Android API 29+ 隔离 runtime" }
         require(newPackage.runtime == ModRuntimeKind.QUICKJS && newPackage.reducerSource != null) { "dataVersion 变化需要新包提供纯 migrate 函数" }
         val done = CountDownLatch(1)
         val result = AtomicReference<ModMigrationResult?>()

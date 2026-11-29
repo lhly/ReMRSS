@@ -882,7 +882,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         SurfaceView view = new SurfaceView(this);
         candidateOutput = view; candidateHolder = view.getHolder();
         view.setAlpha(0f);
-        if (Build.VERSION.SDK_INT >= 34) view.setSurfaceLifecycle(SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT);
+        view.setSurfaceLifecycle(SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT);
         view.getHolder().addCallback(candidateSurfaceCallback);
         root.addView(view, Math.min(1, root.getChildCount()), new FrameLayout.LayoutParams(-1, -1));
         layoutCandidateOutput();
@@ -1307,10 +1307,9 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         PowerManager initialPower = getSystemService(PowerManager.class);
         primaryInteractive = initialPower != null && initialPower.isInteractive();
         primaryKeyguardLocked = getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
-        if (Build.VERSION.SDK_INT < 33) { finish(); return; }
         android.util.Log.i("VirtualRearHost", "Launch display=" + getDisplay().getDisplayId() + " rear=" + RearDisplay.id()
                 + " task=" + getIntent().getIntExtra("task", -1) + " stop=" + getIntent().getBooleanExtra("stop", false));
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED || getIntent().getBooleanExtra("stop", false)) {
+        if (getIntent().getBooleanExtra("stop", false)) {
             finish(); return;
         }
         if (getIntent().hasExtra(RearNotificationCastRequest.EXTRA)) {
@@ -1474,7 +1473,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         output = new SurfaceView(this);
         // Keep the producer alive while HyperOS temporarily puts its launcher in front on power-off.
-        if (Build.VERSION.SDK_INT >= 34) output.setSurfaceLifecycle(SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT);
+        output.setSurfaceLifecycle(SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT);
         output.getHolder().addCallback(this);
         root = new RearCastFrameLayout(this, this::updateCameraGapBattery);
         root.setBackgroundColor(android.graphics.Color.BLACK);

@@ -342,8 +342,7 @@ class SettingsComposeTest {
 
     @Test fun notificationTapModeKeepsLegacyChoicesAndPersistsRearChoice() {
         val prefs = NativePreferences(compose.activity)
-        org.junit.Assume.assumeTrue(BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33
-            && PermissionChecks.listenerGranted(compose.activity) && prefs.getBoolean("notification_service_enabled"))
+        org.junit.Assume.assumeTrue(PermissionChecks.listenerGranted(compose.activity) && prefs.getBoolean("notification_service_enabled"))
         compose.waitUntil(10_000) { compose.activity.isTaskServiceReady() }
         val saved = compose.activity.getSharedPreferences("mrss_settings", android.content.Context.MODE_PRIVATE)
         val savedAction = saved.getString(NotificationTapAction.PREF, null)
@@ -452,7 +451,6 @@ class SettingsComposeTest {
     }
 
     @Test fun choosingANotificationOpenActionWithoutAccessDoesNotReplaceTheSavedChoice() {
-        org.junit.Assume.assumeTrue(BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33)
         org.junit.Assume.assumeFalse(PermissionChecks.listenerGranted(compose.activity))
         val prefs = NativePreferences(compose.activity)
         val saved = compose.activity.getSharedPreferences("mrss_settings", android.content.Context.MODE_PRIVATE)

@@ -5,7 +5,6 @@ import android.app.ActivityOptions;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
-import android.os.Build;
 import android.view.Display;
 
 /** Keep the existing source-app entry for "open on main", regardless of notification presentation. */
@@ -17,7 +16,7 @@ final class NotificationMainLaunch {
         Intent launch = host.getPackageManager().getLaunchIntentForPackage(packageName);
         if (launch == null) return false;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        if (Build.VERSION.SDK_INT >= 26) try {
+        try {
             ActivityOptions options = ActivityOptions.makeBasic().setLaunchDisplayId(Display.DEFAULT_DISPLAY);
             host.startActivity(launch, options.toBundle());
             return true;

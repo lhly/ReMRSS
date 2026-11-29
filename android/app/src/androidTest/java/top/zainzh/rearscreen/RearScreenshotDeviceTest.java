@@ -53,7 +53,7 @@ public class RearScreenshotDeviceTest {
                                 assertTrue(framed.hasAlpha());
                                 artifact(color+"-"+style+"-"+rotation,framed);
                                 if(rotation==0&&"LG".equals(color)&&"full".equals(style)){
-                                    Uri saved=RearScreenshotPipeline.save(context,api[0],framed,true);
+                                    Uri saved=RearScreenshotPipeline.save(context,framed,true);
                                     try(InputStream in=context.getContentResolver().openInputStream(saved)){
                                         Bitmap read=BitmapFactory.decodeStream(in);assertNotNull(read);assertEquals(1210,read.getWidth());assertEquals(2510,read.getHeight());read.recycle();
                                     }finally{context.getContentResolver().delete(saved,null,null);}

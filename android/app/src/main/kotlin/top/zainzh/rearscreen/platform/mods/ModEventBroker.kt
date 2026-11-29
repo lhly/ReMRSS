@@ -1,7 +1,6 @@
 package top.zainzh.rearscreen.platform.mods
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -582,10 +581,6 @@ class ModEventBroker(
     }
 
     private fun bindRuntime(slot: Slot) {
-        if (Build.VERSION.SDK_INT < 29) {
-            failSlot(slot, "E_UNSUPPORTED", "含逻辑 Mod 需要 Android API 29 或更高版本")
-            return
-        }
         try {
             val client = IsolatedModRuntimeClient.bind(appContext, slot.epoch, runtimeCallbacks, object : IsolatedModRuntimeClient.Listener {
                 override fun onConnected(epoch: Long) {

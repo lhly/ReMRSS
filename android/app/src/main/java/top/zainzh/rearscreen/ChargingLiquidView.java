@@ -20,7 +20,6 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.hardware.display.DisplayManager;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -88,10 +87,8 @@ public class ChargingLiquidView extends View implements SensorEventListener {
             gravity = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);
             if (gravity == null) gravity = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            try { glass = new ChargingGlassRenderer(); }
-            catch (RuntimeException failure) { android.util.Log.w("ChargingLiquidView", "Glass material unavailable; using compatible renderer", failure); }
-        }
+        try { glass = new ChargingGlassRenderer(); }
+        catch (RuntimeException failure) { android.util.Log.w("ChargingLiquidView", "Glass material unavailable; using compatible renderer", failure); }
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         readMotionScale();
     }

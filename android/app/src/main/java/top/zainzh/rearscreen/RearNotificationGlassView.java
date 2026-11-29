@@ -8,7 +8,6 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.os.Build;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -43,7 +42,7 @@ public final class RearNotificationGlassView extends View {
         background = getContext().getColor(R.color.remrss_background);
         surface = getContext().getColor(R.color.remrss_surface);
         setVisibility(oled ? INVISIBLE : VISIBLE);
-        if (!oled && renderer == null && !rendererUnavailable && Build.VERSION.SDK_INT >= 33) {
+        if (!oled && renderer == null && !rendererUnavailable) {
             try { renderer = new NotificationGlassRenderer(); }
             catch (RuntimeException failure) { useCompatibleMaterial(failure); }
         }

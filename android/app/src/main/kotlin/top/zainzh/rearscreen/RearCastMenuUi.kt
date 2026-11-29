@@ -113,7 +113,7 @@ class RearCastMenuUi(activity: ComponentActivity, exit: Runnable, left: Runnable
         val wasVisible = view.visibility == View.VISIBLE
         content.animate().cancel()
         val distance = minOf(view.width.toFloat(), 228 * view.resources.displayMetrics.density)
-        val animate = (android.os.Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()) && view.isAttachedToWindow
+        val animate = ValueAnimator.areAnimatorsEnabled() && view.isAttachedToWindow
         if (!open) {
             val now = android.os.SystemClock.uptimeMillis()
             val cancel = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0)

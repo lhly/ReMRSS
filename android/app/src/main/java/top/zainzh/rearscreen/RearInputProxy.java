@@ -86,8 +86,7 @@ final class RearInputProxy {
         Session next = null;
         boolean occupiedOwner = false;
         try {
-            if (!BuildConfig.VIRTUAL_CAST_ENABLED && !BuildConfig.INPUT_PROXY_PROTOTYPE) throw new IllegalStateException("Rear input relay is unavailable");
-            RearCastViewport.validateContentRotation(contentRotation);
+                RearCastViewport.validateContentRotation(contentRotation);
             if (display < 1 || owner == null || !owner.isBinderAlive() || task < 0 || !guard.allowed(task, display)) throw new IllegalStateException("Rear task/owner unavailable");
             File file = new File(path).getCanonicalFile();
             if (!isInstalledReader(file, BuildConfig.APPLICATION_ID, file.canExecute()))

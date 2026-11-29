@@ -31,7 +31,6 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 
 import java.util.List;
-import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -179,12 +178,10 @@ public class RearScreenKeeperService extends Service implements SensorEventListe
                     && !"ACCEPTED_B".equals(replacement.getPhase());
             if (!exactOwner && !exactJournal) return;
             String replacementToken = exactJournal ? replacement.getToken() : null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
-                        context.getString(R.string.notif_kernel_service), NotificationManager.IMPORTANCE_LOW);
-                channel.setShowBadge(false);
-                context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
-            }
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
+                    context.getString(R.string.notif_kernel_service), NotificationManager.IMPORTANCE_LOW);
+            channel.setShowBadge(false);
+            context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
             Intent retry = new Intent(context, RearScreenKeeperService.class)
                     .setAction("ACTION_RETURN_TO_MAIN")
                     .setData(android.net.Uri.parse("remrss://controlled-return/" + expectedTask
@@ -251,15 +248,6 @@ public class RearScreenKeeperService extends Service implements SensorEventListe
                 inputProxySession = new RearInputProxySession(this, taskService, task);
             } catch (RuntimeException e) { Log.w(TAG, "Invalid proxy cast task", e); }
         }
-    }
-    public static void refreshInputProxyPreference() {
-        RearScreenKeeperService s = instance;
-        if (s != null && s.handler != null) s.handler.post(() -> {
-            if (s.virtualSessionId == null && s.hasExclusiveDisplayLease()) return;
-            s.stopRearScreenWakeup();
-            s.startInputProxy();
-            s.startRearScreenWakeup();
-        });
     }
 
     // V12.3: 初始杀进程策略 - 只杀1次，不持续监控
@@ -406,7 +394,7 @@ public class RearScreenKeeperService extends Service implements SensorEventListe
             // A new cast must not inherit an old animation's pause.
             monitoringPaused = false;
         }
-        if (BuildConfig.VIRTUAL_CAST_ENABLED && (virtualSessionId != null || requestedSession != null)) {
+        if (virtualSessionId != null || requestedSession != null) {
             if ("ACTION_RETURN_TO_MAIN".equals(intent == null ? null : intent.getAction())) {
                 // A cold stale PendingIntent must never enter legacy global launcher restoration.
                 if (virtualSessionId == null) {
@@ -1018,21 +1006,18 @@ public class RearScreenKeeperService extends Service implements SensorEventListe
      * 创建通知渠道（Android 8.0+必需）
      */
     private void createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    getString(R.string.notif_kernel_service),
-                    NotificationManager.IMPORTANCE_LOW // 低重要性，减少干扰
-            );
-            channel.setDescription("com.xiaomi.subscreencenter.SubScreenLauncher真是高高在上呢");
-            channel.setShowBadge(false); // 不显示角标
-            channel.enableLights(false); // 不闪烁LED
-            channel.enableVibration(false); // 不振动
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.notif_kernel_service),
+                NotificationManager.IMPORTANCE_LOW // 低重要性，减少干扰
+        );
+        channel.setDescription("com.xiaomi.subscreencenter.SubScreenLauncher真是高高在上呢");
+        channel.setShowBadge(false); // 不显示角标
+        channel.enableLights(false); // 不闪烁LED
+        channel.enableVibration(false); // 不振动
 
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(channel);
-
-        }
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(channel);
     }
 
     /**
@@ -1057,16 +1042,14 @@ public class RearScreenKeeperService extends Service implements SensorEventListe
      */
     public static Notification createServiceNotification(Context context) {
         // 创建通知渠道
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.notif_kernel_service),
-                    NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("com.xiaomi.subscreencenter.SubScreenLauncher真是高高在上呢");
-            NotificationManager manager = context.getSystemService(NotificationManager.class);
-            if (manager != null) {
-                manager.createNotificationChannel(channel);
-            }
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.notif_kernel_service),
+                NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("com.xiaomi.subscreencenter.SubScreenLauncher真是高高在上呢");
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.createNotificationChannel(channel);
         }
 
         return new NotificationCompat.Builder(context, CHANNEL_ID)

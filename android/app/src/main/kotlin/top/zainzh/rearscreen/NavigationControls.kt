@@ -1,6 +1,5 @@
 package top.zainzh.rearscreen
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -78,17 +77,7 @@ private object SolidNavigationMaterial : NavigationMaterial {
     navigation: @Composable BoxScope.() -> Unit,
     foreground: @Composable BoxScope.() -> Unit,
 ) {
-    if (Build.VERSION.SDK_INT >= 33) {
-        BlurredNavigationFrame(modifier, content, navigation, foreground)
-    } else {
-        CompositionLocalProvider(LocalNavigationMaterial provides SolidNavigationMaterial) {
-            Box(modifier) {
-                content(Modifier)
-                navigation()
-                foreground()
-            }
-        }
-    }
+    BlurredNavigationFrame(modifier, content, navigation, foreground)
 }
 
 /** Observes presses without consuming the click, drag, or accessibility action. */

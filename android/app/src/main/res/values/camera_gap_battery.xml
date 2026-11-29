@@ -1,5 +1,4 @@
 <resources>
-    <string name="camera_area_section_title">镜头区域信息</string>
     <string name="camera_gap_battery_title">摄像头间电量</string>
     <string name="camera_gap_battery_summary">避开摄像头投放时，在双摄间显示电量条和百分比。</string>
     <string name="camera_gap_battery_unavailable">当前机型暂未适配摄像头间电量显示。</string>

@@ -277,8 +277,7 @@ public final class ControlledPhysicalCastOperations {
                             .putExtra("controlledPhysicalIdentity", rearIdentity);
                     ComponentName started;
                     try {
-                        started = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                                ? app.startForegroundService(intent) : app.startService(intent);
+                        started = app.startForegroundService(intent);
                     } catch (Exception startFailure) {
                         boolean cancelled = LegacyDisplayOccupancy.clearPhysicalKeeperStartPending(
                                 app, packageTask, rearDisplayId, rearIdentity, generation[0]);
@@ -971,8 +970,7 @@ public final class ControlledPhysicalCastOperations {
                 .putExtra("controlledPhysicalOwner", true).putExtra("controlledPhysicalDisplayId", display)
                 .putExtra("controlledPhysicalIdentity", identity);
         ComponentName started;
-        try { started = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? app.startForegroundService(intent) : app.startService(intent); }
+        try { started = app.startForegroundService(intent); }
         catch (Exception failure) {
             boolean cancelled = LegacyDisplayOccupancy.clearPhysicalKeeperStartPending(app, packageTask, display, identity, generation);
             return !cancelled && LegacyDisplayOccupancy.physicalKeeperStartClaimed(app, packageTask, display, identity, generation);
@@ -2166,8 +2164,7 @@ public final class ControlledPhysicalCastOperations {
                     .putExtra("lastMovedTask", newPackage + ":" + newTask)
                     .putExtra("keepScreenOnEnabled", context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                             .getBoolean("flutter.keep_screen_on_enabled", true));
-            ComponentName started = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? context.startForegroundService(keeper) : context.startService(keeper);
+            ComponentName started = context.startForegroundService(keeper);
             if (started == null || !RearScreenKeeperService.awaitVirtualSessionClaim(virtualSessionId, 1500L)
                     || !authorized.getAsBoolean()) return false;
             boolean ownerTransferred = LegacyDisplayOccupancy.clearPhysicalOwnerForVirtualReplacement(context, token);

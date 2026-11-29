@@ -45,7 +45,6 @@
     <string name="tutorial_tile_added">已將「%1$s」加入控制中心</string>
     <string name="tutorial_tile_already_added">控制中心已有「%1$s」快捷開關</string>
     <string name="tutorial_tile_add_failed">暫時無法加入「%1$s」，請在控制中心編輯快捷開關並手動加入</string>
-    <string name="tutorial_tile_needs_shizuku">請先啟動 Shizuku 並授權 映橋，再點選加入；也可在控制中心手動加入快捷開關</string>
     <string name="tutorial_expanded">已展開</string>
     <string name="tutorial_collapsed">已收起</string>
 </resources>

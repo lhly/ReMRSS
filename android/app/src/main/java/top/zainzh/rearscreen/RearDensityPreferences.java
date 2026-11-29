@@ -14,10 +14,10 @@ public final class RearDensityPreferences {
     static String key(String packageName) { return "enabled:" + VirtualCastRequest.packageName(packageName); }
     static String dpiKey(String packageName) { return "dpi:" + VirtualCastRequest.packageName(packageName); }
     public static boolean enabled(Context context, String packageName) {
-        return BuildConfig.VIRTUAL_CAST_ENABLED && preferences(context).getBoolean(key(packageName), false);
+        return preferences(context).getBoolean(key(packageName), false);
     }
     public static void setEnabled(Context context, String packageName, boolean enabled) {
-        if (BuildConfig.VIRTUAL_CAST_ENABLED) preferences(context).edit().putBoolean(key(packageName), enabled).apply();
+        preferences(context).edit().putBoolean(key(packageName), enabled).apply();
     }
     /** Updates only the explicitly supplied apps in one preferences transaction. */
     public static void setAllEnabled(Context context, Collection<String> packageNames, boolean enabled) {
@@ -35,7 +35,7 @@ public final class RearDensityPreferences {
         if (packageNames == null) throw new IllegalArgumentException("App package list is required");
         Set<String> normalized = new LinkedHashSet<>();
         for (String packageName : packageNames) normalized.add(VirtualCastRequest.packageName(packageName));
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED || normalized.isEmpty()) return;
+        if (normalized.isEmpty()) return;
         SharedPreferences.Editor editor = preferences(context).edit();
         for (String packageName : normalized) update.accept(editor, packageName);
         if (!editor.commit()) throw new IllegalStateException("Unable to save density compatibility choices");
@@ -53,7 +53,6 @@ public final class RearDensityPreferences {
     public static void setLayoutDensity(Context context, String packageName, int value) {
         if (value != 0 && (value < 72 || value > 640)) throw new IllegalArgumentException("Invalid layout density");
         String key = dpiKey(packageName);
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) return;
         SharedPreferences.Editor edit = preferences(context).edit();
         if (value == 0) edit.remove(key); else edit.putInt(key, value);
         edit.apply();

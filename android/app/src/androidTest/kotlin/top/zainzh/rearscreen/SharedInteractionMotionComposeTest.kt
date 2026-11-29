@@ -31,7 +31,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -162,7 +161,6 @@ class SharedInteractionMotionComposeTest {
 
     @Test
     fun settingsRevealReversesAtItsCurrentHeightAndBlocksTheExitingDpiControl() {
-        assumeTrue("the virtual/physical cast mode controls this shared reveal", BuildConfig.VIRTUAL_CAST_ENABLED)
         val preferences = RearCastMode.preferences(compose.activity)
         val prior = preferences.getBoolean(RearCastMode.VIRTUAL, true)
         try {
@@ -231,7 +229,6 @@ class SharedInteractionMotionComposeTest {
 
     @Test
     fun settingsRevealCompletesImmediatelyWhenAnimatorScaleIsZero() {
-        assumeTrue("the virtual/physical cast mode controls this shared reveal", BuildConfig.VIRTUAL_CAST_ENABLED)
         val preferences = RearCastMode.preferences(compose.activity)
         val priorMode = preferences.getBoolean(RearCastMode.VIRTUAL, true)
         val scaleKey = Settings.Global.ANIMATOR_DURATION_SCALE

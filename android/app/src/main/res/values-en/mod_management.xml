@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_tab_installed">Installed</string>
+    <string name="mod_tab_community">Community</string>
+    <string name="mod_import_zip">Import ZIP</string>
+    <string name="mod_list_empty">No Mods installed</string>
+    <string name="mod_list_unavailable">Could not load installed Mods.</string>
+    <string name="mod_list_scene_missing">Rear display permission needed</string>
+    <string name="mod_list_scene_grant">Grant permission</string>
+    <string name="mod_import_invalid">Could not import this Mod. Check the ZIP file and try again.</string>
+    <string name="mod_installed_feedback">Installed %1$s</string>
+    <string name="mod_updated_feedback">Updated %1$s</string>
+    <string name="mod_updated_cleanup_unconfirmed">Updated %1$s, but the previous display session could not be confirmed closed.</string>
+    <string name="mod_disable_cleanup_unconfirmed">Mod disabled, but its display session could not be confirmed closed.</string>
+    <string name="mod_grant_cleanup_unconfirmed">Permission revoked, but the display session could not be confirmed closed.</string>
+    <string name="mod_uninstalled_feedback">Uninstalled %1$s</string>
+    <string name="mod_scene_request_sent">Display request sent</string>
+    <string name="mod_preview_title">Preview</string>
+    <string name="mod_preview_notice">Buttons do not run real actions in preview, and settings are not saved.</string>
+    <string name="mod_preview_action_unavailable">This action is unavailable in preview.</string>
+</resources>

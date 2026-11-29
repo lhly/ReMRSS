@@ -45,7 +45,6 @@
     <string name="tutorial_tile_added">%1$s added to Quick Settings</string>
     <string name="tutorial_tile_already_added">%1$s is already in Quick Settings</string>
     <string name="tutorial_tile_add_failed">Could not add %1$s. Edit Quick Settings to add it manually.</string>
-    <string name="tutorial_tile_needs_shizuku">Start Shizuku and authorize Yingqiao before adding tiles, or add them manually in Quick Settings.</string>
     <string name="tutorial_expanded">Expanded</string>
     <string name="tutorial_collapsed">Collapsed</string>
 </resources>

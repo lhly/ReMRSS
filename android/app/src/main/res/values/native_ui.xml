@@ -20,7 +20,6 @@
     <string name="ui_notification_click_main_unavailable">Could not open this notification on the main screen.</string>
     <string name="ui_notification_click_expired">This notification is no longer available.</string>
     <string name="ui_notification_click_target_in_use">The source app is already running. The current cast was not changed.</string>
-    <string name="ui_notification_click_rear_unsupported">This device does not support opening notifications on the rear screen.</string>
     <string name="ui_notification_click_enable_service_confirm">Turn on rear notifications to use this tap action?</string>
     <string name="ui_notification_click_paused_access">Paused: notification access is required.</string>
     <string name="ui_notification_click_paused_service">Paused: rear notifications are off.</string>

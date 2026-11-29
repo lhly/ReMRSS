@@ -6,5 +6,4 @@
     <string name="rear_cast_mode_next">当前投放不变，停止并重新投放后生效。</string>
     <string name="rear_density_title">应用布局适配</string>
     <string name="rear_density_summary">两侧留空、文字不全？可按应用开启。</string>
-    <string name="rear_cast_unavailable">当前系统不支持虚拟投放，可使用直接投放。</string>
 </resources>

@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Build
 import android.content.pm.LauncherApps
 
 /** Converts provider output into a small, versioned descriptor instead of persisting an Intent/Parcelable. */
@@ -86,14 +85,9 @@ internal object ActionTargetPolicy {
         return ParsedShortcut(label, component, action, data, categories, extras)
     }
 
-    @Suppress("DEPRECATION")
-    private fun getPinItemRequest(result: Intent): LauncherApps.PinItemRequest? {
-        if (Build.VERSION.SDK_INT < 26) return null
-        return runCatching {
-        if (Build.VERSION.SDK_INT >= 33) result.getParcelableExtra(LauncherApps.EXTRA_PIN_ITEM_REQUEST, LauncherApps.PinItemRequest::class.java)
-        else result.getParcelableExtra(LauncherApps.EXTRA_PIN_ITEM_REQUEST) as? LauncherApps.PinItemRequest
-        }.getOrNull()
-    }
+    private fun getPinItemRequest(result: Intent): LauncherApps.PinItemRequest? = runCatching {
+        result.getParcelableExtra(LauncherApps.EXTRA_PIN_ITEM_REQUEST, LauncherApps.PinItemRequest::class.java)
+    }.getOrNull()
 
     fun parseSelectedLauncher(selected: Intent): ParsedShortcut? = runCatching {
         val component = selected.component ?: return null

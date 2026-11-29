@@ -75,7 +75,7 @@ public class RearScreenshotTest {
     }
     @Test public void publishCreatesReadableOwnedPngAndFailedWriteLeavesNoRow() throws Exception {
         Bitmap b = pattern();
-        Uri uri = RearScreenshotPipeline.save(context,null,b,true);
+        Uri uri = RearScreenshotPipeline.save(context,b,true);
         try (Cursor c=context.getContentResolver().query(uri,new String[]{"is_pending","mime_type","relative_path"},null,null,null)) {
             assertNotNull(c); assertTrue(c.moveToFirst()); assertEquals(0,c.getInt(0)); assertEquals("image/png",c.getString(1));
             assertEquals("Pictures/RearDisplay/",c.getString(2));
@@ -84,7 +84,7 @@ public class RearScreenshotTest {
             Bitmap read=BitmapFactory.decodeStream(input); assertNotNull(read); assertEquals(Color.MAGENTA,read.getPixel(1,1));read.recycle();
         }
         b.recycle(); Set<Uri> saved=media();
-        try { RearScreenshotPipeline.save(context,null,b,true); fail("Recycled bitmap exported"); }
+        try { RearScreenshotPipeline.save(context,b,true); fail("Recycled bitmap exported"); }
         catch(Exception expected) { }
         assertEquals(saved,media());
     }

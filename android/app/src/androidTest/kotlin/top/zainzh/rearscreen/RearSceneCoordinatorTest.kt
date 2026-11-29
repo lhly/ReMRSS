@@ -902,11 +902,11 @@ class RearSceneCoordinatorTest {
         val gateway = FakeGateway(component)
         val callbacks = java.util.ArrayDeque<Runnable>()
         lateinit var coordinator: RearSceneCoordinator
-        lateinit var gate: ScenePresentationGate
+        lateinit var gate: RearScenePresentationGate
         val observer = object : SceneObserver {
             override fun onSceneEvent(sessionId: String, generation: Long, event: SceneEvent) {
                 if (event !is SceneEvent.VisibilityChanged && event !is SceneEvent.Restored && event !is SceneEvent.Suspended) return
-                coordinator.queryScenePresentation(owner, sessionId, generation)?.let(gate::apply)
+                coordinator.queryScenePresentation(owner, sessionId, generation)?.let { gate.apply(it.toSdkPresentation()) }
             }
         }
         coordinator = RearSceneCoordinator(
@@ -925,7 +925,7 @@ class RearSceneCoordinatorTest {
         }
 
         val handle = (coordinator.openScene(owner, SceneRequest(component, keepVisible = true), UserActivationToken("confirmed"), observer) as SceneOpenResult.Accepted).handle
-        gate = ScenePresentationGate(handle.sessionId, handle.generation)
+        gate = RearScenePresentationGate(handle.sessionId, handle.generation)
         assertTrue(coordinator.reportSceneWindowReady(owner, handle.launchTicket, SceneWindowReport(component, 42, viewport(1))).success)
         drainCallbacks()
         assertTrue(coordinator.reportSceneVisibility(owner, handle.sessionId, handle.generation, true).success)
@@ -935,9 +935,9 @@ class RearSceneCoordinatorTest {
         drainCallbacks() // Consumer sees current near/black snapshot first.
         assertFalse(gate.visible())
         assertTrue(coordinator.reportSceneVisibility(owner, handle.sessionId, handle.generation, false).success)
-        coordinator.queryScenePresentation(owner, handle.sessionId, handle.generation)?.let(gate::apply)
+        coordinator.queryScenePresentation(owner, handle.sessionId, handle.generation)?.let { gate.apply(it.toSdkPresentation()) }
         assertTrue(coordinator.reportSceneVisibility(owner, handle.sessionId, handle.generation, true).success)
-        coordinator.queryScenePresentation(owner, handle.sessionId, handle.generation)?.let(gate::apply)
+        coordinator.queryScenePresentation(owner, handle.sessionId, handle.generation)?.let { gate.apply(it.toSdkPresentation()) }
         assertFalse("raw stop/start reports remain hidden while Core still owns the near cover", gate.visible())
 
         delayedFarCallbacks.forEach(Runnable::run)
@@ -952,15 +952,18 @@ class RearSceneCoordinatorTest {
     }
 
     @Test fun scenePresentationGateAcceptsIdempotentSameRevisionAfterWindowRestart() {
-        val gate = ScenePresentationGate("session", 3L)
-        val visible = ScenePresentationSnapshot("session", 3L, 8L, true, null)
+        val gate = RearScenePresentationGate("session", 3L)
+        val visible = RearScenePresentation("session", 3L, 8L, true, null)
         assertTrue(gate.apply(visible))
-        assertFalse(gate.apply(visible.copy(revision = 7L, visible = false, hiddenReason = SceneSuspendReason.COVERED)))
+        assertFalse(gate.apply(visible.copy(revision = 7L, visible = false, hiddenReason = SceneSuspendReason.COVERED.name)))
         assertTrue("a restarted local surface may reapply unchanged Core state", gate.apply(visible))
-        assertFalse("same revision cannot convey conflicting state", gate.apply(visible.copy(visible = false, hiddenReason = SceneSuspendReason.COVERED)))
+        assertFalse("same revision cannot convey conflicting state", gate.apply(visible.copy(visible = false, hiddenReason = SceneSuspendReason.COVERED.name)))
         assertTrue(gate.visible())
         assertEquals(8L, gate.revision())
     }
+
+    private fun ScenePresentationSnapshot.toSdkPresentation() =
+        RearScenePresentation(sessionId, generation, revision, visible, hiddenReason?.name)
 
     @Test fun nearCoverBlackSuspendsAndFarRestoresSameKeepVisibleLeaseWithoutReopeningTask() {
         val gateway = FakeGateway(component)

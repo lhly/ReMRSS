@@ -12,7 +12,7 @@ final class RearAnimationDisplay {
     static void prepare(ITaskService service, RearAnimationManager.Session session, String ownPackage) throws Exception {
         int rearDisplayId = RearDisplay.requireId();
         String foreground = service.getForegroundAppOnDisplay(rearDisplayId);
-        if (foreground != null && (!foreground.startsWith(ownPackage + ":") || RearInfoSession.owns(foreground, ownPackage))
+        if (foreground != null && !foreground.startsWith(ownPackage + ":")
                 && !foreground.startsWith("com.xiaomi.subscreencenter:")
                 && !foreground.startsWith("com.xiaomi.mirror:")) {
             try { session.rearTaskId = Integer.parseInt(foreground.substring(foreground.lastIndexOf(':') + 1)); }

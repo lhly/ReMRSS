@@ -29,7 +29,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
@@ -228,9 +227,7 @@ public class ScreenRecordService extends Service {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ?
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY :
-                WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         );
@@ -240,7 +237,7 @@ public class ScreenRecordService extends Service {
         params.y = dp(80);
         
         Log.d(TAG, "→ 参数设置完成，准备添加视图");
-        Log.d(TAG, "  TYPE: " + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? "TYPE_APPLICATION_OVERLAY" : "TYPE_PHONE"));
+        Log.d(TAG, "  TYPE: TYPE_APPLICATION_OVERLAY");
         
         try {
             windowManager.addView(floatingView, params);

@@ -58,7 +58,6 @@ final class RearVirtualCast {
                               String component, IBinder owner, IRearGestureListener gestures, String viewport,
                               boolean compatibility, int rotation, boolean full,
                               ISceneTaskActionGate targetActionGate) throws Exception {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) throw new SecurityException("Virtual casting is unavailable");
         Session a = current;
         if (a == null || previousId == null || !a.id.equals(previousId) || a.generation != previousGeneration
                 || a.closed || a.task != previousTask
@@ -109,7 +108,7 @@ final class RearVirtualCast {
             String reader, int host, int density, String packageName, IBinder owner, IRearGestureListener gestures,
             String viewport, boolean compatibility, int rotation, boolean full, IRearNotificationTarget action,
             boolean locked, boolean homeOnly, ISceneTaskActionGate gate) throws Exception {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED || action == null || !action.asBinder().isBinderAlive()
+        if (action == null || !action.asBinder().isBinderAlive()
                 || gate == null || (homeOnly && !locked))
             throw new SecurityException("Invalid notification replacement");
         String sourcePackage = VirtualCastRequest.packageName(packageName);
@@ -407,7 +406,6 @@ final class RearVirtualCast {
 
     private String renderPlanForPackage(String pkg, int density, boolean compatibility, boolean full,
             int task, String component) throws Exception {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) throw new SecurityException("Virtual casting is unavailable");
         VirtualCastRequest.packageName(pkg);
         VirtualCastRequest.density(Integer.toString(density));
         int source = RearCastGeometry.displayDensity(0);
@@ -467,7 +465,6 @@ final class RearVirtualCast {
             boolean compatibility, int rotation, boolean full, ISceneTaskActionGate wallpaperLaunchGate,
             NotificationTarget notificationTarget) throws Exception {
         boolean disposableWallpaperCast = wallpaperLaunchGate != null;
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) throw new SecurityException("Virtual casting is unavailable");
         if (replacement != null || controlledStartInProgress != null) throw new IllegalStateException("replacement_in_progress");
         RearCastViewport.validateContentRotation(rotation);
         VirtualCastRequest.density(Integer.toString(density));
@@ -594,7 +591,6 @@ final class RearVirtualCast {
             int expectedRearDisplayId, String expectedRearIdentity, String operationId,
             long ownerGeneration, String ownerIdentity, ISceneTaskActionGate actionGate,
             boolean deferLauncherRestore, IPhysicalCastReaderLifecycle readerLifecycle) throws Exception {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) throw new SecurityException("Virtual casting is unavailable");
         if (deferLauncherRestore && readerLifecycle == null)
             throw new IllegalArgumentException("physical_reader_lifecycle_required");
         synchronized (this) {

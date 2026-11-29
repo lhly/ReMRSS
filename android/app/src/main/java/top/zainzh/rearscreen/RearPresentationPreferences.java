@@ -14,7 +14,6 @@ public final class RearPresentationPreferences {
     static SharedPreferences preferences(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     private static String key(String field, String packageName) { return field + ":" + VirtualCastRequest.packageName(packageName); }
     public static Selection read(Context context, String packageName) {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) return new Selection(null, false);
         SharedPreferences p = preferences(context);
         int rotation = p.getInt(key("rotation", packageName), -1);
         // A saved 0° is a deliberate landscape override, not the absence of a setting.
@@ -22,11 +21,10 @@ public final class RearPresentationPreferences {
                 p.getBoolean(key("full", packageName), false));
     }
     public static void saveRotation(Context context, String packageName, int rotation) {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) return;
         RearCastViewport.validateContentRotation(rotation);
         preferences(context).edit().putInt(key("rotation", packageName), rotation).apply();
     }
     public static void saveViewport(Context context, String packageName, boolean full) {
-        if (BuildConfig.VIRTUAL_CAST_ENABLED) preferences(context).edit().putBoolean(key("full", packageName), full).apply();
+        preferences(context).edit().putBoolean(key("full", packageName), full).apply();
     }
 }

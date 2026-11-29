@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-import android.os.Build;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -48,7 +47,7 @@ final class UpdateApkVerifier {
             throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.PACKAGE);
         }
         PackageManager manager = context.getPackageManager();
-        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        int flags = PackageManager.GET_SIGNING_CERTIFICATES;
         PackageInfo archive;
         try { archive = manager.getPackageArchiveInfo(file.getAbsolutePath(), flags); }
         catch (RuntimeException invalid) { throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.PACKAGE); }
@@ -64,8 +63,8 @@ final class UpdateApkVerifier {
     static void verifyIdentity(PackageInfo archive, PackageInfo installed, UpdatePackage update) throws IOException {
         if (archive == null || !update.packageName.equals(archive.packageName)
                 || !update.packageName.equals(installed.packageName)) throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.PACKAGE);
-        long code = Build.VERSION.SDK_INT >= 28 ? archive.getLongVersionCode() : archive.versionCode;
-        long current = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
+        long code = archive.getLongVersionCode();
+        long current = installed.getLongVersionCode();
         if (code != update.versionCode || !update.versionName.equals(archive.versionName) || code <= current) {
             throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.VERSION);
         }
@@ -75,12 +74,9 @@ final class UpdateApkVerifier {
 
     @SuppressWarnings("deprecation")
     private static Set<String> signatures(PackageInfo info) {
-        Signature[] signatures;
-        if (Build.VERSION.SDK_INT >= 28) {
-            if (info.signingInfo == null) return java.util.Collections.emptySet();
-            signatures = info.signingInfo.hasMultipleSigners() ? info.signingInfo.getApkContentsSigners()
-                    : info.signingInfo.getSigningCertificateHistory();
-        } else signatures = info.signatures;
+        if (info.signingInfo == null) return java.util.Collections.emptySet();
+        Signature[] signatures = info.signingInfo.hasMultipleSigners() ? info.signingInfo.getApkContentsSigners()
+                : info.signingInfo.getSigningCertificateHistory();
         Set<String> result = new HashSet<>();
         if (signatures != null) for (Signature signature : signatures) result.add(hex(sha256().digest(signature.toByteArray())));
         return result;

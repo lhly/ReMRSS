@@ -22,7 +22,7 @@ final class VirtualCastUriFlow {
     static boolean isPhysicalCastActive() { return RearScreenKeeperService.isPhysicalCastRunning(); }
 
     static boolean handle(Context context, ITaskService remote, Uri uri) {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED || !("switch".equals(uri.getHost()) || "return".equals(uri.getHost()))) return false;
+        if (!("switch".equals(uri.getHost()) || "return".equals(uri.getHost()))) return false;
         try {
             JSONObject before = new JSONObject(remote.getRearVirtualCastStatus());
             if ("return".equals(uri.getHost())) {

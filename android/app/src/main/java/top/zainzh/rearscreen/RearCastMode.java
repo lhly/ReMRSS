@@ -9,10 +9,9 @@ public final class RearCastMode {
     public static final String VIRTUAL = "virtual_display";
     public static SharedPreferences preferences(Context context) { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     public static boolean useVirtual(Context context) {
-        return BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33
-                && preferences(context).getBoolean(VIRTUAL, true);
+        return preferences(context).getBoolean(VIRTUAL, true);
     }
     public static void setVirtual(Context context, boolean enabled) {
-        if (BuildConfig.VIRTUAL_CAST_ENABLED) preferences(context).edit().putBoolean(VIRTUAL, enabled).apply();
+        preferences(context).edit().putBoolean(VIRTUAL, enabled).apply();
     }
 }

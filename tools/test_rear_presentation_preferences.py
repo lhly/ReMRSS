@@ -23,9 +23,6 @@ STUBS = {
  public static void main(String[] args){Context c=new Context();String a="com.example.reader",b="com.example.video";
   eq(c,a,null,false);eq(c,b,null,false);
   RearPresentationPreferences.saveRotation(c,a,3);RearPresentationPreferences.saveViewport(c,a,true);
-  if(!BuildConfig.VIRTUAL_CAST_ENABLED){eq(c,a,null,false);
-   if(RearPresentationPreferences.preferences(c).getInt("rotation:"+a,-1)!=-1||RearPresentationPreferences.preferences(c).getBoolean("full:"+a,false))throw new AssertionError("Disabled feature wrote preferences");
-   System.out.println("PASS disabled feature ignores presentation and performs no writes");return;}
   eq(new Context(),a,3,true);eq(c,b,null,false);RearPresentationPreferences.saveRotation(c,b,1);eq(c,b,1,false);eq(c,a,3,true);
   RearPresentationPreferences.saveViewport(c,a,false);eq(c,a,3,false);RearPresentationPreferences.saveRotation(c,a,0);eq(new Context(),a,0,false);
   for(int r=0;r<4;r++)for(boolean full:new boolean[]{false,true}){RearPresentationPreferences.saveRotation(c,a,r);RearPresentationPreferences.saveViewport(c,a,full);eq(new Context(),a,r,full);}
@@ -37,11 +34,9 @@ STUBS = {
 }
 jdk = Path(os.environ.get('JAVA_HOME', ROOT / '.local/toolchains/jdk21')) / 'bin'
 src = ROOT / 'android/app/src/main/java/top/zainzh/rearscreen'
-for enabled in [True, False]:
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp); files = []
-        for name, content in STUBS.items():
-            p = out / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content); files.append(str(p))
-        p = out / 'BuildConfig.java'; p.write_text('package top.zainzh.rearscreen;final class BuildConfig {static final boolean VIRTUAL_CAST_ENABLED=' + str(enabled).lower() + ';}'); files.append(str(p))
-        subprocess.run([str(jdk/'javac'), '-d', tmp, *files, *[str(src/name) for name in ['RearPresentationPreferences.java', 'RearCastViewport.java', 'VirtualCastRequest.java']]], check=True)
-        subprocess.run([str(jdk/'java'), '-cp', tmp, 'top.zainzh.rearscreen.PresentationTest'], check=True)
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp); files = []
+    for name, content in STUBS.items():
+        p = out / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content); files.append(str(p))
+    subprocess.run([str(jdk/'javac'), '-d', tmp, *files, *[str(src/name) for name in ['RearPresentationPreferences.java', 'RearCastViewport.java', 'VirtualCastRequest.java']]], check=True)
+    subprocess.run([str(jdk/'java'), '-cp', tmp, 'top.zainzh.rearscreen.PresentationTest'], check=True)

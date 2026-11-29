@@ -40,14 +40,6 @@ public class RearScreenBroadcastReceiver extends BroadcastReceiver {
         rearScreenActive = true;
     }
     
-    /**
-     * 清除保存的任务信息
-     */
-    public static void clearLastTask() {
-        lastMovedPackage = null;
-        lastTaskId = -1;
-        rearScreenActive = false;
-    }
     
     /**
      * 检查是否有活跃的背屏任务
@@ -105,11 +97,7 @@ public class RearScreenBroadcastReceiver extends BroadcastReceiver {
             // 确保Service仍在运行
             if (!RearScreenKeeperService.isRunning()) {
                 Intent serviceIntent = new Intent(context, RearScreenKeeperService.class);
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    context.startForegroundService(serviceIntent);
-                } else {
-                    context.startService(serviceIntent);
-                }
+                context.startForegroundService(serviceIntent);
             } else {
             }
         }
@@ -123,11 +111,7 @@ public class RearScreenBroadcastReceiver extends BroadcastReceiver {
             // 确保Service仍在运行
             if (!RearScreenKeeperService.isRunning()) {
                 Intent serviceIntent = new Intent(context, RearScreenKeeperService.class);
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    context.startForegroundService(serviceIntent);
-                } else {
-                    context.startService(serviceIntent);
-                }
+                context.startForegroundService(serviceIntent);
             }
         }
     }

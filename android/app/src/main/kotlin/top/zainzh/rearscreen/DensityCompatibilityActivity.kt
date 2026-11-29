@@ -79,7 +79,6 @@ class DensityCompatibilityActivity : ComponentActivity() {
     private lateinit var page: DensityCompatibilityPage
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED) { finish(); return }
         page = DensityCompatibilityPage(this, state)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

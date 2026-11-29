@@ -66,7 +66,6 @@ public class RearAnimationManager {
         sceneOverlaySessionId = top.zainzh.rearscreen.platform.RearCapabilityCore.beginTransientOverlay(
                 session.id, replacesAnimation ? previousSession.id : Long.MIN_VALUE, inheritedRearTaskId > 0)
                 ? session.id : Long.MIN_VALUE;
-        RearInfoSession.animationChanged();
         return session;
     }
 
@@ -151,7 +150,6 @@ public class RearAnimationManager {
         currentSession = new Session(++generation, AnimationType.NONE, AnimationType.NONE, -1);
         interruptedChargingWasAlwaysOn = false;
         endSceneOverlay(previous.id);
-        RearInfoSession.animationChanged();
         String action;
         String extra;
         if (previous.type == AnimationType.NOTIFICATION) {
@@ -222,7 +220,6 @@ public class RearAnimationManager {
         if (!isCurrent(type, id)) return false;
         currentAnimation = AnimationType.NONE;
         endSceneOverlay(id);
-        RearInfoSession.animationChanged();
         return true;
     }
 
@@ -240,32 +237,6 @@ public class RearAnimationManager {
         return currentAnimation;
     }
     
-    /**
-     * 打断指定类型的动画
-     */
-    private static void interruptAnimation(AnimationType type) {
-        android.content.Intent intent;
-        String action;
-        
-        switch (type) {
-            case CHARGING:
-                action = BuildConfig.APPLICATION_ID + ".INTERRUPT_CHARGING_ANIMATION";
-                break;
-            case NOTIFICATION:
-                action = BuildConfig.APPLICATION_ID + ".INTERRUPT_NOTIFICATION_ANIMATION";
-                break;
-            default:
-                return;
-        }
-        
-        try {
-            // 通过静态上下文发送广播（需要从Service获取）
-            // 这里暂时用日志标记，实际发送由调用方处理
-            Log.d(TAG, String.format("🔔 准备发送打断广播: %s", action));
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to interrupt animation", e);
-        }
-    }
     
     /**
      * 发送打断广播（由Service调用）

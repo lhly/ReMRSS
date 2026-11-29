@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -155,8 +154,7 @@ internal class AndroidSceneDisplayLifecycleMonitor(
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
         }
-        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else app.registerReceiver(receiver, filter)
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
         displayManager?.registerDisplayListener(displayListener, handler)
         displayListenerRegistered = displayManager != null

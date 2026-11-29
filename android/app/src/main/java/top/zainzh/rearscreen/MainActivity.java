@@ -65,7 +65,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         return true;
     }
     UpdateDownloadTask createUpdateTask(UpdatePackage update) { return new UpdateDownloadTask(getApplicationContext(), update); }
-    boolean canInstallUpdates() { return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls(); }
+    boolean canInstallUpdates() { return getPackageManager().canRequestPackageInstalls(); }
     protected boolean hasWallpaperEditor() { return AiRearWallpaperSupport.supported(); }
     void checkForUpdates() { if (nativeUi != null) nativeUi.checkForUpdates(); }
     private final java.util.concurrent.ExecutorService commandExecutor =
@@ -405,21 +405,13 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     }
                     
                     case "requestNotificationPermission": {
-                        // Android 13+ 需要请求通知权限
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) 
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                                 != PackageManager.PERMISSION_GRANTED) {
-                                ActivityCompat.requestPermissions(this, 
-                                    new String[]{Manifest.permission.POST_NOTIFICATIONS}, 
+                            ActivityCompat.requestPermissions(this,
+                                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
                                     NOTIFICATION_PERMISSION_REQUEST_CODE);
-                                result.success(null);
-                            } else {
-                                result.success(null);
-                            }
-                        } else {
-                            // Android 12及以下不需要请求通知权限
-                            result.success(null);
                         }
+                        result.success(null);
                         break;
                     }
                     
@@ -542,45 +534,12 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                     }
                     
                     case "returnRearAppAndRestart": {
-                        // 重启前先拉回背屏应用
-                        if (taskService != null) {
-                            try {
-                                // 获取最后移动的任务信息
-                                String lastTask = SwitchToRearTileService.getLastMovedTask();
-                                
-                                if (lastTask != null && lastTask.contains(":")) {
-                                    String[] parts = lastTask.split(":");
-                                    int taskId = Integer.parseInt(parts[1]);
-                                    
-                                    // 检查任务是否还在背屏
-                                    boolean onRear = taskService.isTaskOnDisplay(taskId, RearDisplay.requireId());
-                                    
-                                    if (onRear) {
-                                        // 拉回主屏
-                                        taskService.moveTaskToDisplay(taskId, 0);
-                                        
-                                        // 恢复官方Launcher
-                                        taskService.enableSubScreenLauncher();
-                                        
-                                        result.success(true);
-                                    } else {
-                                        // 没有应用在背屏
-                                        result.success(false);
-                                    }
-                                } else {
-                                    // 没有记录
-                                    result.success(false);
-                                }
-                            } catch (Exception e) {
-                                Log.e(TAG, "Failed to return rear app", e);
-                                result.error("ERROR", e.getMessage(), null);
-                            }
-                        } else {
-                            result.error("ERROR", "TaskService not available", null);
-                        }
+                        // Cast ownership is managed by the command/recovery flows, not the tile.
+                        if (taskService != null) result.success(false);
+                        else result.error("ERROR", "TaskService not available", null);
                         break;
                     }
-                    
+
                     case "setProximitySensorEnabled": {
                         // V2.2: 设置接近传感器开关
                         boolean enabled = (boolean) call.argument("enabled");
@@ -850,27 +809,4 @@ public class MainActivity extends androidx.activity.ComponentActivity {
         if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE && nativeUi != null) nativeUi.refreshStatus();
     }
     
-    /**
-     * V2.4: 检查通知监听服务是否已启用
-     */
-    private boolean isNotificationListenerEnabled() {
-        String packageName = getPackageName();
-        String flat = android.provider.Settings.Secure.getString(
-            getContentResolver(),
-            "enabled_notification_listeners"
-        );
-        
-        if (flat == null || flat.isEmpty()) {
-            return false;
-        }
-        
-        String[] names = flat.split(":");
-        for (String name : names) {
-            android.content.ComponentName cn = android.content.ComponentName.unflattenFromString(name);
-            if (cn != null && packageName.equals(cn.getPackageName())) {
-                return true;
-            }
-        }
-        return false;
-    }
 }

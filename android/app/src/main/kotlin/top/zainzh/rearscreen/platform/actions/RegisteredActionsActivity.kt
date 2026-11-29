@@ -516,11 +516,7 @@ private fun ShortcutProviderQuery.toUiProbe(phase: String) = ShortcutProviderUiP
 
 internal fun queryShortcutProviders(packageManager: PackageManager): ShortcutProviderQuery? = runCatching {
     val request = Intent(Intent.ACTION_CREATE_SHORTCUT)
-    val matches = if (android.os.Build.VERSION.SDK_INT >= 33) {
-        packageManager.queryIntentActivities(request, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
-    } else {
-        @Suppress("DEPRECATION") packageManager.queryIntentActivities(request, PackageManager.MATCH_DEFAULT_ONLY)
-    }
+    val matches = packageManager.queryIntentActivities(request, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()))
     val eligible = matches.mapNotNull { resolveInfo ->
         val info = resolveInfo.activityInfo ?: return@mapNotNull null
         if (!info.exported || !info.enabled || !info.applicationInfo.enabled) return@mapNotNull null

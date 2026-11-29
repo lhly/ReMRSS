@@ -1340,10 +1340,8 @@ internal class ModSettingsPage(
     }
 
     private fun sessionOwner(mod: InstalledMod): top.zainzh.rearscreen.platform.SessionOwner {
-        val info = if (android.os.Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
-            else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNATURES)
-        val cert = if (android.os.Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
-            else @Suppress("DEPRECATION") info.signatures?.firstOrNull()?.toByteArray()
+        val info = packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+        val cert = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
         val digest = cert?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { byte -> "%02x".format(byte) } } ?: error("无法确定宿主签名")
         return top.zainzh.rearscreen.platform.SessionOwner(android.os.Process.myUid(), packageName, digest,
             top.zainzh.rearscreen.platform.SessionPrincipal.SignedMod(mod.authorFingerprint, mod.id, mod.logicalSessionId))

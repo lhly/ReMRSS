@@ -13,7 +13,7 @@ final class AiRearWallpaperSupport {
     private AiRearWallpaperSupport() {}
 
     static boolean supported() {
-        return BuildConfig.VIRTUAL_CAST_ENABLED && "popsicle".equals(Build.DEVICE);
+        return "popsicle".equals(Build.DEVICE);
     }
 
     static boolean shellReady(Context context) {

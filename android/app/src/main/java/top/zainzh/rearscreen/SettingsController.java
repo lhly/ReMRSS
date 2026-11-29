@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.os.Build;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
@@ -183,7 +182,7 @@ final class SettingsController {
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+        window.setNavigationBarContrastEnforced(false);
         WindowCompat.getInsetsController(window, decor).setAppearanceLightStatusBars((activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES);
         WindowCompat.getInsetsController(window, decor).setAppearanceLightNavigationBars((activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) != Configuration.UI_MODE_NIGHT_YES);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
@@ -305,7 +304,6 @@ final class SettingsController {
     }
 
     static int normalizePage(int route) {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED && route == NavigationMotionKt.DENSITY_SETTINGS_ROUTE) return 10;
         return route;
     }
 
@@ -779,8 +777,7 @@ final class SettingsController {
         for (int i = 0; i < modes.length; i++) {
             NotificationTapAction mode = modes[i];
             labels[i] = activity.getString(mode.label);
-            choices[i] = mode.usesRear() && !supportsRearNotificationClick() ? null
-                    : () -> setNotificationClickAction(mode, after);
+            choices[i] = () -> setNotificationClickAction(mode, after);
             if (mode == saved) selected = i;
         }
         modal.showGuideChoices(activity.getString(R.string.setting_notification_action),
@@ -789,7 +786,6 @@ final class SettingsController {
     }
 
     private void setNotificationClickAction(NotificationTapAction mode, Runnable after) {
-        if (mode.usesRear() && !supportsRearNotificationClick()) return;
         Runnable save = () -> {
             saveNotificationClickAction(mode);
             if (after != null) after.run();
@@ -808,9 +804,6 @@ final class SettingsController {
         } else save.run();
     }
 
-    private boolean supportsRearNotificationClick() {
-        return BuildConfig.VIRTUAL_CAST_ENABLED && Build.VERSION.SDK_INT >= 33;
-    }
 
     private void guideLockedHome(String pkg) {
         AppPickerModel current = picker;

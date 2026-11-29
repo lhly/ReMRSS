@@ -17,7 +17,6 @@ final class RearAppFreezeGuard implements AutoCloseable {
         this.mode = mode; this.packages = packages.clone();
     }
     static boolean required() throws Exception {
-        if (android.os.Build.VERSION.SDK_INT < 33) return false;
         return Class.forName("android.os.ServiceManager").getMethod("checkService", String.class).invoke(null, "greezer") != null;
     }
     static void recoverStale() {
@@ -82,7 +81,6 @@ final class RearAppFreezeGuard implements AutoCloseable {
     synchronized void renew() throws Exception {
         if (closed) throw new IOException("Freeze protection ended");
         if (watchdog == null) return;
-        if (android.os.Build.VERSION.SDK_INT < 33) throw new IOException("Virtual casting requires Android 13");
         if (!watchdog.isAlive()) throw new IOException("Freeze protection process exited");
         lease.write('\n'); lease.flush();
     }
@@ -112,7 +110,7 @@ final class RearAppFreezeGuard implements AutoCloseable {
     @Override public synchronized void close() {
         if (closed) return;
         closed = true;
-        if (watchdog == null || android.os.Build.VERSION.SDK_INT < 33) return;
+        if (watchdog == null) return;
         try { lease.close(); } catch (IOException ignored) { }
         try {
             if (!watchdog.waitFor(8, TimeUnit.SECONDS))

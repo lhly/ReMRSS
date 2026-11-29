@@ -2,7 +2,6 @@ package top.zainzh.rearscreen;
 
 import android.content.Context;
 import android.graphics.*;
-import android.os.Build;
 import android.view.View;
 
 /** Static optical material in the physical camera gap; never captures another App. */
@@ -34,10 +33,8 @@ public final class RearCameraGapBatteryView extends View {
     private void prepareMaterial() {
         if (materialPrepared || profile == null || percentage < 0) return;
         materialPrepared = true;
-        if (Build.VERSION.SDK_INT >= 33) {
-            try { glass = new Glass(); }
-            catch (IllegalArgumentException e) { android.util.Log.w("RearCameraGap", "Glass material unavailable", e); }
-        }
+        try { glass = new Glass(); }
+        catch (IllegalArgumentException e) { android.util.Log.w("RearCameraGap", "Glass material unavailable", e); }
     }
 
     public void applyTheme() {
@@ -95,7 +92,7 @@ public final class RearCameraGapBatteryView extends View {
             if (bar.height() < 3) continue;
             float radius = Math.min(bar.width() * .5f, 7f);
             float fill = RearCameraGapGeometry.segmentFill(percentage, i, COUNT);
-            if (glass != null && Build.VERSION.SDK_INT >= 33) glass.draw(canvas, bar, radius, fill, green, profile.x, profile.centerY());
+            if (glass != null) glass.draw(canvas, bar, radius, fill, green, profile.x, profile.centerY());
             else {
                 paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(Color.argb(90, 42, 61, 47));
                 canvas.drawRoundRect(bar, radius, radius, paint);

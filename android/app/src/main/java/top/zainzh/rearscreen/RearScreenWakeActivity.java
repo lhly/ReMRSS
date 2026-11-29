@@ -14,7 +14,6 @@
 package top.zainzh.rearscreen;
 
 import android.app.Activity;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -45,9 +44,7 @@ public class RearScreenWakeActivity extends Activity {
         
         // 获取当前display
         int displayId = 0;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            displayId = getDisplay().getDisplayId();
-        }
+        displayId = getDisplay().getDisplayId();
         // V6更新：区分主屏和背屏的不同策略
         boolean isMainDisplay = (displayId == 0);
         
@@ -64,9 +61,7 @@ public class RearScreenWakeActivity extends Activity {
         
         // 关键修改：使用TYPE_APPLICATION_OVERLAY保持窗口一直可见
         // 这种类型的窗口不会被系统自动隐藏
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-        }
+        getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
         
         // 主屏和背屏使用不同的窗口配置
         WindowManager.LayoutParams params = getWindow().getAttributes();
@@ -116,14 +111,10 @@ public class RearScreenWakeActivity extends Activity {
         
         // 获取当前display
         int displayId = 0;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            displayId = getDisplay().getDisplayId();
-        }
+        displayId = getDisplay().getDisplayId();
         boolean isMainDisplay = (displayId == 0);
         // 确保flags持续生效
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);
-        }
+        setShowWhenLocked(true);
         
         // 重新应用flags（根据display不同）
         int flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |

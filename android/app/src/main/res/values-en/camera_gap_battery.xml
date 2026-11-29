@@ -1,5 +1,4 @@
 <resources>
-    <string name="camera_area_section_title">Camera area</string>
     <string name="camera_gap_battery_title">Battery between cameras</string>
     <string name="camera_gap_battery_summary">Show battery bars and percentage between the cameras when casting with camera avoidance.</string>
     <string name="camera_gap_battery_unavailable">Battery display between the cameras is not yet supported on this device.</string>

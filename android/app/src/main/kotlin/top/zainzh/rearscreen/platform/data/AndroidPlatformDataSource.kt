@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.os.BatteryManager
-import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
@@ -78,8 +77,7 @@ private class AndroidPlatformDataSource(private val context: Context) : Platform
         }
         batteryReceiver = receiver
         try {
-            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
-            else @Suppress("DEPRECATION") context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED)
         } catch (failure: RuntimeException) {
             batteryReceiver = null
             Log.w(TAG, "Battery event source unavailable", failure)

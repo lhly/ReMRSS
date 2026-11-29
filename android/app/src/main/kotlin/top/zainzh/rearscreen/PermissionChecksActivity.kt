@@ -99,7 +99,7 @@ internal class PermissionChecksPage(
                                     TextButton(getString(PermissionChecks.actionLabel(host, item, state)), { openPermission(item) }, minHeight = 48.dp,
                                         cornerRadius = 16.dp, modifier = modifier.testTag("permission_action_" + item.name))
                                 }
-                                if (state == PermissionChecks.State.GRANTED || state == PermissionChecks.State.NOT_REQUIRED) {
+                                if (state == PermissionChecks.State.GRANTED) {
                                     status(Modifier)
                                 } else BoxWithConstraints(Modifier.fillMaxWidth()) {
                                     val available = maxWidth

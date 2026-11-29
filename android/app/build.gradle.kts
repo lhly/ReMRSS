@@ -46,7 +46,6 @@ android {
         manifestPlaceholders["recordTileLabel"] = "@string/tile_record_label"
         buildConfigField("String", "URI_SCHEME", "\"mrss\"")
         buildConfigField("String", "SOURCE_TAG", "\"v${versionName}\"")
-        buildConfigField("boolean", "VIRTUAL_CAST_ENABLED", "true")
     }
     
     // Shizuku需要

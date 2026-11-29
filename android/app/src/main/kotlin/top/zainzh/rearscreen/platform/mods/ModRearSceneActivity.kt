@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.app.Activity
 import android.app.ActivityOptions
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -345,9 +344,7 @@ class ModRearSceneActivity : ComponentActivity() {
             if (view === sceneContainer) markSceneContainerLayoutReady(ticket)
         }.also { container.addOnLayoutChangeListener(it) }
         window.decorView.addOnAttachStateChangeListener(decorAttachListener)
-        if (Build.VERSION.SDK_INT >= 34) {
-            window.decorView.viewTreeObserver.addOnWindowVisibilityChangeListener(windowVisibilityListener)
-        }
+        window.decorView.viewTreeObserver.addOnWindowVisibilityChangeListener(windowVisibilityListener)
         reportActualWindowVisibility()
         window.decorView.post {
             if ((sceneViewportTransition != null || !windowReported) && window.decorView.width > 0 && window.decorView.height > 0)
@@ -433,10 +430,8 @@ class ModRearSceneActivity : ComponentActivity() {
         layoutListener?.let(window.decorView::removeOnLayoutChangeListener)
         sceneContainerLayoutListener?.let { sceneContainer?.removeOnLayoutChangeListener(it) }
         window.decorView.removeOnAttachStateChangeListener(decorAttachListener)
-        if (Build.VERSION.SDK_INT >= 34) {
-            val observer = window.decorView.viewTreeObserver
-            if (observer.isAlive) observer.removeOnWindowVisibilityChangeListener(windowVisibilityListener)
-        }
+        val observer = window.decorView.viewTreeObserver
+        if (observer.isAlive) observer.removeOnWindowVisibilityChangeListener(windowVisibilityListener)
         stopHostData()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (id != null) effectConsumer?.let { ModHostEffectRouter.consumers.remove(id, it) }
@@ -1154,24 +1149,24 @@ class ModRearSceneActivity : ComponentActivity() {
         val root = window.decorView
         val width = root.width.coerceAtLeast(1)
         val height = root.height.coerceAtLeast(1)
-        val display = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val display = display
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION") display.getRealMetrics(metrics)
         val point = IntArray(2); root.getLocationOnScreen(point)
         val density = metrics.densityDpi.coerceAtLeast(1)
         val rotation = display.rotation
-        val cutout = if (Build.VERSION.SDK_INT >= 28) root.rootWindowInsets?.displayCutout else null
+        val cutout = root.rootWindowInsets?.displayCutout
         val safeLeft = cutout?.safeInsetLeft?.coerceIn(0, width) ?: 0
         val safeTop = cutout?.safeInsetTop?.coerceIn(0, height) ?: 0
         val safeRight = cutout?.safeInsetRight?.coerceIn(0, width - safeLeft) ?: 0
         val safeBottom = cutout?.safeInsetBottom?.coerceIn(0, height - safeTop) ?: 0
-        val insetsKnown = Build.VERSION.SDK_INT >= 28 && root.rootWindowInsets != null
+        val insetsKnown = root.rootWindowInsets != null
         val cutoutKnown = cutout != null || insetsKnown
         cutoutReported = cutoutKnown
         if (!cutoutKnown) Log.w("ModRearScene", "ROM did not report a verifiable display-cutout safe area; camera-safe bounds are uncertain")
         val logicalDisplaySize = Point().also(display::getRealSize)
         val modeSize = runCatching { display.mode.physicalWidth to display.mode.physicalHeight }.getOrNull()
-        val cutoutInsets = if (Build.VERSION.SDK_INT < 28 || root.rootWindowInsets == null) null else PixelInsets(safeLeft, safeTop, safeRight, safeBottom)
+        val cutoutInsets = if (root.rootWindowInsets == null) null else PixelInsets(safeLeft, safeTop, safeRight, safeBottom)
         val route = launch
         val region = if (route?.request?.region == RearRegion.FULL) SharedSceneRegion.FULL else SharedSceneRegion.SAFE
         val geometry = SceneViewportGeometry.fromWindow(
@@ -1220,7 +1215,7 @@ class ModRearSceneActivity : ComponentActivity() {
         val width = root.width.coerceAtLeast(1)
         val height = root.height.coerceAtLeast(1)
         val rootInsets = root.rootWindowInsets
-        val cutout = if (Build.VERSION.SDK_INT >= 28) rootInsets?.displayCutout else null
+        val cutout = rootInsets?.displayCutout
         val left = cutout?.safeInsetLeft?.coerceIn(0, width) ?: 0
         val top = cutout?.safeInsetTop?.coerceIn(0, height) ?: 0
         val right = cutout?.safeInsetRight?.coerceIn(0, width - left) ?: 0
@@ -1230,7 +1225,7 @@ class ModRearSceneActivity : ComponentActivity() {
             (left * 160f / density).dp, (top * 160f / density).dp,
             (right * 160f / density).dp, (bottom * 160f / density).dp
         )
-        val known = Build.VERSION.SDK_INT >= 28 && rootInsets != null
+        val known = rootInsets != null
         val reported = cutout != null || known
         val layoutChanged = insets != cameraSafeInsets || cutoutReported != reported
         cameraSafeInsets = insets
@@ -1255,11 +1250,11 @@ class ModRearSceneActivity : ComponentActivity() {
         val container = sceneContainer ?: return
         val root = sceneRoot ?: return
         if (decor.width <= 0 || decor.height <= 0) return
-        val display = if (Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val display = display
         val size = Point().also(display::getRealSize)
         val rootPoint = IntArray(2).also(decor::getLocationOnScreen)
-        val cutout = if (Build.VERSION.SDK_INT >= 28) decor.rootWindowInsets?.displayCutout else null
-        val insets = if (Build.VERSION.SDK_INT < 28 || decor.rootWindowInsets == null) null else PixelInsets(
+        val cutout = decor.rootWindowInsets?.displayCutout
+        val insets = if (decor.rootWindowInsets == null) null else PixelInsets(
             cutout?.safeInsetLeft?.coerceIn(0, decor.width) ?: 0,
             cutout?.safeInsetTop?.coerceIn(0, decor.height) ?: 0,
             cutout?.safeInsetRight?.coerceIn(0, decor.width) ?: 0,
@@ -1311,14 +1306,14 @@ class ModRearSceneActivity : ComponentActivity() {
     /** Compare every submitted viewport field plus raw cutout facts lost by FULL-region bounds. */
     private fun observeWindowGeometry(viewport: RearViewportSnapshot): Boolean {
         val rootInsets = window.decorView.rootWindowInsets
-        val cutout = if (Build.VERSION.SDK_INT >= 28) rootInsets?.displayCutout else null
+        val cutout = rootInsets?.displayCutout
         val width = window.decorView.width.coerceAtLeast(1)
         val height = window.decorView.height.coerceAtLeast(1)
         val safeLeft = cutout?.safeInsetLeft?.coerceIn(0, width) ?: 0
         val safeTop = cutout?.safeInsetTop?.coerceIn(0, height) ?: 0
         val safeRight = cutout?.safeInsetRight?.coerceIn(0, width - safeLeft) ?: 0
         val safeBottom = cutout?.safeInsetBottom?.coerceIn(0, height - safeTop) ?: 0
-        val insetsKnown = Build.VERSION.SDK_INT >= 28 && rootInsets != null
+        val insetsKnown = rootInsets != null
         val current = ModSceneWindowGeometry(
             viewport = viewport.copy(revision = 0L),
             safeLeftPx = safeLeft.takeIf { insetsKnown },

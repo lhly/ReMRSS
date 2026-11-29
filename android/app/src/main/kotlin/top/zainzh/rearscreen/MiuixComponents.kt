@@ -1,6 +1,5 @@
 package top.zainzh.rearscreen
 
-import android.os.Build
 import android.os.Bundle
 import androidx.compose.foundation.selection.selectable
 import android.view.View
@@ -50,7 +49,6 @@ import top.yukonga.miuix.kmp.theme.*
 import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable internal fun rememberVirtualRearCastMode(): Boolean {
-    if (!BuildConfig.VIRTUAL_CAST_ENABLED) return false
     val context = LocalContext.current
     val preferences = remember(context) { RearCastMode.preferences(context) }
     var virtual by remember(context) { mutableStateOf(RearCastMode.useVirtual(context)) }
@@ -65,12 +63,10 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 }
 
 @Composable internal fun RearCastModeToggle(virtual: Boolean) {
-    if (!BuildConfig.VIRTUAL_CAST_ENABLED) return
     val context = LocalContext.current
-    val supported = android.os.Build.VERSION.SDK_INT >= 33
     AppToggle(stringResource(R.string.rear_cast_mode_title),
-        if (supported) stringResource(if (virtual) R.string.rear_cast_mode_on else R.string.rear_cast_mode_off) + "\n" +
-                stringResource(R.string.rear_cast_mode_next) else stringResource(R.string.rear_cast_unavailable), virtual, enabled = supported,
+        stringResource(if (virtual) R.string.rear_cast_mode_on else R.string.rear_cast_mode_off) + "\n" +
+                stringResource(R.string.rear_cast_mode_next), virtual,
         modifier = Modifier.testTag("rear_cast_mode_toggle"),
         onChange = { RearCastMode.setVirtual(context, it) })
 }

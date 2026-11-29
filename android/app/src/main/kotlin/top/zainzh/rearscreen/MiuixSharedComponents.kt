@@ -1,6 +1,5 @@
 package top.zainzh.rearscreen
 
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.activity.ComponentActivity
@@ -86,7 +85,7 @@ internal fun ComponentActivity.prepareMiuixWindow() {
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.statusBarColor = android.graphics.Color.TRANSPARENT
     window.navigationBarColor = android.graphics.Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+    window.isNavigationBarContrastEnforced = false
     val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
     WindowCompat.getInsetsController(window, window.decorView).apply {
         isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark

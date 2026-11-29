@@ -80,11 +80,7 @@ class RegisteredActionRegistryTest {
         assertEquals(1, registry.listForOwner(modOwner("alpha")).size)
     }
 
-    @Test fun signingInfoLookupUsesApiCorrectFlagAndProductionInspectorReadsCurrentSigner() {
-        assertEquals(android.content.pm.PackageManager.GET_SIGNATURES, packageInfoLookupFlagForSdk(27))
-        assertEquals(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES, packageInfoLookupFlagForSdk(28))
-        assertEquals(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES, packageInfoLookupFlagForSdk(32))
-        assertEquals(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES, packageInfoLookupFlagForSdk(33))
+    @Test fun productionInspectorReadsCurrentSigner() {
 
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val ownActivity = ComponentName(context.packageName, top.zainzh.rearscreen.MainActivity::class.java.name)

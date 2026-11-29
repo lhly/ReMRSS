@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.Signature
-import android.os.Build
 import android.util.Log
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -42,38 +41,23 @@ internal sealed interface DispatchAttempt {
 internal class AndroidActionTargetInspector(private val context: Context) : ActionTargetInspector {
     private val packageManager = context.packageManager
 
-    @Suppress("DEPRECATION")
     override fun inspect(component: ComponentName): TargetInspection = try {
-        val info = if (Build.VERSION.SDK_INT >= 33) {
-            packageManager.getActivityInfo(component, PackageManager.ComponentInfoFlags.of(0))
-        } else {
-            packageManager.getActivityInfo(component, 0)
-        }
+        val info = packageManager.getActivityInfo(component, PackageManager.ComponentInfoFlags.of(0))
         if (!info.enabled || !info.applicationInfo.enabled || !info.exported) return TargetInspection.NotLaunchable
-        val packageInfo = if (Build.VERSION.SDK_INT >= 33) {
-            packageManager.getPackageInfo(component.packageName, PackageManager.PackageInfoFlags.of(packageInfoLookupFlagForSdk(Build.VERSION.SDK_INT).toLong()))
-        } else {
-            packageManager.getPackageInfo(component.packageName, packageInfoLookupFlagForSdk(Build.VERSION.SDK_INT))
-        }
-        val (fingerprint, acceptedFingerprints) = if (Build.VERSION.SDK_INT >= 28) {
-            val signing = packageInfo.signingInfo ?: return TargetInspection.Missing
-            val current = signing.apkContentsSigners.map(::certificateSha256).sorted()
-            if (current.isEmpty()) return TargetInspection.Missing
-            if (signing.hasMultipleSigners()) {
-                // A multi-signer package is identified by the complete signer set, not whichever
-                // certificate happened to appear first in PackageManager's returned array.
-                val identity = current.joinToString("+")
-                identity to setOf(identity)
-            } else {
-                val currentSigner = current.single()
-                val lineage = signing.signingCertificateHistory.orEmpty().map(::certificateSha256).toSet() + currentSigner
-                currentSigner to lineage
-            }
-        } else {
-            val current = (packageInfo.signatures ?: emptyArray()).map(::certificateSha256).sorted()
-            if (current.isEmpty()) return TargetInspection.Missing
+        val packageInfo = packageManager.getPackageInfo(component.packageName,
+            PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+        val signing = packageInfo.signingInfo ?: return TargetInspection.Missing
+        val current = signing.apkContentsSigners.map(::certificateSha256).sorted()
+        if (current.isEmpty()) return TargetInspection.Missing
+        val (fingerprint, acceptedFingerprints) = if (signing.hasMultipleSigners()) {
+            // A multi-signer package is identified by the complete signer set, not whichever
+            // certificate happened to appear first in PackageManager's returned array.
             val identity = current.joinToString("+")
             identity to setOf(identity)
+        } else {
+            val currentSigner = current.single()
+            val lineage = signing.signingCertificateHistory.orEmpty().map(::certificateSha256).toSet() + currentSigner
+            currentSigner to lineage
         }
         val label = runCatching { info.loadLabel(packageManager).toString() }.getOrDefault(component.packageName)
         TargetInspection.Available(InstalledActionTarget(label, fingerprint, acceptedFingerprints))
@@ -87,17 +71,12 @@ internal class AndroidActionTargetInspector(private val context: Context) : Acti
         MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
 }
 
-internal fun packageInfoLookupFlagForSdk(sdkInt: Int): Int =
-    if (sdkInt >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-
 private class AndroidActionIntentDispatcher(private val context: Context) : ActionIntentDispatcher {
     override fun start(intent: Intent): DispatchAttempt = try {
-        val options = if (Build.VERSION.SDK_INT >= 26) {
-            ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle()
-        } else null
+        val options = ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY).toBundle()
         // Always launch from the application context onto display 0. No task id is targeted and no
         // existing package task is killed or explicitly reparented by the host.
-        if (options == null) context.startActivity(intent) else context.startActivity(intent, options)
+        context.startActivity(intent, options)
         DispatchAttempt.Accepted
     } catch (_: SecurityException) {
         DispatchAttempt.Rejected

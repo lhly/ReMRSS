@@ -87,10 +87,6 @@ public class RearDensityPreferencesTest {
                 fail("null package collection should be rejected");
             } catch (IllegalArgumentException expected) { }
 
-            if (!BuildConfig.VIRTUAL_CAST_ENABLED) {
-                RearDensityPreferences.setAllEnabled(c,Arrays.asList("test.bulk.existing","test.bulk.valid"),true);
-                assertEquals("disabled feature must not write any key",stable,p.getAll());
-            }
         } finally {
             restore(p,before);
         }

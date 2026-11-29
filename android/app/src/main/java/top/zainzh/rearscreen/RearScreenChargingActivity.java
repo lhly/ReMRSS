@@ -123,13 +123,11 @@ public class RearScreenChargingActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
-        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        setShowWhenLocked(true);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         WindowManager.LayoutParams windowParams = getWindow().getAttributes();
-        if (android.os.Build.VERSION.SDK_INT >= 30) windowParams.layoutInDisplayCutoutMode =
+        windowParams.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        else if (android.os.Build.VERSION.SDK_INT >= 28) windowParams.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         getWindow().setAttributes(windowParams);
         setContentView(R.layout.activity_rear_screen_charging);
         contentInitialized = true;
@@ -243,8 +241,7 @@ public class RearScreenChargingActivity extends Activity {
         View container = findViewById(R.id.charging_container);
         ChargingLiquidView liquid = findViewById(R.id.full_screen_liquid);
         if (liquid != null) liquid.setAnimationActive(false);
-        boolean animationsEnabled = android.os.Build.VERSION.SDK_INT < 26
-                || android.animation.ValueAnimator.areAnimatorsEnabled();
+        boolean animationsEnabled = android.animation.ValueAnimator.areAnimatorsEnabled();
         if (interrupted || !contentInitialized || container == null || !animationsEnabled) {
             cancelExit(false);
             finishWindow();

@@ -26,7 +26,6 @@
     <string name="ui_permission_not_running">Shizuku not running or disconnected</string>
     <string name="ui_permission_unknown">Unable to check</string>
     <string name="ui_permission_manual">Check manually</string>
-    <string name="ui_permission_not_required">No separate grant needed on this system</string>
     <string name="ui_permission_exempt">Exempt from Android battery optimization</string>
     <string name="ui_permission_not_exempt">Not exempt from Android battery optimization</string>
     <string name="ui_permission_authorize">Grant access</string>

@@ -20,7 +20,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -47,7 +46,6 @@ public class SwitchToRearTileService extends TileService {
     static ClickRoute routeForControlledState(boolean ownerPresent, boolean replacementJournalPresent) {
         return routeForControlledOwner(ownerPresent || replacementJournalPresent);
     }
-    private static volatile String lastMovedTask;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile boolean listening;
@@ -73,7 +71,6 @@ public class SwitchToRearTileService extends TileService {
         final LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity controlledOwner;
         final String replacementRecoveryToken;
 
-        SwitchRequest(long id) { this(id, null, null); }
         SwitchRequest(long id, LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity owner) { this(id, owner, null); }
         SwitchRequest(long id, LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity owner, String recoveryToken) {
             this.id = id;
@@ -138,12 +135,6 @@ public class SwitchToRearTileService extends TileService {
         taskService = null;
     }
 
-    public static void restoreTaskToRearDisplay(int taskId) {
-        // Restoration is handled by RearScreenBroadcastReceiver.
-    }
-
-    public static String getLastMovedTask() { return lastMovedTask; }
-
     @Override
     public void onClick() {
         super.onClick();
@@ -180,30 +171,17 @@ public class SwitchToRearTileService extends TileService {
                 executePending();
                 return; // Existing system tile is the trusted retry when notifications are unavailable.
             }
-            if (BuildConfig.VIRTUAL_CAST_ENABLED) {
-                Log.i(TAG, "stage=cast_mode_route virtual=" + RearCastMode.useVirtual(this));
-                // Both casting modes share the serial command service, including its live-session guard.
-                Intent command = new Intent(this, UriReceiverActivity.class).setAction(Intent.ACTION_VIEW)
-                        .setData(android.net.Uri.parse(BuildConfig.URI_SCHEME + "://switch?current=1"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-                        .putExtra("fromQuickSettings", true);
-                // Preserve the system's user-initiated Activity launch path; starting only a
-                // background service loses the visible entry used by the normal URI route.
-                if (Build.VERSION.SDK_INT >= 34) {
-                    startActivityAndCollapse(PendingIntent.getActivity(this, 0, command,
-                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-                } else startLegacyActivityAndCollapse(command);
-                showTemporaryFeedback("正在启动投放...");
-                return;
-            }
-            pending = new SwitchRequest(++nextRequestId);
-            Log.i(TAG, "request=" + pending.id + " stage=click binder_alive="
-                    + (taskService != null && taskService.asBinder().isBinderAlive()));
-            handler.removeCallbacks(resetFeedback);
-            updateFeedback("正在连接服务...");
-            handler.postDelayed(readyTimeout, READY_TIMEOUT_MS);
-            TaskServiceManager.acquire(this, taskServiceConnection);
-            executePending();
+            Log.i(TAG, "stage=cast_mode_route virtual=" + RearCastMode.useVirtual(this));
+            // Both casting modes share the serial command service, including its live-session guard.
+            Intent command = new Intent(this, UriReceiverActivity.class).setAction(Intent.ACTION_VIEW)
+                    .setData(android.net.Uri.parse(BuildConfig.URI_SCHEME + "://switch?current=1"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                    .putExtra("fromQuickSettings", true);
+            // Preserve the system's user-initiated Activity launch path; starting only a
+            // background service loses the visible entry used by the normal URI route.
+            startActivityAndCollapse(PendingIntent.getActivity(this, 0, command,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            showTemporaryFeedback("正在启动投放...");
         } catch (Exception e) {
             Log.e(TAG, "stage=click_failed", e);
             pending = null;
@@ -212,11 +190,6 @@ public class SwitchToRearTileService extends TileService {
         }
     }
 
-    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
-    private void startLegacyActivityAndCollapse(Intent command) {
-        // API 24–33 have no PendingIntent overload. The caller excludes API 34 and above.
-        startActivityAndCollapse(command);
-    }
 
     private void executePending() {
         if (pending == null || pending.executing || pending.cancelled || destroyed || !listening) return;
@@ -238,7 +211,6 @@ public class SwitchToRearTileService extends TileService {
         worker.execute(() -> {
             if (request.replacementRecoveryToken != null) performReplacementRecovery(request, service);
             else if (request.controlledOwner != null) performControlledReturn(request, service);
-            else RearAnimationManager.runDisplayAction(() -> performSwitch(request, service));
         });
     }
 
@@ -287,91 +259,13 @@ public class SwitchToRearTileService extends TileService {
         });
     }
 
-    private void performSwitch(SwitchRequest request, ITaskService service) {
-        String feedback = "✗ 操作失败";
-        boolean launcherStopped = false;
-        boolean moved = false;
-        try {
-            if (request.cancelled) return;
-            RearDisplayCastOccupancy.Result occupancy = RearDisplayCastOccupancy.query(
-                    service, getPackageName(), RearDisplay.requireId());
-            if (!occupancy.allowed() || RearScreenKeeperService.isPhysicalCastRunning()) {
-                feedback = "✗ 背屏已占用";
-                service.collapseStatusBar();
-                String task = occupancy.foreground != null ? occupancy.foreground : RearScreenKeeperService.physicalCastTask();
-                String appName = task == null ? "背屏应用" : getAppName(task.split(":")[0]);
-                handler.postDelayed(() -> Toast.makeText(this,
-                        getString(R.string.toast_please_switch_back, appName), Toast.LENGTH_LONG).show(), 300);
-                return;
-            }
-            CurrentMainTaskSelector.Result currentTarget = CurrentMainTaskSelector.await(
-                    displayId -> service.getDisplayCastOccupancy(displayId), getPackageName(), 4000, 100);
-            String currentApp = currentTarget.target == null ? null : currentTarget.target.legacyForegroundValue();
-            if (currentApp == null) {
-                feedback = "✗ 未找到应用";
-                Log.w(TAG, "request=" + request.id + " stage=no_foreground_task reason=" + currentTarget.reason);
-                return;
-            }
-            String[] parts = currentApp.split(":");
-            int taskId = Integer.parseInt(parts[1]);
-            Log.i(TAG, "request=" + request.id + " stage=target task_id=" + taskId + " display_id=" + RearDisplay.requireId());
-            if (request.cancelled) return;
-            launcherStopped = service.disableSubScreenLauncher();
-            if (request.cancelled) return;
-            moved = service.moveTaskToDisplay(taskId, RearDisplay.requireId());
-            Log.i(TAG, "cast_stage mode=physical target=main_foreground status=" + (moved ? "move_success" : "move_failed")
-                    + " result=" + (moved ? "committed" : "not_committed"));
-            Log.i(TAG, "request=" + request.id + " stage=move_result task_id=" + taskId + " verified=" + moved);
-            if (!moved) {
-                feedback = "✗ 切屏失败，请查看日志";
-                return;
-            }
-            RearAnimationManager.projectionStarted(this, taskId, currentApp.split(":", 2)[0]);
-            lastMovedTask = currentApp;
-            Intent keeper = new Intent(this, RearScreenKeeperService.class);
-            keeper.putExtra("lastMovedTask", currentApp);
-            keeper.putExtra("keepScreenOnEnabled", getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
-                    .getBoolean("flutter.keep_screen_on_enabled", true));
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(keeper);
-                else startService(keeper);
-                feedback = "✓ 已切换";
-            } catch (Exception e) {
-                feedback = "已切换，保活服务未启动";
-                Log.e(TAG, "request=" + request.id + " stage=keeper_failed", e);
-            }
-            service.launchWakeActivity(RearDisplay.requireId());
-            service.collapseStatusBar();
-            String appName = getAppName(parts[0]);
-            handler.postDelayed(() -> Toast.makeText(this,
-                    appName + " " + getString(R.string.toast_cast_to_rear), Toast.LENGTH_SHORT).show(), 300);
-        } catch (Exception e) {
-            Log.e(TAG, "request=" + request.id + " stage=operation_failed moved=" + moved, e);
-            if (moved) feedback = "已切换，唤醒失败";
-        } finally {
-            if (launcherStopped && !moved) {
-                try { service.enableSubScreenLauncher(); }
-                catch (Exception e) { Log.w(TAG, "request=" + request.id + " stage=restore_launcher_failed", e); }
-            }
-            String result = feedback;
-            handler.post(() -> {
-                Log.i(TAG, "request=" + request.id + " stage=finished elapsed_ms="
-                        + (SystemClock.elapsedRealtime() - request.startedAt));
-                if (pending == request) pending = null;
-                if (!destroyed && listening) showTemporaryFeedback(result);
-                if (destroyed || !listening) releaseConnection();
-            });
-        }
-    }
 
     private void updateFeedback(String message) {
         Tile tile = getQsTile();
         if (tile == null) return;
         tile.setState(Tile.STATE_INACTIVE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.setSubtitle(message);
-            if (Build.VERSION.SDK_INT >= 30) tile.setStateDescription("");
-        }
+        tile.setSubtitle(message);
+        tile.setStateDescription("");
         tile.updateTile();
     }
 
@@ -381,12 +275,4 @@ public class SwitchToRearTileService extends TileService {
         handler.postDelayed(resetFeedback, 1500);
     }
 
-    private String getAppName(String packageName) {
-        try {
-            PackageManager pm = getPackageManager();
-            return pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString();
-        } catch (Exception e) {
-            return packageName;
-        }
-    }
 }

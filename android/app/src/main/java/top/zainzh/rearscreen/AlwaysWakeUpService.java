@@ -80,18 +80,16 @@ public class AlwaysWakeUpService extends Service {
 
     private void createForegroundNotification() {
         
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notif_kernel_service),
-                NotificationManager.IMPORTANCE_LOW
-            );
-            channel.setDescription(getString(R.string.notif_mrss_running));
-            channel.setShowBadge(false);
-            NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager != null) {
-                manager.createNotificationChannel(channel);
-            }
+        NotificationChannel channel = new NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notif_kernel_service),
+            NotificationManager.IMPORTANCE_LOW
+        );
+        channel.setDescription(getString(R.string.notif_mrss_running));
+        channel.setShowBadge(false);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.createNotificationChannel(channel);
         }
         
         Intent notificationIntent = new Intent(this, MainActivity.class);
@@ -101,11 +99,7 @@ public class AlwaysWakeUpService extends Service {
         );
         
         Notification.Builder builder;
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            builder = new Notification.Builder(this, CHANNEL_ID);
-        } else {
-            builder = new Notification.Builder(this);
-        }
+        builder = new Notification.Builder(this, CHANNEL_ID);
         
         Notification notification = builder
             .setContentTitle(getString(R.string.notif_kernel_service))

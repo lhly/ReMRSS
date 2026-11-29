@@ -4,7 +4,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.os.Build;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
@@ -179,7 +178,6 @@ public final class IsolatedModRuntimeClient implements AutoCloseable {
     };
 
     public static IsolatedModRuntimeClient bind(Context context, long epoch, Executor callbackExecutor, Listener listener) {
-        if (Build.VERSION.SDK_INT < 29) throw new UnsupportedOperationException("script Mods require Android API 29 or later");
         if (context == null || callbackExecutor == null || listener == null) throw new IllegalArgumentException("client arguments must not be null");
         int active;
         do {

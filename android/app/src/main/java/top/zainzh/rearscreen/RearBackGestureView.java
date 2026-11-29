@@ -3,7 +3,6 @@ package top.zainzh.rearscreen;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.view.View;
 import android.view.animation.PathInterpolator;
 import android.widget.ImageView;
@@ -33,7 +32,7 @@ final class RearBackGestureView extends ImageView {
         setImageResource(menuArmed ? R.drawable.ic_rear_menu_gesture : R.drawable.ic_rear_back_gesture);
         setImageTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(R.color.remrss_foreground)));
     }
-    private boolean motionEnabled() { return Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled(); }
+    private boolean motionEnabled() { return ValueAnimator.areAnimatorsEnabled(); }
     private void interrupt() { generation++; animate().cancel(); }
     void progress(float inward, float y, boolean ready, boolean armed) {
         boolean entering = !tracking;

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_retry">Retry</string>
+    <string name="community_loading">Loading community Mods…</string>
+    <string name="community_empty">No Mods have been listed yet.</string>
+    <string name="community_list_error">The community catalogue is unavailable.</string>
+    <string name="community_download_error">Could not download or verify this version. Nothing was installed.</string>
+    <string name="community_downloading">Downloading…</string>
+    <string name="community_install">Install</string>
+    <string name="community_update">Update</string>
+    <string name="community_installed">Installed</string>
+    <string name="community_incompatible">Incompatible version</string>
+    <string name="community_other_author">Different author</string>
+    <string name="community_submit">Publish a Mod on GitHub</string>
+    <string name="community_no_browser">No browser available</string>
+</resources>

@@ -60,9 +60,7 @@ public class UriCommandService extends IntentService {
     @Override
     public void onCreate() {
         super.onCreate();
-        if (BuildConfig.VIRTUAL_CAST_ENABLED) {
-            startForeground(10003, RearScreenKeeperService.createServiceNotification(this));
-        }
+        startForeground(10003, RearScreenKeeperService.createServiceNotification(this));
         bindTaskService();
     }
 
@@ -104,7 +102,7 @@ public class UriCommandService extends IntentService {
             if ("screenshot".equals(uri.getHost())) showToast(getString(R.string.rear_screenshot_service_unavailable));
             return;
         }
-        if (BuildConfig.VIRTUAL_CAST_ENABLED && intent.getBooleanExtra("fromQuickSettings", false)) {
+        if (intent.getBooleanExtra("fromQuickSettings", false)) {
             try { taskService.collapseStatusBar(); }
             catch (Exception e) { Log.w(TAG, "Prototype tile panel collapse", e); }
         }
@@ -393,8 +391,7 @@ public class UriCommandService extends IntentService {
                             .getBoolean("flutter.keep_screen_on_enabled", true);
                     serviceIntent.putExtra("keepScreenOnEnabled", keepOn);
                 } catch (Exception ignored) { serviceIntent.putExtra("keepScreenOnEnabled", true); }
-                ComponentName started = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
-                        ? startForegroundService(serviceIntent) : startService(serviceIntent);
+                ComponentName started = startForegroundService(serviceIntent);
                 if (started == null) throw new IllegalStateException("Keeper start was not accepted");
                 return true;
             }
@@ -648,7 +645,7 @@ public class UriCommandService extends IntentService {
     @Override
     public void onDestroy() {
         taskServiceReleased = true;
-        if (BuildConfig.VIRTUAL_CAST_ENABLED) stopForeground(STOP_FOREGROUND_REMOVE);
+        stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
 
         TaskServiceManager.release(taskServiceConnection);

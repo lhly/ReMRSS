@@ -2,7 +2,6 @@ package top.zainzh.rearscreen.platform
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import top.zainzh.rearscreen.platform.data.DataField
@@ -131,13 +130,8 @@ internal class ModPlatformDataAccess(private val context: Context) {
     }
 
     private fun hostSigningDigest(): String {
-        val info = if (Build.VERSION.SDK_INT >= 28) {
-            app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        } else {
-            @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNATURES)
-        }
-        val certificate = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
-        else @Suppress("DEPRECATION") info.signatures?.firstOrNull()?.toByteArray()
+        val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val certificate = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
         return certificate?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { byte -> "%02x".format(byte) } }
             ?: error("Host signing certificate unavailable")
     }

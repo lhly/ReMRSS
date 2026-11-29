@@ -6,5 +6,4 @@
     <string name="rear_cast_mode_next">The current cast keeps its mode. Stop and cast again to apply.</string>
     <string name="rear_density_title">App layout adaptation</string>
     <string name="rear_density_summary">Try for apps with blank sides or cut-off text.</string>
-    <string name="rear_cast_unavailable">Virtual casting is unavailable on this system. Direct casting remains available.</string>
 </resources>

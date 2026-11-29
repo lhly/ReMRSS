@@ -431,13 +431,11 @@ public class RearScreenNotificationActivity extends Activity {
         long configTime = System.currentTimeMillis();
         
         // 记录配置变化（用于调试）
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            int currentDisplayId = currentDisplayId();
-            int densityDpi = newConfig.densityDpi;
-            
-            Log.d(TAG, String.format("[%tT.%tL] ⚙️ 配置变化: displayId=%d, densityDpi=%d", 
-                configTime, configTime, currentDisplayId, densityDpi));
-        }
+        int currentDisplayId = currentDisplayId();
+        int densityDpi = newConfig.densityDpi;
+
+        Log.d(TAG, String.format("[%tT.%tL] ⚙️ 配置变化: displayId=%d, densityDpi=%d",
+            configTime, configTime, currentDisplayId, densityDpi));
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -661,10 +659,6 @@ public class RearScreenNotificationActivity extends Activity {
     }
 
     private void openOnRear() {
-        if (!BuildConfig.VIRTUAL_CAST_ENABLED || android.os.Build.VERSION.SDK_INT < 33) {
-            showRearOpenMessage(R.string.ui_notification_click_rear_unsupported);
-            return;
-        }
         if (!isRearPresentationReadyOnMain() || pendingRearOpenSession == acceptedAnimationId) return;
         boolean locked = RearNotificationCastRequest.lockedWithPrimaryInactive(this);
         if (!locked && !RearNotificationCastRequest.unlocked(this)) {
@@ -902,47 +896,6 @@ public class RearScreenNotificationActivity extends Activity {
         }
     }
     
-    /**
-     * 强制使用背屏的DPI（覆盖系统DPI）
-     */
-    private void applyRearScreenDensity() {
-        try {
-            // 获取背屏的DPI
-            RearDisplayHelper.RearDisplayInfo info = DisplayInfoCache.getInstance().getCachedInfo();
-            if (info == null) return;
-            int rearScreenDpi = info.densityDpi;
-            
-            // 获取当前的 DisplayMetrics
-            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
-            int currentDpi = metrics.densityDpi;
-            
-            Log.d(TAG, String.format("🔧 当前DPI=%d, 背屏DPI=%d", currentDpi, rearScreenDpi));
-            
-            // 如果当前DPI与背屏DPI不一致，强制修改
-            if (currentDpi != rearScreenDpi) {
-                Log.d(TAG, String.format("⚠️ DPI不匹配！强制使用背屏DPI: %d", rearScreenDpi));
-                
-                // 修改 DisplayMetrics
-                metrics.densityDpi = rearScreenDpi;
-                metrics.density = rearScreenDpi / 160f;
-                metrics.scaledDensity = metrics.density;
-                
-                // 同时修改 Configuration
-                android.content.res.Configuration config = getResources().getConfiguration();
-                config.densityDpi = rearScreenDpi;
-                
-                // 更新 Resources
-                getResources().updateConfiguration(config, metrics);
-                
-                Log.d(TAG, String.format("✓ 已强制应用背屏DPI: %d, density=%.2f", 
-                    metrics.densityDpi, metrics.density));
-            } else {
-                Log.d(TAG, "✓ DPI已匹配，无需调整");
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "❌ 应用背屏DPI失败", e);
-        }
-    }
     
     /**
      * 应用安全区域适配（避开Cutout）
@@ -953,18 +906,15 @@ public class RearScreenNotificationActivity extends Activity {
             if (rear) {
                 androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
                 android.view.WindowManager.LayoutParams window = getWindow().getAttributes();
-                if (android.os.Build.VERSION.SDK_INT >= 30) window.layoutInDisplayCutoutMode =
+                window.layoutInDisplayCutoutMode =
                         android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-                else if (android.os.Build.VERSION.SDK_INT >= 28) window.layoutInDisplayCutoutMode =
-                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 getWindow().setAttributes(window);
                 androidx.core.view.WindowCompat.getInsetsController(getWindow(), findViewById(R.id.notification_root))
                         .hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
             } else if (rearWindowConfigured) {
                 androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
                 android.view.WindowManager.LayoutParams window = getWindow().getAttributes();
-                if (android.os.Build.VERSION.SDK_INT >= 28)
-                    window.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                window.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
                 getWindow().setAttributes(window);
                 androidx.core.view.WindowCompat.getInsetsController(getWindow(), findViewById(R.id.notification_root))
                         .show(androidx.core.view.WindowInsetsCompat.Type.systemBars());
@@ -1049,10 +999,8 @@ public class RearScreenNotificationActivity extends Activity {
                 | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
         getWindow().clearFlags(controlledFlags);
         getWindow().addFlags(NotificationWindowPolicy.flags(rear, isOwnedNotification()));
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1)
-            setShowWhenLocked(NotificationWindowPolicy.showWhenLocked(rear));
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O)
-            setTurnScreenOn(NotificationWindowPolicy.turnScreenOn());
+        setShowWhenLocked(NotificationWindowPolicy.showWhenLocked(rear));
+        setTurnScreenOn(NotificationWindowPolicy.turnScreenOn());
     }
 
     private void scheduleMainPlaceholderTimeout() {

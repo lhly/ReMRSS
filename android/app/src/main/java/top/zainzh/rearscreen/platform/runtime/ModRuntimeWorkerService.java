@@ -134,7 +134,7 @@ public final class ModRuntimeWorkerService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        if (android.os.Build.VERSION.SDK_INT < 29 || !Process.isIsolated()) {
+        if (!Process.isIsolated()) {
             closed = true;
             stopSelf();
         }

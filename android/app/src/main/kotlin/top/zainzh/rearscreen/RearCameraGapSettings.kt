@@ -25,7 +25,7 @@ internal fun RearCameraAreaSettings(virtual: Boolean, recoverVirtual: () -> Unit
     var battery by remember(preferences) { mutableStateOf(preferences.getBoolean(batteryKey, false)) }
     var status by remember(preferences) { mutableStateOf(preferences.getBoolean(statusKey, false)) }
     val profile = remember(device) { RearCameraGapGeometry.supported(device) }
-    val canUseBattery = BuildConfig.VIRTUAL_CAST_ENABLED && Build.VERSION.SDK_INT >= 33 && profile != null
+    val canUseBattery = profile != null
     val canUseStatus = canUseBattery && RearCameraStatusGeometry.supported(profile)
     DisposableEffect(preferences) {
         val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->

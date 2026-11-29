@@ -361,8 +361,7 @@ class MiuixSettingsUi(
         if (pickerVisible || canPrelayoutPicker) SideEffect { pickerPrepared = true }
         val keepPicker = pickerModel != null && (pickerVisible || (notificationContext && pickerPrepared))
         val densityVisible = pair?.childRoute == DENSITY_SETTINGS_ROUTE
-        val densityContext = BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33 &&
-            (page == 10 || page == DENSITY_SETTINGS_ROUTE)
+        val densityContext = page == 10 || page == DENSITY_SETTINGS_ROUTE
         var densityPrepared by remember(densityContext) { mutableStateOf(false) }
         if (densityVisible || (densityContext && page == 10 && settled)) SideEffect { densityPrepared = true }
         val keepDensity = densityVisible || densityContext && densityPrepared
@@ -623,13 +622,11 @@ class MiuixSettingsUi(
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             AppCard {
                                 RearCastModeToggle(virtual)
-                                if (BuildConfig.VIRTUAL_CAST_ENABLED && android.os.Build.VERSION.SDK_INT >= 33) {
-                                    AppDivider()
-                                    AppRow(activity.getString(R.string.rear_density_title), activity.getString(R.string.rear_density_summary),
-                                        modifier = Modifier.testTag("density_compatibility_entry"), action = {
-                                            actions.navigate(DENSITY_SETTINGS_ROUTE)
-                                        })
-                                }
+                                AppDivider()
+                                AppRow(activity.getString(R.string.rear_density_title), activity.getString(R.string.rear_density_summary),
+                                    modifier = Modifier.testTag("density_compatibility_entry"), action = {
+                                        actions.navigate(DENSITY_SETTINGS_ROUTE)
+                                    })
                                 AppDivider()
                                 RearCameraAreaSettings(virtual, actions::recoverVirtualCast)
                             }
@@ -1014,37 +1011,11 @@ class MiuixSettingsUi(
         AppToggle(s(title), s(help), state.values[key] ?: false) { actions.toggle(key, method, it) }
     }
 
-    @Composable private fun Group(content: @Composable ColumnScope.() -> Unit) {
-        AppCard(content = content)
-    }
     @Composable private fun ConnectButton(modifier: Modifier, action: String = state.action) {
         TextButton(s(action), actions::connect, modifier, enabled = !state.busy && state.status !in setOf("privilege_root_authorizing", "connection_binding", "privilege_switching"), minHeight = 48.dp, cornerRadius = 16.dp, insideMargin = PaddingValues(10.dp), colors = if (action == "refresh") ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary())
     }
     @Composable private fun DetailsButton(modifier: Modifier) {
         TextButton(s("connection_details"), actions::details, modifier, minHeight = 48.dp, cornerRadius = 16.dp, insideMargin = PaddingValues(10.dp))
-    }
-    @Composable private fun Section(key: String, dark: Boolean) {
-        Text(s(key), fontSize = 13.sp, color = AppPalette.secondary(), fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp).semantics { heading() })
-    }
-    @Composable private fun Label(key: String, dark: Boolean, modifier: Modifier = Modifier) {
-        Text(s(key), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text(), modifier = modifier)
-    }
-    @Composable private fun Description(key: String, dark: Boolean) { Text(s(key), fontSize = 12.sp, color = AppPalette.secondary()) }
-    @Composable private fun ToggleRow(icon: String, title: String, description: String, key: String, method: String, dark: Boolean) {
-        val checked = state.values[key] ?: false
-        Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = { actions.toggle(key, method, it) })
-            .padding(18.dp, 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(icon, dark)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) { Label(title, dark); Description(description, dark) }
-            // The entire row is one accessible switch; Miuix owns the visual thumb/spring.
-            Switch(checked, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
-        }
-    }
-    @Composable private fun Divider(dark: Boolean) {
-        Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(0.5.dp).background(if (dark) Color.White.copy(alpha = .07f) else Color.Black.copy(alpha = .045f)))
-    }
-    @Composable private fun IconTile(name: String, dark: Boolean) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(if (dark) Color(0xFF303039) else Color(0xFFF2F4F9)), contentAlignment = Alignment.Center) { Icon(name, AppPalette.secondary(), Modifier.size(20.dp)) }
     }
 }
 

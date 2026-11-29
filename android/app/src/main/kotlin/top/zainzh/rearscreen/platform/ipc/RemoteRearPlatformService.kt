@@ -977,14 +977,8 @@ class RemoteRearPlatformService : Service() {
         .put("error", result.error?.let { "E_${it.name}" }).put("retryable", result.retryable)
     private fun errorResult(code: String) = JSONObject().put("success", false).put("error", code).put("retryable", false).toString()
     private fun signingDigest(packageName: String): String {
-        val packageInfo = if (android.os.Build.VERSION.SDK_INT >= 28) {
-            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        } else {
-            @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-        }
-        val signatures = if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.signingInfo?.apkContentsSigners else {
-            @Suppress("DEPRECATION") packageInfo.signatures
-        }
+        val packageInfo = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val signatures = packageInfo.signingInfo?.apkContentsSigners
         if (signatures.isNullOrEmpty()) throw SecurityException("E_CALLER_IDENTITY: missing signer")
         val digest = MessageDigest.getInstance("SHA-256").digest(signatures.first().toByteArray())
         return digest.joinToString("") { "%02X".format(it) }

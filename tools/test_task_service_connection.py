@@ -66,10 +66,10 @@ f'{PACKAGE}/RootBackend.java': '''package top.zainzh.rearscreen; import android.
 'android/content/Intent.java': '''package android.content; public class Intent { public static final String ACTION_VIEW="android.intent.action.VIEW"; public static final int FLAG_ACTIVITY_NEW_TASK=0x10000000,FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS=0x00800000; public Class<?> target; public android.net.Uri data; public String action; public int activityFlags; private java.util.Map<String,Boolean> flags=new java.util.HashMap<>(); public Intent(Context c,Class<?> t){target=t;} public Intent(String a,android.net.Uri u){action=a;data=u;} public Intent putExtra(String n,int v){return this;} public Intent setAction(String a){action=a;return this;} public Intent addFlags(int f){activityFlags|=f;return this;} public Intent setData(android.net.Uri u){data=u;return this;} public Intent putExtra(String n,String v){return this;} public Intent putExtra(String n,boolean v){flags.put(n,v);return this;} public boolean getBooleanExtra(String n,boolean d){return flags.getOrDefault(n,d);} }''',
 'android/app/PendingIntent.java': '''package android.app; public class PendingIntent { public static final int FLAG_UPDATE_CURRENT=1,FLAG_IMMUTABLE=2; public static int lastFlags; public android.content.Intent intent; public static PendingIntent getActivity(android.content.Context c,int request,android.content.Intent i,int flags){PendingIntent p=new PendingIntent();p.intent=i;lastFlags=flags;return p;} }''',
 'android/net/Uri.java': '''package android.net; public class Uri { private String value; public static Uri parse(String s){Uri u=new Uri();u.value=s;return u;} public static Uri fromParts(String scheme,String ssp,String fragment){return parse(scheme+":"+ssp);} public String toString(){return value;} }''',
-f'{PACKAGE}/BuildConfig.java': '''package top.zainzh.rearscreen; public class BuildConfig { public static boolean INPUT_PROXY_PROTOTYPE=false; public static boolean VIRTUAL_CAST_ENABLED=false; public static final boolean DEBUG=true; public static final String URI_SCHEME="mrss-debug"; public static final String APPLICATION_ID="test.mrss"; }''',
+f'{PACKAGE}/BuildConfig.java': '''package top.zainzh.rearscreen; public class BuildConfig { public static boolean INPUT_PROXY_PROTOTYPE=false; public static final boolean DEBUG=true; public static final String URI_SCHEME="mrss-debug"; public static final String APPLICATION_ID="test.mrss"; }''',
 f'{PACKAGE}/UriCommandService.java': '''package top.zainzh.rearscreen; public class UriCommandService {}''',
 f'{PACKAGE}/UriReceiverActivity.java': '''package top.zainzh.rearscreen; public class UriReceiverActivity {}''',
-f'{PACKAGE}/RearCastMode.java': '''package top.zainzh.rearscreen; public class RearCastMode { public static boolean useVirtual(android.content.Context c){return true;} }''',
+f'{PACKAGE}/RearCastMode.java': '''package top.zainzh.rearscreen; public class RearCastMode { public static boolean virtual=true; public static boolean useVirtual(android.content.Context c){return virtual;} }''',
 'android/content/ServiceConnection.java': '''package android.content; public interface ServiceConnection { void onServiceConnected(ComponentName n,android.os.IBinder b); void onServiceDisconnected(ComponentName n); }''',
 'android/content/pm/PackageManager.java': '''package android.content.pm; public class PackageManager { public static final int PERMISSION_GRANTED=0; public Object getApplicationInfo(String p,int f){return p;} public CharSequence getApplicationLabel(Object a){return a.toString();} }''',
 'android/os/RemoteException.java': '''package android.os; public class RemoteException extends Exception {}''',
@@ -125,18 +125,21 @@ public final class LegacyDisplayOccupancy {
   public String getBaseComponent(){return null;} public int getDisplayId(){return 0;} public String getIdentity(){return null;}
  }
  public static final class PhysicalReplacementJournal { public String getToken(){return "";} }
- public static ControlledPhysicalProjectionIdentity controlledPhysicalProjectionForRecovery(Context c,int d){return null;}
- public static PhysicalReplacementJournal physicalReplacementJournal(Context c){return null;}
- public static boolean hasControlledPhysicalProjectionRecord(Context c){return false;}
+ public static ControlledPhysicalProjectionIdentity controlledOwner;
+ public static PhysicalReplacementJournal replacement;
+ public static ControlledPhysicalProjectionIdentity controlledPhysicalProjectionForRecovery(Context c,int d){return controlledOwner;}
+ public static PhysicalReplacementJournal physicalReplacementJournal(Context c){return replacement;}
+ public static boolean hasControlledPhysicalProjectionRecord(Context c){return controlledOwner!=null;}
 }''',
 'top/zainzh/rearscreen/ControlledPhysicalCastOperations.java': '''package top.zainzh.rearscreen;
 import android.content.Context;
 public final class ControlledPhysicalCastOperations {
  public static final class ReturnResult { public final String result; public final boolean stopped;
   ReturnResult(String result,boolean stopped){this.result=result;this.stopped=stopped;} }
- public static boolean recoverPhysicalReplacement(Context c,ITaskService s){return false;}
+ public static volatile int stops,recoveries;
+ public static boolean recoverPhysicalReplacement(Context c,ITaskService s){recoveries++;return true;}
  public static ReturnResult stop(Context c,ITaskService s,String token,int task,String pkg,String base,int display,String identity,long generation){
-  throw new AssertionError("controlled stop is outside this harness fixture"); }
+  stops++;return new ReturnResult("STOPPED",true); }
 }''',
 # This harness owns Tile lifecycle/effects. The production occupancy policy/JSON reader is exercised by its JVM tests.
 f'{PACKAGE}/RearDisplayCastOccupancy.java': '''package top.zainzh.rearscreen; final class RearDisplayCastOccupancy {
@@ -291,19 +294,18 @@ public class ConnectionRegressionTest {
     SwitchToRearTileService tile=new SwitchToRearTileService();tile.onStartListening();
     try {
      switch(scenario){
-      case "tile_prototype_serial_route_pre34": Build.VERSION.SDK_INT=33;
-      case "tile_prototype_serial_route":
-       BuildConfig.VIRTUAL_CAST_ENABLED=true;tile.onClick();
+      case "tile_direct_route": RearCastMode.virtual=false;
+      case "tile_virtual_route":
+       tile.onClick();
        check(Context.started.size()==1&&Context.started.get(0).target==UriReceiverActivity.class
         &&Context.started.get(0).data.toString().equals("mrss-debug://switch?current=1")
         &&Intent.ACTION_VIEW.equals(Context.started.get(0).action)
         &&Context.started.get(0).getBooleanExtra("fromQuickSettings",false)&&service.moves==0,"tile lost the foreground Activity route");
        check((Context.started.get(0).activityFlags&Intent.FLAG_ACTIVITY_NEW_TASK)!=0,"tile receiver missing new-task flag");
-       if(Build.VERSION.SDK_INT>=34) check(android.service.quicksettings.TileService.pendingStarts==1
-        &&(android.app.PendingIntent.lastFlags&android.app.PendingIntent.FLAG_IMMUTABLE)!=0,"modern tile did not use immutable Activity pending intent");
-       else check(android.service.quicksettings.TileService.intentStarts==1,"old Android did not use Activity overload");break;
-      case "tile_prototype_permission_denied":
-       BuildConfig.VIRTUAL_CAST_ENABLED=true;Shizuku.permission=-1;tile.onClick();
+       check(android.service.quicksettings.TileService.pendingStarts==1
+        &&(android.app.PendingIntent.lastFlags&android.app.PendingIntent.FLAG_IMMUTABLE)!=0,"tile did not use immutable Activity pending intent");break;
+      case "tile_permission_denied":
+       Shizuku.permission=-1;tile.onClick();
        check(Context.started.size()==1&&Context.started.get(0).target==MainActivity.class
         &&service.moves==0,"ungranted switching did not open connection guidance only");break;
       case "tile_no_controlled_owner_or_journal":
@@ -313,28 +315,31 @@ public class ConnectionRegressionTest {
         &&!LegacyDisplayOccupancy.hasControlledPhysicalProjectionRecord(context),"fixture unexpectedly has replacement state");
        check(SwitchToRearTileService.routeForControlledState(false,false)==SwitchToRearTileService.ClickRoute.LEGACY_SWITCH,
         "empty controlled state did not preserve legacy route");break;
-      case "tile_delayed_ready": tile.onClick();Handler.advance(1600);Shizuku.ready(0,service);awaitFinished(tile);check(service.moves==1,"click lost after one second");break;
-      case "tile_duplicate_click": Shizuku.ready(0,service);tile.onClick();tile.onClick();awaitFinished(tile);check(service.moves==1,"duplicate move");break;
-      case "tile_close_pending": tile.onClick();tile.onStopListening();Shizuku.ready(0,service);Handler.drain();check(service.moves==0,"closed panel moved task");break;
-      case "tile_timeout": tile.onClick();Handler.advance(5000);Shizuku.ready(0,service);Handler.drain();check(service.moves==0&&tile.getQsTile().subtitle.contains("超时"),"late connection executed expired click");break;
+      case "tile_delayed_ready":
+       LegacyDisplayOccupancy.controlledOwner=new LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity();
+       tile.onClick();Handler.advance(1600);Shizuku.ready(0,service);awaitFinished(tile);
+       check(ControlledPhysicalCastOperations.stops==1&&service.moves==0&&Context.started.isEmpty(),"controlled return lost while connecting");break;
+      case "tile_duplicate_click":
+       LegacyDisplayOccupancy.controlledOwner=new LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity();
+       Shizuku.ready(0,service);tile.onClick();tile.onClick();awaitFinished(tile);
+       check(ControlledPhysicalCastOperations.stops==1&&service.moves==0,"duplicate controlled return");break;
+      case "tile_close_pending":
+       LegacyDisplayOccupancy.controlledOwner=new LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity();
+       tile.onClick();tile.onStopListening();Shizuku.ready(0,service);Handler.drain();
+       check(ControlledPhysicalCastOperations.stops==0,"closed panel executed pending return");break;
+      case "tile_timeout":
+       LegacyDisplayOccupancy.controlledOwner=new LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity();
+       tile.onClick();Handler.advance(5000);Shizuku.ready(0,service);Handler.drain();
+       check(ControlledPhysicalCastOperations.stops==0&&tile.getQsTile().subtitle.contains("超时"),"late connection executed expired return");break;
       case "tile_other_owner": acquire(a);Shizuku.ready(0,service);tile.onStopListening();check(Shizuku.unbinds==0&&a.lost==0,"tile killed shared service");TaskServiceManager.release(a);break;
-      case "tile_destroy_pending": tile.onClick();tile.onDestroy();Shizuku.ready(0,service);Handler.drain();check(service.moves==0,"destroyed tile moved task");break;
-      case "tile_failed_move": service.moveSuccess=false;Shizuku.ready(0,service);tile.onClick();awaitFinished(tile);check(service.restores==1&&tile.getQsTile().subtitle.contains("失败"),"failure did not restore launcher");break;
-      case "tile_visible_owner": service.occupancy="com.other:45";Shizuku.ready(0,service);tile.onClick();awaitFinished(tile);
-       check(service.moves==0&&service.disables==0&&tile.getQsTile().subtitle.contains("占用"),"visible owner was disturbed");break;
-      case "tile_occupancy_query_failed": service.occupancy=null;Shizuku.ready(0,service);tile.onClick();awaitFinished(tile);
-       check(service.moves==0&&service.disables==0,"failed occupancy query changed the display");break;
-      case "tile_active_physical_owner": RearScreenKeeperService.physical=true;Shizuku.ready(0,service);tile.onClick();awaitFinished(tile);
-       check(service.moves==0&&service.disables==0,"a live physical session was replaced");break;
-      case "tile_close_during_occupancy":
-       CountDownLatch queryEntered=new CountDownLatch(1),queryResume=new CountDownLatch(1);
-       service.beforeOccupancy=()->{queryEntered.countDown();try{queryResume.await(2,TimeUnit.SECONDS);}catch(InterruptedException e){throw new RuntimeException(e);}};
-       Shizuku.ready(0,service);tile.onClick();check(queryEntered.await(2,TimeUnit.SECONDS),"occupancy query did not start");
-       tile.onStopListening();queryResume.countDown();awaitFinished(tile);check(service.moves==0&&service.disables==0,"cancelled occupancy query moved a task");break;
-      case "tile_close_during_target":
-       CountDownLatch entered=new CountDownLatch(1),resume=new CountDownLatch(1);
-       service.beforeTarget=()->{entered.countDown();try{resume.await(2,TimeUnit.SECONDS);}catch(InterruptedException e){throw new RuntimeException(e);}};
-       Shizuku.ready(0,service);tile.onClick();check(entered.await(2,TimeUnit.SECONDS),"worker did not start");tile.onStopListening();resume.countDown();awaitFinished(tile);check(service.moves==0,"cancelled operation moved later foreground task");break;
+      case "tile_destroy_pending":
+       LegacyDisplayOccupancy.controlledOwner=new LegacyDisplayOccupancy.ControlledPhysicalProjectionIdentity();
+       tile.onClick();tile.onDestroy();Shizuku.ready(0,service);Handler.drain();
+       check(ControlledPhysicalCastOperations.stops==0,"destroyed tile executed pending return");break;
+      case "tile_replacement_recovery":
+       LegacyDisplayOccupancy.replacement=new LegacyDisplayOccupancy.PhysicalReplacementJournal();
+       Shizuku.ready(0,service);tile.onClick();awaitFinished(tile);
+       check(ControlledPhysicalCastOperations.recoveries==1&&ControlledPhysicalCastOperations.stops==0&&Context.started.isEmpty(),"replacement recovery did not retain priority");break;
       default:throw new AssertionError("unknown scenario "+scenario);
      }
     } finally {tile.onStopListening();tile.onDestroy();}
@@ -385,9 +390,8 @@ for scenario in ['rear_inventory_peek', 'switch_timeout_cancel', 'switch_old_cal
                  'permission_granted', 'release_after_death', 'dead_on_connect',
                  'tile_delayed_ready', 'tile_duplicate_click', 'tile_close_pending',
                  'tile_timeout', 'tile_other_owner', 'tile_destroy_pending',
-                 'tile_failed_move', 'tile_visible_owner', 'tile_occupancy_query_failed', 'tile_active_physical_owner',
-                 'tile_close_during_occupancy', 'tile_close_during_target', 'tile_no_controlled_owner_or_journal', 'tile_prototype_serial_route',
-                 'tile_prototype_serial_route_pre34', 'tile_prototype_permission_denied',
+                 'tile_replacement_recovery', 'tile_no_controlled_owner_or_journal', 'tile_virtual_route',
+                 'tile_direct_route', 'tile_permission_denied',
                  'record_tile_stop_first', 'record_tile_overlay_then_start', 'screenshot_tile_ungranted_shizuku']:
     setattr(ConnectionTests, 'test_' + scenario, lambda self, name=scenario: self.run_scenario(name))
 
