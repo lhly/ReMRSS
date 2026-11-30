@@ -1,0 +1,65 @@
+{
+  "format": "remrss.mod",
+  "formatVersion": 1,
+  "id": "example.reading-log",
+  "name": "阅读打卡",
+  "version": "0.1.0",
+  "versionCode": 1,
+  "author": {
+    "name": "SDK 示例",
+    "keyFingerprint": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "platform": {
+    "api": 1
+  },
+  "minimumAndroidApi": 29,
+  "capabilities": {
+    "required": [],
+    "optional": []
+  },
+  "permissions": {
+    "required": [],
+    "optional": []
+  },
+  "scenes": {
+    "settings": "settings.ui.json",
+    "rear": "rear.ui.json"
+  },
+  "runtime": {
+    "kind": "quickjs",
+    "entry": "main.js"
+  },
+  "data": {
+    "stateSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages"
+      ],
+      "properties": {
+        "pages": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        }
+      }
+    },
+    "configSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "goal"
+      ],
+      "properties": {
+        "goal": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999,
+          "default": 20
+        }
+      }
+    },
+    "dataVersion": 1
+  },
+  "payloads": []
+}

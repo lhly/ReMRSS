@@ -1,0 +1,7 @@
+{
+  "scene": "rear",
+  "root": {
+    "type": "ui.text",
+    "value": "阅读打卡仅在主屏使用。"
+  }
+}

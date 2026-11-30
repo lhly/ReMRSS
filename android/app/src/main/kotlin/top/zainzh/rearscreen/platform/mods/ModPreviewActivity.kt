@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,6 +53,7 @@ import top.zainzh.rearscreen.platform.RearCapabilityCore
 import top.yukonga.miuix.kmp.basic.Text
 import top.zainzh.rearscreen.AppCard
 import top.zainzh.rearscreen.AppSettingsReveal
+import top.zainzh.rearscreen.AppNavigationChevron
 import top.zainzh.rearscreen.AppPalette
 import top.zainzh.rearscreen.AppRow
 import top.zainzh.rearscreen.AppSection
@@ -204,24 +206,6 @@ private fun PreviewBody(pkg: VerifiedModPackage, initial: ModPersistedModel, hos
     val themeNames = listOf("跟随系统", "浅色", "深色")
 
     val chosen = presets[preset]
-    AppCard {
-        AppRow("预览选项", "${if (rear) "背屏" else "设置"} · ${themeNames[dark]} · ${(scales[scale] * 100).toInt()}%",
-            action = { optionsExpanded = !optionsExpanded })
-        AppSettingsReveal(optionsExpanded) {
-            Column {
-                AppRow("场景", if (rear) "背屏" else "设置", enabled = pkg.rearScene != null, action = { rear = !rear })
-                AppRow("屏幕尺寸", "${chosen.width} × ${chosen.height} ${if (chosen.dp) "dp" else "px"}",
-                    action = { preset = (preset + 1) % presets.size })
-                if (chosen.dp) AppToggle("适合窗口", "缩放画面，但保持布局按真实尺寸计算", fitActualSize) { fitActualSize = it }
-                AppToggle("显示安全区", "以边框标出内容边界", safeArea) { safeArea = it }
-                AppRow("主题", themeNames[dark], action = { dark = (dark + 1) % themeNames.size })
-                AppRow("字号", "${(scales[scale] * 100).toInt()}%", action = { scale = (scale + 1) % scales.size })
-                AppRow("旋转", "${rotations[rotation]}°", action = { rotation = (rotation + 1) % rotations.size })
-                if (rear) AppRow("模拟临时覆盖", overlays[temporaryCover], action = { temporaryCover = (temporaryCover + 1) % overlays.size })
-                AppToggle("模拟纯黑遮挡", "检查黑态下内容是否被完全覆盖", blackCover) { blackCover = it }
-            }
-        }
-    }
     AppSection("${pkg.name} · ${if (rear) "背屏场景" else "设置场景"}")
     BoxWithConstraints(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
         val quarterTurn = rotations[rotation] % 180 != 0
@@ -276,6 +260,27 @@ private fun PreviewBody(pkg: VerifiedModPackage, initial: ModPersistedModel, hos
           }
                     }
                 }
+            }
+        }
+    }
+    AppCard {
+        AppRow(stringResource(R.string.mod_panel_preview_options), "${if (rear) "背屏" else "设置"} · ${themeNames[dark]} · ${(scales[scale] * 100).toInt()}%",
+            action = { optionsExpanded = !optionsExpanded },
+            trailing = { AppNavigationChevron(Modifier.rotate(if (optionsExpanded) -90f else 90f)) })
+        AppSettingsReveal(optionsExpanded) {
+            Column {
+                if (pkg.panel == null) {
+                    AppRow("场景", if (rear) "背屏" else "设置", enabled = pkg.rearScene != null, action = { rear = !rear })
+                }
+                AppRow("屏幕尺寸", "${chosen.width} × ${chosen.height} ${if (chosen.dp) "dp" else "px"}",
+                    action = { preset = (preset + 1) % presets.size })
+                if (chosen.dp) AppToggle("适合窗口", "缩放画面，但保持布局按真实尺寸计算", fitActualSize) { fitActualSize = it }
+                AppToggle("显示安全区", "以边框标出内容边界", safeArea) { safeArea = it }
+                AppRow("主题", themeNames[dark], action = { dark = (dark + 1) % themeNames.size })
+                AppRow("字号", "${(scales[scale] * 100).toInt()}%", action = { scale = (scale + 1) % scales.size })
+                AppRow("旋转", "${rotations[rotation]}°", action = { rotation = (rotation + 1) % rotations.size })
+                if (rear) AppRow("模拟临时覆盖", overlays[temporaryCover], action = { temporaryCover = (temporaryCover + 1) % overlays.size })
+                AppToggle("模拟纯黑遮挡", "检查黑态下内容是否被完全覆盖", blackCover) { blackCover = it }
             }
         }
     }

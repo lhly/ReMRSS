@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "summary": "在主屏记录阅读进度，并设置目标页数。",
+  "status": [
+    {
+      "type": "settings.row",
+      "label": "已读页数",
+      "value": {
+        "bind": "state.pages"
+      }
+    },
+    {
+      "type": "settings.row",
+      "label": "阅读目标",
+      "value": {
+        "bind": "config.goal"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "type": "ui.button",
+      "label": "记一页",
+      "onPress": {
+        "type": "event",
+        "name": "reading.mark"
+      }
+    },
+    {
+      "type": "ui.confirm",
+      "label": "清空进度",
+      "title": "清空阅读进度？",
+      "message": "已记录的页数将归零，阅读目标保持不变。",
+      "onConfirm": {
+        "type": "event",
+        "name": "reading.reset"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "type": "settings.number",
+      "label": "阅读目标页数",
+      "value": {
+        "bind": "config.goal"
+      },
+      "min": 1,
+      "max": 999
+    }
+  ]
+}

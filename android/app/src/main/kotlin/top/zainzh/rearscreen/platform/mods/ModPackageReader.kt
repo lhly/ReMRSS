@@ -96,8 +96,18 @@ object ModPackageReader {
         if (parsed.authorFingerprint != fingerprint) fail(ModPackageError.INVALID_AUTHOR_KEY, "author.pub 指纹与已签 manifest 不一致")
         verifyPayloads(parsed, entries)
 
-        val settings = parseUi(entries.getValue(parsed.settingsPath), parsed.settingsPath, parsed, entries)
-        val rear = parsed.rearPath?.let { parseUi(entries.getValue(it), it, parsed, entries) }
+        val settings = parseUi(entries.getValue(parsed.settingsPath), parsed.settingsPath, parsed)
+        val rear = parsed.rearPath?.let { parseUi(entries.getValue(it), it, parsed) }
+        val panel = entries[ModPanelContract.PAYLOAD_PATH]?.let { bytes ->
+            val path = ModPanelContract.PAYLOAD_PATH
+            requireStrictJson(bytes, path)
+            try {
+                ModPanelContract.parse(JSONObject(decodeUtf8(bytes, path))) { syntheticScene ->
+                    validateUi(syntheticScene, path, "settings", parsed)
+                }
+            } catch (e: ModPackageException) { throw e }
+            catch (e: Exception) { fail(ModPackageError.INVALID_UI, e.message ?: "$path 无效") }
+        }
         validateAssets(entries)
         val reducer = if (parsed.runtime == ModRuntimeKind.QUICKJS) entries["main.js"] else null
         return VerifiedModPackage(
@@ -109,7 +119,8 @@ object ModPackageReader {
             settingsScene = settings, rearScene = rear, stateSchema = parsed.stateSchema,
             configSchema = parsed.configSchema, dataVersion = parsed.dataVersion,
             runtime = parsed.runtime, reducerSource = reducer, publicKeyPem = publicKeyBytes,
-            signedManifest = manifestBytes, payloads = entries.filterKeys { it !in setOf("manifest.json", "manifest.sig", "author.pub") }
+            signedManifest = manifestBytes, payloads = entries.filterKeys { it !in setOf("manifest.json", "manifest.sig", "author.pub") },
+            panel = panel
         )
     }
 
@@ -261,18 +272,25 @@ object ModPackageReader {
             val value = entries[item.path] ?: fail(ModPackageError.PAYLOAD_MISMATCH, "缺少载荷 ${item.path}")
             if (value.size != item.bytes || sha256(value) != item.sha256) fail(ModPackageError.PAYLOAD_MISMATCH, "载荷完整性校验失败：${item.path}")
             if (item.path.endsWith(".ui.json") && value.size > MAX_UI_BYTES) fail(ModPackageError.LIMIT_EXCEEDED, "UI 文件超过 64 KiB：${item.path}")
+            if (item.path == ModPanelContract.PAYLOAD_PATH && value.size > ModPanelContract.MAX_BYTES)
+                fail(ModPackageError.LIMIT_EXCEEDED, "主屏面板超过 24 KiB")
             if (item.path == "main.js" && value.size > MAX_JS_BYTES) fail(ModPackageError.LIMIT_EXCEEDED, "main.js 超过 512 KiB")
         }
         entries.values.forEach { expanded += it.size }
         if (expanded > MAX_EXPANDED_BYTES) fail(ModPackageError.LIMIT_EXCEEDED, "ZIP 展开内容超过 8 MiB")
     }
 
-    private fun parseUi(bytes: ByteArray, path: String, manifest: ParsedManifest, entries: Map<String, ByteArray>): JSONObject {
+    private fun parseUi(bytes: ByteArray, path: String, manifest: ParsedManifest): JSONObject {
         requireStrictJson(bytes, path)
         val root = try { JSONObject(decodeUtf8(bytes, path)) } catch (e: Exception) { fail(ModPackageError.INVALID_UI, "$path JSON 无效") }
+        val expectedScene = if (path == manifest.settingsPath) "settings" else "rear"
+        validateUi(root, path, expectedScene, manifest)
+        return root
+    }
+
+    private fun validateUi(root: JSONObject, path: String, expectedScene: String, manifest: ParsedManifest) {
         try {
             requireKeys(root, setOf("scene", "root"), path)
-            val expectedScene = if (path == manifest.settingsPath) "settings" else "rear"
             require(root.getString("scene") == expectedScene) { "$path scene 字段不匹配" }
             val caps = (manifest.requiredCapabilities + manifest.optionalCapabilities).map { it.name }.toSet()
             var count = 0
@@ -408,7 +426,6 @@ object ModPackageReader {
         catch (e: Exception) {
             fail(ModPackageError.INVALID_UI, e.message ?: "$path UI 无效")
         }
-        return root
     }
 
     private fun validateAction(action: JSONObject, caps: Set<String>, runtime: ModRuntimeKind, manifest: ParsedManifest) {

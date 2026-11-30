@@ -1,5 +1,7 @@
 package top.zainzh.rearscreen.platform.mods
 
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,6 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import android.os.SystemClock
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -61,11 +69,15 @@ import top.zainzh.rearscreen.AppPalette
 import top.zainzh.rearscreen.AppRow
 import top.zainzh.rearscreen.AppSection
 import top.zainzh.rearscreen.AppToggle
+import top.zainzh.rearscreen.R
 import top.zainzh.rearscreen.AppPageContent
 import top.zainzh.rearscreen.AppPageWindow
 import top.zainzh.rearscreen.platform.actions.RegisteredActionRef
 
 private val LocalModSceneVisible = staticCompositionLocalOf { true }
+private val LocalStructuredSave = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+private val LocalStructuredUse = staticCompositionLocalOf { false }
+private val LocalPrimaryModAction = staticCompositionLocalOf<String?> { null }
 private val LocalModRegisteredAction = staticCompositionLocalOf<(RegisteredActionRef) -> Unit> { {} }
 private val LocalSelectRegisteredAction = staticCompositionLocalOf<(String, RegisteredActionRef?) -> Unit> { { _, _ -> } }
 private val LocalRegisteredActionDrafts = staticCompositionLocalOf<Map<String, RegisteredActionRef>> { emptyMap() }
@@ -89,33 +101,99 @@ fun ModNativeScene(
     onSelectRegisteredAction: (String, RegisteredActionRef?) -> Unit = { _, _ -> },
     onClearRegisteredActionDrafts: () -> Unit = {},
     standaloneWindow: Boolean = true,
+    embedded: Boolean = false,
+    pageTitle: String = mod.name,
+    structuredForm: Boolean = false,
+    primaryActionPath: String? = null,
+    backHost: ComponentActivity? = null,
 ) {
     val root = scene.getJSONObject("root")
     var drafts by rememberSaveable(mod.id, scene.optString("scene")) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    val setDraft: (String, String) -> Unit = { key, value -> drafts = drafts + (key to value) }
-    val clearDrafts: () -> Unit = { drafts = emptyMap() }
-    androidx.compose.runtime.CompositionLocalProvider(LocalModSceneVisible provides visible, LocalModRegisteredAction provides onRegisteredAction,
-        LocalSelectRegisteredAction provides onSelectRegisteredAction, LocalRegisteredActionDrafts provides registeredActionDrafts,
-        LocalClearRegisteredActionDrafts provides onClearRegisteredActionDrafts) { if (rear) {
-        Box(Modifier.fillMaxSize().background(AppPalette.background()).padding(16.dp), contentAlignment = Alignment.Center) {
-            Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", rear, onEvent, onSaveConfig)
+    val saving = remember(mod.id) { mutableStateOf(false) }.takeIf { structuredForm }
+    var showLeaveConfirmation by rememberSaveable(mod.id) { mutableStateOf(false) }
+    val dirty = drafts.isNotEmpty() || registeredActionDrafts.isNotEmpty()
+    val requestBack: () -> Unit = {
+        if (saving?.value != true) {
+            if (structuredForm && dirty) showLeaveConfirmation = true else onBack()
         }
-    } else {
-        val scroll = rememberScrollState()
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-        val content: @Composable () -> Unit = {
-            AppPageContent(title = mod.name, back = onBack, backTag = "mod_back_${mod.id}",
-                bodyScrollState = scroll, fadeEnabled = !imeVisible) { body, header ->
-                Column(body.padding(start = 20.dp, end = 20.dp).verticalScroll(scroll)
-                    .padding(top = header + 12.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!notice.isNullOrBlank()) Text(notice, Modifier.fillMaxWidth(), fontSize = 13.sp, color = AppPalette.secondary())
-                    AppCard { Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", false, onEvent, onSaveConfig) } }
+    }
+    if (structuredForm && backHost != null) {
+        val handleBack by rememberUpdatedState(requestBack)
+        val callback = remember(backHost) {
+            object : OnBackPressedCallback(false) {
+                override fun handleOnBackPressed() = handleBack()
+            }
+        }
+        SideEffect { callback.isEnabled = visible && (dirty || saving?.value == true) }
+        DisposableEffect(backHost, callback) {
+            backHost.onBackPressedDispatcher.addCallback(backHost, callback)
+            onDispose { callback.remove() }
+        }
+    }
+    val setDraft: (String, String) -> Unit = { key, value ->
+        if (saving?.value != true) {
+            drafts = if (structuredForm && value == resolveBinding(key, state, config, data)) drafts - key
+                else drafts + (key to value)
+        }
+    }
+    val clearDrafts: () -> Unit = { drafts = emptyMap() }
+    CompositionLocalProvider(
+        LocalModSceneVisible provides visible,
+        LocalModRegisteredAction provides onRegisteredAction,
+        LocalSelectRegisteredAction provides onSelectRegisteredAction,
+        LocalRegisteredActionDrafts provides registeredActionDrafts,
+        LocalClearRegisteredActionDrafts provides onClearRegisteredActionDrafts,
+        LocalStructuredSave provides saving,
+        LocalPrimaryModAction provides primaryActionPath,
+        LocalStructuredUse provides embedded,
+    ) {
+        if (rear) {
+            Box(Modifier.fillMaxSize().background(AppPalette.background()).padding(16.dp), contentAlignment = Alignment.Center) {
+                Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", true, onEvent, onSaveConfig)
+            }
+        } else {
+            val sceneCard: @Composable () -> Unit = {
+                if (!notice.isNullOrBlank()) Text(notice, Modifier.fillMaxWidth(), fontSize = 13.sp, color = AppPalette.secondary())
+                AppCard {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", false, onEvent, onSaveConfig)
+                    }
+                }
+            }
+            if (embedded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { sceneCard() }
+            } else {
+                val scroll = rememberScrollState()
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val content: @Composable () -> Unit = {
+                    AppPageContent(title = pageTitle, back = requestBack, backTag = "mod_back_${mod.id}",
+                        bodyScrollState = scroll, fadeEnabled = !imeVisible) { body, header ->
+                        Column(body.padding(start = 20.dp, end = 20.dp).verticalScroll(scroll)
+                            .padding(top = header + 12.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            sceneCard()
+                        }
+                    }
+                }
+                if (standaloneWindow) AppPageWindow(content) else content()
+                if (structuredForm) WindowDialog(show = showLeaveConfirmation,
+                    title = stringResource(R.string.mod_panel_discard_title),
+                    onDismissRequest = { showLeaveConfirmation = false }) {
+                    AppDialogDecisionContent(footer = {
+                        AppActionPair(stringResource(R.string.mod_panel_keep_editing), { showLeaveConfirmation = false },
+                            stringResource(R.string.mod_panel_discard_exit), {
+                                showLeaveConfirmation = false
+                                clearDrafts()
+                                onClearRegisteredActionDrafts()
+                                onBack()
+                            })
+                    }) {
+                        Text(stringResource(R.string.mod_panel_discard_note), color = AppPalette.secondary())
+                    }
                 }
             }
         }
-        if (standaloneWindow) AppPageWindow(content) else content()
-    } }
+    }
 }
 
 @Composable
@@ -143,6 +221,11 @@ private fun Node(
     val onSelectRegisteredAction = LocalSelectRegisteredAction.current
     val registeredActionDrafts = LocalRegisteredActionDrafts.current
     val clearRegisteredActionDrafts = LocalClearRegisteredActionDrafts.current
+    val saving = LocalStructuredSave.current
+    val formDirty = drafts.isNotEmpty() || registeredActionDrafts.isNotEmpty()
+    if (type == "settings.save" && saving != null && !formDirty && localError.isNotEmpty()) {
+        LaunchedEffect(formDirty) { localError = "" }
+    }
     val resolve: (String) -> String = { key -> resolveBinding(key, state, config, data) }
     val draftValue: (String) -> String = { key -> drafts[key] ?: resolve(key) }
     val action: (JSONObject) -> Unit = { descriptor ->
@@ -194,7 +277,10 @@ private fun Node(
         "ui.button" -> Column(Modifier.fillMaxWidth()) {
             val descriptor = node.getJSONObject("onPress")
             val unavailableAction = descriptor.optString("type") == "registeredAction" && registeredActionRef(descriptor, config) == null
-            TextButton(node.getString("label"), { action(descriptor) }, Modifier.fillMaxWidth(), enabled = node.optBoolean("enabled", true) && !unavailableAction, minHeight = 48.dp)
+            TextButton(node.getString("label"), { action(descriptor) }, Modifier.fillMaxWidth(),
+                enabled = node.optBoolean("enabled", true) && !unavailableAction, minHeight = 48.dp,
+                colors = if (path == LocalPrimaryModAction.current) ButtonDefaults.textButtonColorsPrimary()
+                    else ButtonDefaults.textButtonColors())
             val hint = node.optString("hint").ifEmpty { if (unavailableAction) "请先在设置中选择已登记动作" else "" }
             if (hint.isNotEmpty()) Text(hint, Modifier.padding(horizontal = 12.dp), fontSize = 13.sp, color = AppPalette.secondary())
         }
@@ -211,9 +297,18 @@ private fun Node(
             if (image != null) Image(image, contentDescription = node.optString("alt").ifEmpty { null },
                 modifier = Modifier.widthIn(max = 360.dp).heightIn(max = 256.dp), contentScale = ContentScale.Fit)
         }
-        "settings.row" -> AppRow(node.getString("label"), node.optJSONObject("value")?.let { resolve(it.getString("bind")) }
-            ?.let { value -> if (node.has("hint")) "$value\n${node.getString("hint")}" else value } ?: node.optString("hint").ifEmpty { null },
-            action = if (node.has("onPress")) ({ action(node.getJSONObject("onPress")) }) else null)
+        "settings.row" -> {
+            val label = node.getString("label")
+            val value = node.optJSONObject("value")?.let { resolve(it.getString("bind")) }
+            val hint = node.optString("hint").ifEmpty { null }
+            if (LocalStructuredUse.current) {
+                AppRow(label, hint, trailing = {
+                    Text(value?.ifBlank { "—" } ?: "—", Modifier.widthIn(max = 128.dp),
+                        fontSize = 18.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())
+                })
+            } else AppRow(label, value?.let { if (hint == null) it else "$it\n$hint" } ?: hint,
+                action = if (node.has("onPress")) ({ action(node.getJSONObject("onPress")) }) else null)
+        }
         "settings.input" -> {
             val binding = node.getJSONObject("value").getString("bind")
             val value = drafts[binding] ?: resolve(binding)
@@ -227,7 +322,7 @@ private fun Node(
             val raw = drafts[binding] ?: resolve(binding)
             val ref = registeredActionDrafts[binding] ?: runCatching { JSONObject(raw).let { RegisteredActionRef(it.getString("id"), it.getInt("version")) } }.getOrNull()
             AppRow(node.getString("label"), ref?.let { "已选择快捷操作" } ?: node.optString("hint").ifEmpty { "选择已登记动作" }, action = {
-                onSelectRegisteredAction(binding, ref)
+                if (saving?.value != true) onSelectRegisteredAction(binding, ref)
             })
         }
         "settings.number" -> {
@@ -259,10 +354,14 @@ private fun Node(
             }
         }
         "ui.confirm" -> {
-            AppRow(node.getString("label"), null, action = { dialogNode = path })
+            val inline = LocalStructuredUse.current
+            val label = node.getString("label")
+            if (inline) TextButton(label, { dialogNode = path }, Modifier.fillMaxWidth(), minHeight = 48.dp)
+            else AppRow(label, null, action = { dialogNode = path })
             WindowDialog(show = dialogNode == path, title = node.getString("title"), onDismissRequest = { dialogNode = null }) {
                 AppDialogDecisionContent(footer = {
-                    AppActionPair("取消", { dialogNode = null }, "确认", {
+                    AppActionPair(if (inline) stringResource(R.string.mod_review_cancel) else "取消", { dialogNode = null },
+                        if (inline) stringResource(R.string.mod_panel_confirm) else "确认", {
                         dialogNode = null
                         action(node.getJSONObject("onConfirm"))
                     })
@@ -271,7 +370,7 @@ private fun Node(
                 }
             }
         }
-        "settings.save" -> TextButton("保存设置", {
+        "settings.save" -> TextButton(if (saving != null) stringResource(R.string.mod_panel_save) else "保存设置", {
             try {
                 val updated = JSONObject(config.toString())
                 drafts.forEach { (binding, text) -> setJsonPath(updated, binding.removePrefix("config."), parseDraft(binding, text, config, mod.configSchema)) }
@@ -280,13 +379,17 @@ private fun Node(
                     setJsonPath(updated, binding.removePrefix("config."), JSONObject().put("id", ref.id).put("version", ref.version))
                 }
                 ModJsonSchema.validateValue(mod.configSchema, updated, "config")
+                saving?.value = true
                 onSaveConfig(updated) { saved, error ->
+                    saving?.value = false
                     if (saved) { clearDrafts(); clearRegisteredActionDrafts(); localError = "" }
                     else localError = error ?: "设置保存失败"
                 }
-            } catch (e: Exception) { localError = e.message ?: "设置值无效" }
-        }, Modifier.fillMaxWidth(), minHeight = 48.dp, colors = ButtonDefaults.textButtonColorsPrimary())
-        "settings.discard" -> TextButton("取消更改", { clearDrafts(); clearRegisteredActionDrafts(); localError = "" }, Modifier.fillMaxWidth(), minHeight = 48.dp)
+            } catch (e: Exception) { saving?.value = false; localError = e.message ?: "设置值无效" }
+        }, Modifier.fillMaxWidth(), enabled = saving == null || (formDirty && !saving.value),
+            minHeight = 48.dp, colors = ButtonDefaults.textButtonColorsPrimary())
+        "settings.discard" -> TextButton(if (saving != null) stringResource(R.string.mod_panel_discard) else "取消更改", { clearDrafts(); clearRegisteredActionDrafts(); localError = "" },
+            Modifier.fillMaxWidth(), enabled = saving == null || (formDirty && !saving.value), minHeight = 48.dp)
         else -> Unit
     }
     if (localError.isNotEmpty() && (type == "settings.save" || type.startsWith("settings."))) {

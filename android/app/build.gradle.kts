@@ -59,6 +59,8 @@ android {
         disable.add("Instantiatable")
     }
 
+    sourceSets.getByName("androidTest").assets.srcDir(rootProject.file("../sdk/mod/examples"))
+
     providers.gradleProperty("mrssUpdateFixtureDir").orNull?.let {
         sourceSets.getByName("androidTest").assets.srcDir(it)
     }

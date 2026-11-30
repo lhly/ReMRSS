@@ -1,4 +1,4 @@
-import json, runpy, subprocess, sys, tempfile, unittest, zipfile
+import copy, json, runpy, subprocess, sys, tempfile, unittest, zipfile
 from pathlib import Path
 SDK=Path(__file__).resolve().parents[1]
 CLI=SDK/'remrss_mod.py'
@@ -15,6 +15,32 @@ def minimal_scenes(project):
     (project/'tests'/'config-changes.json').unlink(missing_ok=True)
 
 class ModToolTests(unittest.TestCase):
+    def test_structured_panel_rejects_content_that_bypasses_its_roles(self):
+        example = SDK / "examples/reading-log"
+        data = json.loads((example / "manifest.json").read_text())["data"]
+        panel = json.loads((example / "panel.v1.json").read_text())
+        validate = runpy.run_path(str(CLI))["validate_panel"]
+
+        def check(value):
+            validate(json.dumps(value).encode("utf-8"), data["stateSchema"], data["configSchema"], set(), "quickjs")
+
+        check(panel)
+        check({"version": 1, "summary": "Read only", "status": panel["status"]})
+        check({"version": 1, "summary": "Has a dedicated tool", "tool": "编辑阅读规则"})
+        for case, change in (
+            ("arbitrary layout", lambda p: p.update(layout={"type": "layout.column"})),
+            ("clickable status", lambda p: p["status"][0].update(onPress=p["actions"][0]["onPress"])),
+            ("hidden action", lambda p: p["actions"][0].update(enabled=False)),
+            ("manual Save", lambda p: p["settings"].append({"type": "settings.save", "label": "Save"})),
+            ("duplicate binding", lambda p: p["settings"].append(dict(p["settings"][0], label="Duplicate"))),
+            ("unauthorized data", lambda p: p["status"][0].update(value={"bind": "data.battery.level"})),
+        ):
+            with self.subTest(case=case):
+                document = copy.deepcopy(panel)
+                change(document)
+                with self.assertRaises(ValueError):
+                    check(document)
+
     def test_runtime_schema_freezes_clock_effect_schedule_and_notification_wire(self):
         schema=json.loads((SDK/'runtime.schema.json').read_text())
         self.assertEqual(schema['$id'],'urn:remrss:mod:runtime:v1')

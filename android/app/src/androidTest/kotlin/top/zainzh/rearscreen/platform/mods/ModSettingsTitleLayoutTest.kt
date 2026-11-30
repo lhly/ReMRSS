@@ -8,14 +8,17 @@ import android.os.Bundle
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.util.Base64
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import top.zainzh.rearscreen.FixtureWallpaperSettingsActivity
 import top.zainzh.rearscreen.R
 import top.zainzh.rearscreen.RowTitleProgressKey
 import java.io.ByteArrayOutputStream
@@ -134,6 +137,96 @@ class ModSettingsTitleLayoutTest {
         }
     }
 
+    @Test fun mainModuleSwitchMovesOnOpenAndBackAndSurvivesCancel() {
+        val base = instrument.context.assets.open("platform/mods/no-script-info.zip").use { it.readBytes() }
+        val entries = readModTestEntries(base)
+        val manifest = JSONObject(entries.getValue("manifest.json").decodeToString())
+            .put("id", "audit.mod.switch.motion").put("name", "电量面板")
+        val archive = signModTestArchive(manifest, entries)
+        val pkg = ModPackageReader.read(archive.inputStream())
+        check(ModPackageStore.installed(target, pkg.id) == null)
+        ModPackageStore.install(target, archive,
+            ModInstallDecision(pkg.authorFingerprint, pkg.requiredCapabilities.map { it.name }.toSet()))
+        try {
+            ModPackageStore.setEnabled(target, pkg.id, true)
+            ActivityScenario.launch(FixtureWallpaperSettingsActivity::class.java).use { scenario ->
+                compose.onNodeWithContentDescription(target.getString(R.string.ui_nav_modules)).performClick()
+                val row = "mod_detail_entry_${pkg.id}"
+                val source = compose.onNodeWithTag("mod_enabled_${pkg.id}")
+                val detail = compose.onNodeWithTag("mod_detail_enabled")
+                val ghost = compose.onNodeWithTag("mod_row_switch_transition", useUnmergedTree = true)
+                compose.onNodeWithTag("modules_tab").performScrollToNode(hasTestTag(row))
+                val startY = source.assertIsOn().fetchSemanticsNode().boundsInRoot.center.y
+                compose.mainClock.autoAdvance = false
+                try {
+                    compose.onNodeWithTag(row).performClick()
+                    compose.mainClock.advanceTimeBy(64)
+                    val firstY = ghost.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+                    val title = compose.onNodeWithTag("mod_row_title_transition", useUnmergedTree = true)
+                    assertTrue(title.fetchSemanticsNode().config[RowTitleProgressKey] in 0f..1f)
+                    detail.assertIsNotEnabled()
+                    compose.mainClock.advanceTimeBy(48)
+                    val nextY = ghost.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+                    assertTrue("switch must start at the list row and travel upward: $startY, $firstY, $nextY",
+                        firstY < startY && nextY < firstY)
+                    capture("switch-opening")
+                } finally {
+                    compose.mainClock.autoAdvance = true
+                }
+                val endY = detail.assertIsOn().assertIsEnabled().fetchSemanticsNode().boundsInRoot.center.y
+                ghost.assertDoesNotExist()
+
+                compose.mainClock.autoAdvance = false
+                try {
+                    scenario.onActivity {
+                        val dispatcher = it.onBackPressedDispatcher
+                        dispatcher.dispatchOnBackStarted(BackEventCompat(0f, 240f, 0f, BackEventCompat.EDGE_LEFT))
+                        dispatcher.dispatchOnBackProgressed(BackEventCompat(60f, 240f, .5f, BackEventCompat.EDGE_LEFT))
+                    }
+                    compose.mainClock.advanceTimeBy(32)
+                    val previewY = ghost.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+                    assertTrue("predictive back tracks the same path: $endY < $previewY < $startY",
+                        previewY > endY && previewY < startY)
+                    capture("switch-predictive-back")
+                    scenario.onActivity { it.onBackPressedDispatcher.dispatchOnBackCancelled() }
+                } finally {
+                    compose.mainClock.autoAdvance = true
+                }
+                detail.assertIsOn().assertIsEnabled()
+                ghost.assertDoesNotExist()
+                compose.mainClock.autoAdvance = false
+                try {
+                    compose.onNodeWithTag("mod_detail_back").performClick()
+                    compose.mainClock.advanceTimeBy(64)
+                    val returningY = ghost.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+                    assertTrue("button back moves the switch toward the list", returningY > endY && returningY < startY)
+                } finally {
+                    compose.mainClock.autoAdvance = true
+                }
+                source.assertIsOn().assertIsEnabled()
+                ghost.assertDoesNotExist()
+                assertTrue(ModPackageStore.installed(target, pkg.id)?.enabled == true)
+
+                // Mutate the backing store as if an external surface changed the Mod.
+                // An in-window transition must not reattach the ON_RESUME observer.
+                ModPackageStore.setEnabled(target, pkg.id, false)
+                compose.onNodeWithTag(row).performClick()
+                detail.assertIsOn()
+                compose.onNodeWithTag("mod_detail_back").performClick()
+                source.assertIsOn()
+                scenario.moveToState(Lifecycle.State.STARTED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(hasTestTag("mod_enabled_${pkg.id}") and isOff())
+                        .fetchSemanticsNodes().size == 1
+                }
+                source.assertIsOff()
+            }
+        } finally {
+            ModPackageStore.uninstall(target, pkg.id)
+        }
+    }
+
     @Test fun narrowInstalledListKeepsIndependentSwitchAndRestoresFullIdentity() {
         val oldFont = shell("settings get system font_scale")
         val oldNight = shell("cmd uimode night").substringAfterLast(' ')
@@ -187,6 +280,10 @@ class ModSettingsTitleLayoutTest {
                     val moving = compose.onNodeWithTag("mod_row_title_transition", useUnmergedTree = true)
                         .fetchSemanticsNode().config[RowTitleProgressKey]
                     assertTrue("the title handoff remains active mid-transition", moving > 0f && moving < 1f)
+                    val ghost = compose.onNodeWithTag("mod_row_switch_transition", useUnmergedTree = true)
+                    val switchPosition = ghost.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
+                    assertTrue("the switch lifts from its lower stacked row", switchPosition < toggleBounds.center.y)
+                    capture("narrow-switch-opening")
                 } finally {
                     compose.mainClock.autoAdvance = true
                 }

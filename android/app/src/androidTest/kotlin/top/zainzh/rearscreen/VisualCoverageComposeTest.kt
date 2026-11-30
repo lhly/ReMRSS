@@ -789,7 +789,6 @@ class VisualCoverageComposeTest {
                         val rearTag = "mod_show_rear_${supported.id}"
                         val rear = tag(rearTag)
                         fun showRear() = toTag(detailTag, rearTag)
-                        fun scrollToTitle(text: String) = toLabelIn(details, text)
                         fun waitForGrant(granted: Boolean) {
                             compose.waitUntil(8_000) {
                                 val installed = ModPackageStore.installed(target, supported.id)
@@ -830,10 +829,14 @@ class VisualCoverageComposeTest {
                             tag("mod_scene_feedback").assertDoesNotExist()
                         }
 
-                        scrollToTitle(grantTitle)
+                        val permission = "mod_permission_$capability"
+                        toTag(detailTag, "mod_permissions_fold")
+                        tag(permission).assertDoesNotExist()
+                        tag("mod_permissions_fold").performClick()
+                        toTag(detailTag, permission)
                         label("保持显示").assertExists()
                         label("保持显示 v1").assertDoesNotExist()
-                        label(grantTitle).performTouchInput { click() }
+                        tag(permission).performClick()
                         waitForGrant(false)
                         showRear()
                         rear.assertHasClickAction()

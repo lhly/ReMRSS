@@ -193,12 +193,14 @@ class MiuixSettingsUi(
                 }
                 val notificationContext = NavigationMotion.routeForTab(page, ::parentRoute) == 1
                 val canPrelayoutPicker = page == 1 && settled && pager.currentPage == 1 && !pager.isScrollInProgress
-                AppNavigationFrame(
-                    Modifier.fillMaxSize(),
-                    content = { TabSurface(it, dark, pager, pair, progress) },
-                    navigation = { Navigation(pager, pair, progress) },
-                    foreground = { SecondarySurfaces(pair, progress, notificationContext, canPrelayoutPicker, settled) },
-                )
+                ModRowSwitchSource(routeMotion.rowOrigin, progress) {
+                    AppNavigationFrame(
+                        Modifier.fillMaxSize(),
+                        content = { TabSurface(it, dark, pager, pair, progress) },
+                        navigation = { Navigation(pager, pair, progress) },
+                        foreground = { SecondarySurfaces(pair, progress, notificationContext, canPrelayoutPicker, settled) },
+                    )
+                }
                 AutomationCommandsSheet(automationOpen, automationWarning, automationVisit) { automationOpen = false }
             }
         }
@@ -212,7 +214,11 @@ class MiuixSettingsUi(
     fun showPicker(model: AppPickerModel) { picker = model }
     @JvmName("syncSettledPage")
     internal fun syncSettledPage(target: Int) {
-        if (page in 0..3 && target in 0..3) page = target
+        val previous = page
+        if (previous in 0..3 && target in 0..3 && previous != target) {
+            page = target
+            wallpaperMods.onRouteChanged(previous, target)
+        }
     }
     fun updateSettings(selected: Int, listener: Boolean, duration: Int, updates: String, checking: Boolean, proxy: Boolean,
                        neverAutoClose: Boolean = false, openOnRear: Boolean = false,

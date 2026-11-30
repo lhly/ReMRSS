@@ -30,6 +30,10 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out author-private
 
 [按场景查阅 `rear.info@1` 字段、状态和兼容条件](docs/mod-sdk.md#读取背屏与当前场景)。
 
+## 主屏使用面板
+
+要让宿主从声明生成详情页、即时操作和实际偏好，参考[结构化使用面板](docs/structured-panel.md)及[阅读打卡示例](examples/reading-log/)。已有 Mod 可以保留原场景，不需要为了兼容而重打包。
+
 ## 背屏启动器模板
 
 [为锁屏六宫格打包壁纸模板](docs/rear-wallpaper-template.md)。用户在「模块 → ZIP Mods」安装模板，再选择快捷应用和要替换的 AI 壁纸。
@@ -119,7 +123,7 @@ ZIP 条目仅含 `manifest.json`、`manifest.sig`、`author.pub` 及 manifest �
 
 ## 检查/预览边界
 
-`check` 可检查源项目结构或签名 ZIP，`test` 在本机 Node 对 reducer case 做确定性测试，`pack` 输出普通 ZIP。`preview` 做 UI 与本地资源预检；实际视觉预览由 ReMRSS 内置的 Kotlin Compose/Miuix 原生 renderer 完成：导入 ZIP 并审核作者后，打开 Mod 详情的「预览」。可切换设置/背屏场景、尺寸、安全区、主题、字号、旋转与纯黑遮挡，不申请rear租约，也不运行业务脚本。SDK 不提供 HTML 仿制图。
+`check` 可检查源项目结构或签名 ZIP，`test` 在本机 Node 对 reducer case 做确定性测试，`pack` 输出普通 ZIP。`preview` 做 UI 与本地资源预检；实际视觉预览由 ReMRSS 内置的 Kotlin Compose/Miuix 原生 renderer 完成：导入 ZIP 并审核作者后，打开 Mod 详情的「预览」。结构化面板的背屏预览可切换尺寸、安全区、主题、字号、旋转与纯黑遮挡；旧包的预览还可切换设置/背屏场景，不申请rear租约，也不运行业务脚本。SDK 不提供 HTML 仿制图。
 
 隔离 runtime 以原生 CPU watchdog 限制脚本计算：`reduce` 为 100 ms，首次 `init` 与 `migrate` 为 500 ms。系统调度和 IPC 往返不计入脚本 CPU 预算，也没有固定墙钟返回时限；超预算返回 `E_CPU_BUDGET`。
 
