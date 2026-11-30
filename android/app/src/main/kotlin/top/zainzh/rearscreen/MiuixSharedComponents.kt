@@ -50,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -224,9 +226,15 @@ internal const val SETTINGS_EXIT_MS = 150
 
 @Composable internal fun AppRow(title: String, summary: String?, modifier: Modifier = Modifier,
     enabled: Boolean = true, action: (() -> Unit)? = null, value: String? = null, titleModifier: Modifier = Modifier,
-    trailing: @Composable (() -> Unit)? = null) {
+    titleMaxLines: Int = Int.MAX_VALUE, summaryMaxLines: Int = Int.MAX_VALUE,
+    onSummaryTextLayout: (TextLayoutResult) -> Unit = {}, metadata: String? = null,
+    metadataMaxLines: Int = Int.MAX_VALUE, onMetadataTextLayout: (TextLayoutResult) -> Unit = {},
+    trailingBelow: Boolean = false, trailing: @Composable (() -> Unit)? = null) {
     val interactionSource = remember { MutableInteractionSource() }
-    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value, titleModifier = titleModifier, trailing = trailing)
+    AppRowContent(title, summary, modifier, enabled, interactionSource, action, action != null, value,
+        titleModifier = titleModifier, titleMaxLines = titleMaxLines, summaryMaxLines = summaryMaxLines,
+        onSummaryTextLayout = onSummaryTextLayout, metadata = metadata, metadataMaxLines = metadataMaxLines,
+        onMetadataTextLayout = onMetadataTextLayout, trailingBelow = trailingBelow, trailing = trailing)
 }
 
 @Composable internal fun AppToggle(title: String, summary: String?, checked: Boolean, enabled: Boolean = true,
@@ -243,7 +251,9 @@ internal const val SETTINGS_EXIT_MS = 150
 @Composable private fun AppRowContent(title: String, summary: String?, modifier: Modifier,
     enabled: Boolean, interactionSource: MutableInteractionSource, action: (() -> Unit)?,
     observePress: Boolean, value: String?, compact: Boolean = false,
-    titleModifier: Modifier = Modifier, trailing: @Composable (() -> Unit)?) {
+    titleModifier: Modifier = Modifier, titleMaxLines: Int = Int.MAX_VALUE, summaryMaxLines: Int = Int.MAX_VALUE,
+    onSummaryTextLayout: (TextLayoutResult) -> Unit = {}, metadata: String? = null,
+    metadataMaxLines: Int = Int.MAX_VALUE, onMetadataTextLayout: (TextLayoutResult) -> Unit = {}, trailingBelow: Boolean = false, trailing: @Composable (() -> Unit)?) {
     val pressed by interactionSource.collectIsPressedAsState()
     var pointerPressed by remember { mutableStateOf(false) }
     val pointerPressObserver = if (observePress) Modifier.pointerInput(enabled) {
@@ -281,21 +291,37 @@ internal const val SETTINGS_EXIT_MS = 150
             else tween(130, easing = settingsRevealEasing),
         label = "app_row_press",
     )
-    Row(modifier.fillMaxWidth().then(pointerPressObserver).then(
+    val rowModifier = modifier.fillMaxWidth().then(pointerPressObserver).then(
         Modifier.background(AppPalette.text().copy(alpha = .055f * pressProgress), RoundedCornerShape(20.dp))
     ).then(if (action != null) Modifier.clickable(enabled = enabled, interactionSource = interactionSource,
         indication = null, onClick = action) else Modifier)
         .heightIn(min = if (compact) 48.dp else 64.dp)
-        .padding(horizontal = if (compact) 0.dp else 18.dp, vertical = if (compact) 8.dp else 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, modifier = titleModifier, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())
+        .padding(horizontal = if (compact) 0.dp else 18.dp, vertical = if (compact) 8.dp else 16.dp)
+    val textContent: @Composable (Modifier) -> Unit = { textModifier ->
+        Column(textModifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, modifier = titleModifier, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text(),
+                maxLines = titleMaxLines, overflow = if (titleMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis)
             if (!value.isNullOrEmpty()) Text(value, fontSize = 14.sp, color = AppPalette.accent())
-            if (!summary.isNullOrEmpty()) Text(summary, fontSize = 13.sp, color = AppPalette.secondary())
+            if (!summary.isNullOrEmpty()) Text(summary, fontSize = 13.sp, color = AppPalette.secondary(),
+                maxLines = summaryMaxLines, overflow = if (summaryMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+                onTextLayout = onSummaryTextLayout)
+            if (!metadata.isNullOrEmpty()) Text(metadata, fontSize = 12.sp, color = AppPalette.secondary(),
+                maxLines = metadataMaxLines, overflow = if (metadataMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+                onTextLayout = onMetadataTextLayout)
         }
-        if (trailing != null) trailing()
-        else if (action != null) AppNavigationChevron()
+    }
+    if (trailingBelow && trailing != null) {
+        Column(rowModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            textContent(Modifier.fillMaxWidth())
+            Box(Modifier.align(Alignment.End)) { trailing() }
+        }
+    } else {
+        Row(rowModifier, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            textContent(Modifier.weight(1f))
+            if (trailing != null) trailing()
+            else if (action != null) AppNavigationChevron()
+        }
     }
 }
 
@@ -344,13 +370,17 @@ internal fun Modifier.inactiveInteractionIsolation(inactive: Boolean): Modifier 
 }
 
 @Composable internal fun AppPageHeader(title: String, back: () -> Unit, backTag: String,
-    modifier: Modifier = Modifier, titleModifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier, titleModifier: Modifier = Modifier,
+    titleMaxLines: Int = Int.MAX_VALUE, onTitleTextLayout: (TextLayoutResult) -> Unit = {},
+    action: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         AppBackButton(back, Modifier.testTag(backTag))
         Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = AppPalette.text(),
-            modifier = Modifier.weight(1f).then(titleModifier).semantics { heading() })
+            modifier = Modifier.weight(1f).then(titleModifier).semantics { heading() },
+            maxLines = titleMaxLines, overflow = if (titleMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+            onTextLayout = onTitleTextLayout)
         action?.invoke()
     }
 }

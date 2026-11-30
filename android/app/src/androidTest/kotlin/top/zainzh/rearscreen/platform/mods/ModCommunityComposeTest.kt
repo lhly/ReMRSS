@@ -5,11 +5,16 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.Base64
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
@@ -124,7 +129,8 @@ class ModCommunityComposeTest {
 
             corruptUpdate.set(false)
             timeoutNextUpdate.set(true)
-            upgrade.performClick()
+            upgrade.assertIsEnabled().performClick()
+            compose.waitUntil(10_000) { updateRequests.get() == 3 }
             awaitReview()
             assertEquals(3, updateRequests.get())
             val newGrant = compose.onNodeWithTag("mod_review_grant_rear.notification")
@@ -207,6 +213,84 @@ class ModCommunityComposeTest {
             shell("cmd uimode night $night")
             shell(if (font == "null") "settings delete system font_scale" else "settings put system font_scale $font")
             shell(if (auto == "1") "wm user-rotation -d 0 free" else "wm user-rotation -d 0 lock $rotation")
+        }
+    }
+
+    @Test fun narrowCommunityKeepsLongMetadataAndStatusReachableAtCatalogLimit() {
+        val name = "背屏智能日程与会议提醒、专注计时、天气及电量信息面板（支持离线工作、跨屏同步、通勤模式、多账户日历与不同时间区域的个性化显示设置以及多设备独立通知提醒策略）"
+        val author = "North Atlantic Open Source Mobile Accessibility and Ambient Displays Collective"
+        val summary = "Displays calendar events, transit reminders, weather, device battery levels and focus timers. All personal data stays on the device even when offline."
+        val version = "4.0.0-rc.1.20261130.mobile-ambient-display-accessibility"
+        check(name.length <= 80 && author.length <= 80 && summary.length <= 160 && version.length <= 80)
+        val common = catalogueEntry(fixture("no-script-info"), "info")
+        val longEntry = JSONObject(common.toString())
+            .put("id", "audit.community.long").put("name", name)
+            .put("author", author).put("summary", summary).put("version", version)
+        val publisher = newCatalogueSigner()
+        fun payload(count: Int): ByteArray {
+            val entries = JSONArray()
+            if (count > 0) entries.put(longEntry)
+            for (index in 1 until count) {
+                entries.put(JSONObject(common.toString()).put("id", "audit.community.$index")
+                    .put("name", "Community module $index"))
+            }
+            return signedIndex(JSONObject().put("schemaVersion", 1).put("mods", entries), publisher, count.toLong() + 1)
+        }
+        val response = AtomicReference(payload(0))
+        val catalog = ModCommunityCatalog(publisher.public) { _, _, asset ->
+            check(!asset)
+            response.get()
+        }
+        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText().trim() }
+        val oldFont = shell("settings get system font_scale")
+        val oldNight = shell("cmd uimode night").substringAfterLast(' ')
+        var page: ModSettingsPage? = null
+        try {
+            shell("settings put system font_scale 2.0")
+            shell("cmd uimode night yes")
+            compose.waitUntil(10_000) { host.resources.configuration.fontScale >= 1.99f }
+            page = mount(catalog, width = 320.dp)
+            compose.onNodeWithTag("mod_community_entry").performClick()
+            val tab = compose.onNodeWithText(text(R.string.mod_tab_community), useUnmergedTree = true)
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            tab.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            capture("narrow-tabs")
+            val tabLayout = layouts.single()
+            assertTrue("community label must fit on one complete line: lines=${tabLayout.lineCount}, size=${tabLayout.size}",
+                tabLayout.lineCount == 1 && !tabLayout.isLineEllipsized(0))
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(text(R.string.community_empty)).fetchSemanticsNodes().isNotEmpty() }
+            fun refresh(count: Int) {
+                response.set(payload(count))
+                compose.onNodeWithTag("mod_installed_tab").performClick()
+                compose.onNodeWithTag("mod_community_entry").performClick()
+            }
+            refresh(1)
+            val rowTag = "mod_community_audit.community.long"
+            val statusTag = "mod_community_status_audit.community.long"
+            waitFor(rowTag)
+            val row = compose.onNodeWithTag(rowTag).assertHasClickAction()
+            row.assertTextContains(name).assertTextContains(summary)
+                .assertTextContains(host.getString(R.string.mod_review_install_identity, author, version))
+            val list = compose.onNodeWithTag("mod_community_list")
+            list.performScrollToKey("audit.community.long")
+            compose.onNodeWithTag(statusTag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            capture("narrow-long-status")
+            refresh(200)
+            compose.waitUntil(10_000) {
+                runCatching {
+                    list.performScrollToKey("audit.community.199")
+                    true
+                }.getOrDefault(false)
+            }
+            compose.onNodeWithTag("mod_community_audit.community.199").assertIsDisplayed().assertHasClickAction()
+            compose.onNodeWithTag("mod_community_status_audit.community.199", useUnmergedTree = true).performScrollTo()
+                .assertIsDisplayed()
+        } finally {
+            page?.let { mounted -> compose.runOnIdle { mounted.close() } }
+            shell("cmd uimode night $oldNight")
+            shell(if (oldFont == "null") "settings delete system font_scale" else "settings put system font_scale $oldFont")
         }
     }
 
@@ -314,14 +398,22 @@ class ModCommunityComposeTest {
             .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP)).toString().toByteArray()
     }
 
-    private fun mount(catalog: ModCommunityCatalog): ModSettingsPage {
+    private fun mount(catalog: ModCommunityCatalog, width: Dp? = null): ModSettingsPage {
         lateinit var page: ModSettingsPage
         compose.activityRule.scenario.onActivity { context ->
             page = ModSettingsPage(context, null, null, navigateBack = {}, openDetail = {},
                 communityCatalog = catalog)
             context.miuixContent {
                 AppPageWindow {
-                    page.TabContent(Modifier.fillMaxSize(), rememberLazyListState(), 24.dp, true) {}
+                    if (width == null) {
+                        page.TabContent(Modifier.fillMaxSize(), rememberLazyListState(), 24.dp, true) {}
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.width(width).fillMaxHeight()) {
+                                page.TabContent(Modifier.fillMaxSize(), rememberLazyListState(), 24.dp, true) {}
+                            }
+                        }
+                    }
                 }
             }
         }

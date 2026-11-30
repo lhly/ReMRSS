@@ -41,7 +41,10 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-internal data class RouteRowOrigin(val itemId: String, val bounds: Rect?, val title: String, val titleBounds: Rect?)
+internal data class RouteRowOrigin(
+    val itemId: String, val bounds: Rect?, val title: String, val titleBounds: Rect?,
+    val titleMaxLines: Int = Int.MAX_VALUE,
+)
 
 /** One interruptible push/pop presentation, shared by settings windows and hosted routes. */
 internal class AppRouteMotion(

@@ -559,6 +559,121 @@ class AiRearWallpaperStudioUiTest {
         }
     }
 
+    @Test fun shortcutPickerHandlesNarrowLargeTextAndThousandApps() {
+        val apps = List(1000) { index ->
+            val label = when (index) {
+                0, 1 -> "Twin"
+                2 -> "日程提醒与跨屏信息面板"
+                3 -> "🌦 Weather"
+                else -> "App %04d".format(java.util.Locale.ROOT, index)
+            }
+            AiRearApp("example.audit.app$index/.Main", label, canCast = true)
+        }
+        val draft = mutableStateOf(AiRearShortcutDraft.fromGrid(AiRearGrid(List(AiRearShortcutDraft.LIMIT) { apps[it].component })))
+        val show = mutableStateOf(true)
+        val catalog = AiRearShortcutPickerCatalog(apps)
+        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+            instrument.uiAutomation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText().trim() }
+        val oldFont = shell("settings get system font_scale")
+        val oldMode = shell("cmd uimode night").substringAfterLast(' ')
+        val oldSize = shell("wm size").lineSequence().firstOrNull { it.startsWith("Override size: ") }?.substringAfter(": ")
+        val locales = instrument.targetContext.getSystemService(LocaleManager::class.java)
+        val oldLocales = locales.applicationLocales
+        val pixels = (320 * instrument.targetContext.resources.displayMetrics.density).toInt()
+        try {
+            shell("wm size ${pixels}x${pixels}")
+            shell("settings put system font_scale 2.0")
+            shell("cmd uimode night yes")
+            locales.applicationLocales = LocaleList.forLanguageTags("en")
+            ActivityScenario.launch(ComposeTestHostActivity::class.java).use { scene ->
+                var density = 1f
+                var emptyMessage = ""
+                compose.waitUntil(10_000) {
+                    var ready = false
+                    scene.onActivity {
+                        val config = it.resources.configuration
+                        ready = config.screenWidthDp in 300..330 && config.fontScale >= 1.99f
+                        density = it.resources.displayMetrics.density
+                        emptyMessage = it.getString(R.string.ai_rear_picker_no_match)
+                    }
+                    ready
+                }
+                scene.onActivity { activity ->
+                    activity.miuixContent {
+                        AiRearArtworkScope {
+                            AiRearShortcutPickerSheet(show.value, false, draft.value, catalog,
+                                loading = false, dismiss = { show.value = false }) {
+                                draft.value = draft.value.toggleSelection(it)
+                            }
+                        }
+                    }
+                }
+                val search = compose.onNodeWithTag("ai_rear_search").assertIsDisplayed()
+                val filter = compose.onNodeWithTag("ai_rear_picker_system_apps").assertIsDisplayed()
+                val searchWidth = search.fetchSemanticsNode().boundsInRoot.width / density
+                val list = compose.onNodeWithTag("ai_rear_picker_list")
+                val listHeight = list.fetchSemanticsNode().boundsInRoot.height / density
+                instrument.addResults(Bundle().apply {
+                    putString("shortcut-narrow-search-width", "$searchWidth dp")
+                    putString("shortcut-narrow-list-height", "$listHeight dp")
+                })
+                assertTrue("search field must be usable", searchWidth >= 120)
+                assertTrue("at least one complete list action must fit", listHeight >= 48)
+                capture("shortcut-narrow-search")
+                filter.performTouchInput { click(center) }.assertIsOn()
+                fun enterQuery(query: String) {
+                    search.performTouchInput { click(center) }
+                    search.performTextReplacement(query)
+                    search.assertTextContains(query)
+                    // Exercise Android's actual IME dismissal, not the Compose-only semantics action.
+                    instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                    compose.waitUntil(5_000) {
+                        show.value && runCatching {
+                            list.fetchSemanticsNode().boundsInRoot.height >= 48 * density
+                        }.getOrDefault(false)
+                    }
+                }
+                enterQuery("Twin")
+                list.performScrollToKey(apps[0].component)
+                val first = compose.onNodeWithTag("ai_rear_available_${apps[0].component}").assertIsOn()
+                    .assertTextContains("example.audit.app0")
+                first.performScrollTo()
+                capture("shortcut-narrow-twin")
+                instrument.addResults(Bundle().apply {
+                    putString("shortcut-narrow-twin-bounds", "row=${first.fetchSemanticsNode().boundsInRoot}; list=${list.fetchSemanticsNode().boundsInRoot}")
+                })
+                first.assertIsDisplayed()
+                first.performTouchInput { click(center) }
+                compose.waitUntil(5_000) { draft.value.entries.none { it.component == apps[0].component } }
+                list.performScrollToKey(apps[0].component)
+                compose.onNodeWithTag("ai_rear_available_${apps[0].component}").assertIsOff()
+                list.performScrollToKey(apps[1].component)
+                compose.onNodeWithTag("ai_rear_available_${apps[1].component}").assertIsOn()
+                    .assertTextContains("example.audit.app1")
+                enterQuery("App 0999")
+                list.performScrollToKey(apps.last().component)
+                compose.onNodeWithTag("ai_rear_available_${apps.last().component}").assertIsOff()
+                    .performScrollTo().assertIsEnabled().performTouchInput { click(center) }
+                compose.waitUntil(5_000) { draft.value.full && draft.value.entries.any { it.component == apps.last().component } }
+                list.performScrollToKey(apps.last().component)
+                compose.onNodeWithTag("ai_rear_available_${apps.last().component}").assertIsOn()
+                enterQuery("no matching application 123456")
+                compose.onNodeWithText(emptyMessage).assertIsDisplayed()
+                capture("shortcut-narrow-empty")
+                instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                // An IME, when present, consumes the first Back; the sheet must be closable afterward.
+                if (show.value) instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                compose.waitUntil(5_000) { !show.value }
+            }
+        } finally {
+            locales.applicationLocales = oldLocales
+            shell("cmd uimode night $oldMode")
+            shell(if (oldFont == "null") "settings delete system font_scale" else "settings put system font_scale $oldFont")
+            shell(if (oldSize == null) "wm size reset" else "wm size $oldSize")
+        }
+    }
+
     @Test fun largeLandscapeKeepsActionsAndTheRearShelfCanScrollSelectAndClose() {
         val apps = demoApps()
         val model = mutableStateOf(studio(apps).copy(work = AiRearStudioWork("林间微光", "11月19日 · 91ae27"),

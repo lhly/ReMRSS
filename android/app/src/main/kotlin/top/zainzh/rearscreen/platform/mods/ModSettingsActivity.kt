@@ -18,14 +18,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -59,6 +66,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -66,6 +75,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.zainzh.rearscreen.AppCard
 import top.zainzh.rearscreen.AppActionPair
 import top.zainzh.rearscreen.AppDialogDecisionContent
@@ -202,6 +212,10 @@ internal class ModSettingsPage(
     private var recoveryGuide by mutableStateOf<RecoveryGuide?>(null)
     private var mods by mutableStateOf<List<InstalledMod>>(emptyList())
     private var loaded by mutableStateOf(false)
+    private var inventoryRefreshing by mutableStateOf(false)
+    private val inventoryMutex = Mutex()
+    private var inventoryJob: Job? = null
+    private var inventoryGeneration = 0
     private var communityMods by mutableStateOf<List<CommunityMod>?>(null)
     private var communityReload by mutableIntStateOf(0)
     private var communityListError by mutableStateOf(false)
@@ -232,9 +246,13 @@ internal class ModSettingsPage(
     private val list = savedState.listState("mod_list")
     private val detail = savedState.listState("mod_detail")
     private var detailId by mutableStateOf(savedState?.getString("detail_id"))
+    private var detailIdentityClipped by mutableStateOf(savedState?.getBoolean("detail_identity_clipped") == true)
+    private var detailTitleClipped by mutableStateOf(savedState?.getBoolean("detail_title_clipped") == true)
     private class ModRowLayout {
         var row: LayoutCoordinates? = null
         var title: LayoutCoordinates? = null
+        var summaryClipped = false
+        var metadataClipped = false
     }
     private val sourceRows = mutableMapOf<Pair<Int, String>, ModRowLayout>()
 
@@ -246,12 +264,14 @@ internal class ModSettingsPage(
         val visibleBounds = layout?.row?.takeIf { it.isAttached }?.boundsInWindow()?.takeUnless { it.isEmpty }
         val titleBounds = layout?.title?.takeIf { it.isAttached }?.titleBoundsInWindow()
             ?.takeIf { !it.isEmpty && visibleBounds?.contains(it.center) == true }
-        return RouteRowOrigin(id, visibleBounds, mod.name, titleBounds)
+        return RouteRowOrigin(id, visibleBounds, mod.name, titleBounds, titleMaxLines = 2)
     }
 
-    fun selectDetail(id: String) {
+    fun selectDetail(id: String, identityClipped: Boolean? = null) {
+        if (identityClipped != null || detailId != id) detailIdentityClipped = identityClipped == true
         if (detailId == id) return
         detailId = id
+        detailTitleClipped = false
         detail.requestScrollToItem(0)
     }
     private val scope get() = activity.lifecycleScope
@@ -275,6 +295,8 @@ internal class ModSettingsPage(
         state.saveList("mod_detail", detail)
         state.saveList("mod_community_list", communityList)
         state.putString("detail_id", detailId)
+        state.putBoolean("detail_identity_clipped", detailIdentityClipped)
+        state.putBoolean("detail_title_clipped", detailTitleClipped)
         state.putString("focus_mod", focusMod)
         state.putBoolean("mod_community_selected", communitySelected)
         state.putString("mod_zip_detail", zipDetailId)
@@ -283,6 +305,7 @@ internal class ModSettingsPage(
     fun close() {
         closed = true
         communityDownload?.cancel()
+        inventoryJob?.cancel()
         picker.unregister()
         activity.lifecycle.removeObserver(visibility)
     }
@@ -304,15 +327,16 @@ internal class ModSettingsPage(
     @Composable
     fun Content(active: Boolean) {
         RevealInstalledMod(active, list)
-        AppPageContent("Mod 管理", ::back, "mod_settings_back", scrollState = list,
+        val title = getString(R.string.mod_management_title)
+        AppPageContent(title, ::back, "mod_settings_back", scrollState = list,
             headerContent = { header ->
                 Column(header.fillMaxWidth()) {
-                    AppPageHeader("Mod 管理", ::back, "mod_settings_back", action = { ImportAction(active) })
+                    AppPageHeader(title, ::back, "mod_settings_back", action = { ImportAction(active) })
                     ImportError()
                 }
             }) { modifier, inset ->
-            ModList(modifier.testTag("mod_management_scroll"), list,
-                PaddingValues(20.dp, inset + 12.dp, 20.dp, 24.dp))
+            ModList(modifier, list, PaddingValues(20.dp, inset + 12.dp, 20.dp, 24.dp),
+                listTag = "mod_management_scroll")
         }
         Decisions(active)
     }
@@ -323,7 +347,8 @@ internal class ModSettingsPage(
     ) {
         RevealInstalledMod(active && !communitySelected, state)
         Column(modifier) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 6.dp)) {
+            val shortWindow = LocalConfiguration.current.screenHeightDp < 420
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = if (shortWindow) 8.dp else 22.dp, bottom = 6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { heading() }
                     ImportAction(active)
@@ -333,7 +358,7 @@ internal class ModSettingsPage(
             }
             val padding = PaddingValues(20.dp, 4.dp, 20.dp, tailPadding)
             if (communitySelected) CommunityList(Modifier.weight(1f), padding, active)
-            else ModList(Modifier.weight(1f).testTag("modules_tab"), state, padding, parentRoute = 2)
+            else ModList(Modifier.weight(1f), state, padding, listTag = "modules_tab", parentRoute = 2)
         }
         Decisions(active)
     }
@@ -351,19 +376,49 @@ internal class ModSettingsPage(
 
     @Composable
     private fun ModTabs(active: Boolean) {
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(AppPalette.secondary().copy(alpha = .10f))
-            .selectableGroup().testTag("mod_tabs")) {
-            for (community in listOf(false, true)) {
+        val installedLabel = getString(R.string.mod_tab_installed)
+        val communityLabel = getString(R.string.mod_tab_community)
+        val labels = listOf(installedLabel, communityLabel)
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val labelStyle = MiuixTheme.textStyles.main.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        val labelWidths = remember(labels, measurer, density, labelStyle) {
+            labels.map { label ->
+                with(density) { measurer.measure(AnnotatedString(label), style = labelStyle, softWrap = false).size.width.toDp() }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val equal = maxWidth / 2 >= (labelWidths.maxOrNull() ?: 0.dp) + 32.dp
+            val horizontalPadding = if (equal) 14.dp else 6.dp
+            // Reserve the 2dp selection inset on each side and a small rounding allowance.
+            val requiredWidths = labelWidths.map { it + horizontalPadding * 2 + 8.dp }
+            val totalWidth = requiredWidths.sumOf { it.value.toDouble() }.toFloat()
+            var actualLabelOverflow by remember(labels, maxWidth, density, labelStyle) { mutableStateOf(false) }
+            val stack = (!equal && totalWidth > maxWidth.value) || actualLabelOverflow
+            val surface = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(AppPalette.secondary().copy(alpha = .10f))
+                .selectableGroup().testTag("mod_tabs")
+            val tab: @Composable (Int, Modifier) -> Unit = { index, tabModifier ->
+                val community = index == 1
                 val selected = communitySelected == community
-                Box(Modifier.weight(1f).padding(2.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                val weight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                Box(tabModifier.padding(2.dp).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (selected) AppPalette.navigationSurface() else Color.Transparent)
                     .selectable(selected, enabled = active && !working, role = Role.Tab) { communitySelected = community }
                     .testTag(if (community) "mod_community_entry" else "mod_installed_tab")
-                    .padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                    Text(getString(if (community) R.string.mod_tab_community else R.string.mod_tab_installed),
-                        fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) AppPalette.accent() else AppPalette.secondary())
+                    .padding(horizontal = horizontalPadding, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Text(labels[index], style = labelStyle.copy(fontWeight = weight), fontSize = 14.sp,
+                        fontWeight = weight, color = if (selected) AppPalette.accent() else AppPalette.secondary(),
+                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (stack) {
+                Column(surface) { labels.indices.forEach { tab(it, Modifier.fillMaxWidth()) } }
+            } else {
+                Row(surface) {
+                    labels.indices.forEach { index ->
+                        tab(index, Modifier.weight(if (equal) 1f else requiredWidths[index].value / totalWidth))
+                    }
                 }
             }
         }
@@ -402,57 +457,57 @@ internal class ModSettingsPage(
             }
         }
         val entries = communityMods
-        LazyColumn(modifier.fillMaxWidth().testTag("mod_community_list"), state = communityList, contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (communityListError) item("error") {
-                SettingRecoveryLine(SettingRecovery(getString(R.string.community_list_error),
-                    getString(R.string.community_retry), Runnable { communityReload++ }), interactive = active)
-            } else if (entries == null) item("loading") {
-                Text(getString(R.string.community_loading), color = AppPalette.secondary(),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            } else if (entries.isEmpty()) item("empty") {
-                Text(getString(R.string.community_empty), color = AppPalette.secondary())
-            }
-            items(if (communityListError) emptyList() else entries.orEmpty(), key = { it.id }) { entry ->
-                val status = entry.availability(mods.firstOrNull { it.id == entry.id })
-                val actionable = status == CommunityAvailability.INSTALL || status == CommunityAvailability.UPDATE
-                val label = if (communityDownloading == entry.id) R.string.community_downloading else when (status) {
-                    CommunityAvailability.INSTALL -> R.string.community_install
-                    CommunityAvailability.UPDATE -> R.string.community_update
-                    CommunityAvailability.INSTALLED -> R.string.community_installed
-                    CommunityAvailability.INCOMPATIBLE -> R.string.community_incompatible
-                    CommunityAvailability.OTHER_AUTHOR -> R.string.community_other_author
+        val installedById = remember(mods) { mods.associateBy { it.id } }
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+            val stackStatus = maxWidth - 40.dp < 300.dp * LocalDensity.current.fontScale
+            LazyColumn(Modifier.fillMaxSize().testTag("mod_community_list"), state = communityList, contentPadding = padding,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (communityListError) item("error") {
+                    SettingRecoveryLine(SettingRecovery(getString(R.string.community_list_error),
+                        getString(R.string.community_retry), Runnable { communityReload++ }), interactive = active)
+                } else if (entries == null) item("loading") {
+                    Text(getString(R.string.community_loading), color = AppPalette.secondary(),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                } else if (entries.isEmpty()) item("empty") {
+                    Text(getString(R.string.community_empty), color = AppPalette.secondary())
                 }
-                val showEndLabel = actionable || status == CommunityAvailability.INSTALLED
-                val description = buildString {
-                    append(entry.summary)
-                    append("\n${entry.author} · ${entry.version}")
-                    if (!showEndLabel) append("\n${getString(label)}")
-                }
-                AppCard {
-                    AppRow(entry.name, description, Modifier.testTag("mod_community_${entry.id}"),
-                        enabled = !actionable || (active && canChoosePackage),
-                        action = if (actionable) ({ downloadCommunityMod(entry) }) else null,
-                        trailing = if (showEndLabel) ({
-                            Text(getString(label), Modifier.testTag("mod_community_status_${entry.id}"),
-                                fontSize = 13.sp, color = if (actionable && communityDownloading == null && !working)
-                                    AppPalette.accent() else AppPalette.secondary())
-                        }) else null)
-                    if (communityDownloadError == entry.id) {
-                        FeedbackLine(getString(R.string.community_download_error),
-                            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp)
-                                .testTag("mod_community_download_error"), failed = true)
+                items(if (communityListError) emptyList() else entries.orEmpty(), key = { it.id }) { entry ->
+                    val status = entry.availability(installedById[entry.id])
+                    val actionable = status == CommunityAvailability.INSTALL || status == CommunityAvailability.UPDATE
+                    val label = if (communityDownloading == entry.id) R.string.community_downloading else when (status) {
+                        CommunityAvailability.INSTALL -> R.string.community_install
+                        CommunityAvailability.UPDATE -> R.string.community_update
+                        CommunityAvailability.INSTALLED -> R.string.community_installed
+                        CommunityAvailability.INCOMPATIBLE -> R.string.community_incompatible
+                        CommunityAvailability.OTHER_AUTHOR -> R.string.community_other_author
+                    }
+                    val identity = getString(R.string.mod_review_install_identity, entry.author, entry.version)
+                    AppCard {
+                        AppRow(entry.name, entry.summary, Modifier.testTag("mod_community_${entry.id}"),
+                            enabled = !actionable || (active && canChoosePackage),
+                            action = if (actionable) ({ downloadCommunityMod(entry) }) else null,
+                            metadata = identity, trailingBelow = stackStatus,
+                            trailing = {
+                                Text(getString(label), Modifier.testTag("mod_community_status_${entry.id}"),
+                                    fontSize = 13.sp, color = if (actionable && communityDownloading == null && !working)
+                                        AppPalette.accent() else AppPalette.secondary())
+                            })
+                        if (communityDownloadError == entry.id) {
+                            FeedbackLine(getString(R.string.community_download_error),
+                                Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp)
+                                    .testTag("mod_community_download_error"), failed = true)
+                        }
                     }
                 }
-            }
-            item("submit") {
-                TextButton(getString(R.string.community_submit), ::openCommunitySubmission,
-                    Modifier.testTag("mod_community_submit"), enabled = active, minHeight = 48.dp)
+                item("submit") {
+                    TextButton(getString(R.string.community_submit), ::openCommunitySubmission,
+                        Modifier.testTag("mod_community_submit"), enabled = active, minHeight = 48.dp)
+                }
             }
         }
     }
 
-    private val canChoosePackage get() = !working && pending == null && communityDownloading == null
+    private val canChoosePackage get() = !working && !inventoryRefreshing && pending == null && communityDownloading == null
 
     private fun openCommunitySubmission() {
         try {
@@ -491,51 +546,87 @@ internal class ModSettingsPage(
 
     @Composable
     private fun ModList(
-        modifier: Modifier, state: LazyListState, padding: PaddingValues, parentRoute: Int = MOD_MANAGEMENT_ROUTE,
+        modifier: Modifier, state: LazyListState, padding: PaddingValues, listTag: String,
+        parentRoute: Int = MOD_MANAGEMENT_ROUTE,
     ) {
-        LazyColumn(modifier.fillMaxWidth(), state = state, contentPadding = padding) {
-            if (listReadFailed) item("list_error") {
-                SettingRecoveryLine(SettingRecovery(getString(R.string.mod_list_unavailable),
-                    getString(R.string.community_retry), Runnable(::reload)), Modifier.padding(bottom = 8.dp))
-            }
-            if (loaded && mods.isEmpty()) item("empty") {
-                Text(getString(R.string.mod_list_empty), Modifier.padding(start = 4.dp, top = 12.dp),
-                    fontSize = 14.sp, color = AppPalette.secondary())
-            }
-            items(mods, key = { it.id }) { mod ->
-                val sourceKey = parentRoute to mod.id
-                val layout = remember(sourceKey) { ModRowLayout() }
-                DisposableEffect(layout) {
-                    sourceRows[sourceKey] = layout
-                    onDispose { sourceRows.remove(sourceKey, layout) }
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+            val stackSwitch = maxWidth - 40.dp < 300.dp * LocalDensity.current.fontScale
+            if (!loaded) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+                    item("inventory_status") {
+                        if (listReadFailed) SettingRecoveryLine(SettingRecovery(getString(R.string.mod_list_unavailable),
+                            getString(R.string.community_retry), Runnable(::reload)))
+                        else Text(getString(R.string.mod_list_loading), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            fontSize = 14.sp, color = AppPalette.secondary())
+                    }
                 }
-                Column(Modifier.testTag("mod_row_${mod.id}").onGloballyPositioned { layout.row = it }) {
-                    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppRow(mod.name, "${mod.authorName} · ${mod.version}",
-                            modifier = Modifier.weight(1f).testTag("mod_detail_entry_${mod.id}"),
-                            titleModifier = Modifier.onGloballyPositioned { layout.title = it },
-                            action = { selectDetail(mod.id); openDetail() })
-                        ModEnableSwitch(mod, Modifier.testTag("mod_enabled_${mod.id}"), enabled = !working) {
-                            changeEnabled(mod, it)
+                return@BoxWithConstraints
+            }
+            LazyColumn(Modifier.fillMaxSize().testTag(listTag), state = state, contentPadding = padding) {
+                if (listReadFailed) item("list_error") {
+                    SettingRecoveryLine(SettingRecovery(getString(R.string.mod_list_unavailable),
+                        getString(R.string.community_retry), Runnable(::reload)), Modifier.padding(bottom = 8.dp))
+                }
+                if (mods.isEmpty()) item("empty") {
+                    Text(getString(R.string.mod_list_empty), Modifier.padding(start = 4.dp, top = 12.dp),
+                        fontSize = 14.sp, color = AppPalette.secondary())
+                }
+                items(mods, key = { it.id }) { mod ->
+                    val sourceKey = parentRoute to mod.id
+                    val layout = remember(sourceKey) { ModRowLayout() }
+                    DisposableEffect(layout) {
+                        sourceRows[sourceKey] = layout
+                        onDispose { sourceRows.remove(sourceKey, layout) }
+                    }
+                    Column(Modifier.testTag("mod_row_${mod.id}").onGloballyPositioned { layout.row = it }) {
+                        val location = Modifier.testTag("mod_enabled_${mod.id}")
+                        val titleRow: @Composable (Modifier) -> Unit = { rowModifier ->
+                            val combinedIdentity = getString(R.string.mod_review_install_identity, mod.authorName, mod.version)
+                            AppRow(mod.name, if (stackSwitch) mod.authorName else combinedIdentity,
+                                modifier = rowModifier.testTag("mod_detail_entry_${mod.id}"),
+                                titleModifier = Modifier.onGloballyPositioned { layout.title = it },
+                                titleMaxLines = 2, summaryMaxLines = if (stackSwitch) 1 else 2,
+                                onSummaryTextLayout = { layout.summaryClipped = it.isLineEllipsized(it.lineCount - 1) },
+                                metadata = mod.version.takeIf { stackSwitch }, metadataMaxLines = 1,
+                                onMetadataTextLayout = { layout.metadataClipped = it.isLineEllipsized(it.lineCount - 1) },
+                                action = {
+                                    selectDetail(mod.id, layout.summaryClipped || stackSwitch && layout.metadataClipped)
+                                    openDetail()
+                                })
                         }
+                        if (stackSwitch) {
+                            titleRow(Modifier.fillMaxWidth())
+                            ModEnableSwitch(mod, location.align(Alignment.End).padding(end = 4.dp),
+                                enabled = !working && !inventoryRefreshing, showLabel = true) { changeEnabled(mod, it) }
+                        } else {
+                            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                titleRow(Modifier.weight(1f))
+                                ModEnableSwitch(mod, location, enabled = !working && !inventoryRefreshing) { changeEnabled(mod, it) }
+                            }
+                        }
+                        InstalledRecovery(mod)
+                        rowFeedback?.takeIf { it.modId == mod.id }?.let {
+                            FeedbackLine(it.message, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp), it.failed)
+                        }
+                        if (mod.id != mods.last().id) AppDivider()
                     }
-                    InstalledRecovery(mod)
-                    rowFeedback?.takeIf { it.modId == mod.id }?.let {
-                        FeedbackLine(it.message, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp), it.failed)
-                    }
-                    if (mod.id != mods.last().id) AppDivider()
                 }
             }
         }
     }
 
     @Composable
-    private fun ModEnableSwitch(mod: InstalledMod, modifier: Modifier, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    private fun ModEnableSwitch(mod: InstalledMod, modifier: Modifier, enabled: Boolean,
+        showLabel: Boolean = false, onChange: (Boolean) -> Unit) {
         val description = getString(R.string.mod_list_enable, mod.name)
         Box(modifier.sizeIn(minWidth = 56.dp, minHeight = 48.dp)
             .toggleable(mod.enabled, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-            Switch(mod.enabled, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics { })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showLabel) Text(getString(R.string.mod_list_enabled_label), Modifier.clearAndSetSemantics { },
+                    fontSize = 13.sp, color = AppPalette.secondary())
+                Switch(mod.enabled, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics { })
+            }
         }
     }
 
@@ -593,23 +684,46 @@ internal class ModSettingsPage(
             if (active && loaded && !listReadFailed && mod == null && !working) back()
         }
         val title = mod?.name ?: getString(R.string.mod_detail_title)
+        // Dynamic third-party titles must leave a usable scrolling viewport, even with large system fonts.
+        val configuration = LocalConfiguration.current
+        val titleMaxLines = if (configuration.screenHeightDp < 420) 1 else 2
         AppPageContent(title, back, "mod_detail_back", scrollState = detail, headerContent = { header ->
-            Column(header.fillMaxWidth()) {
-                AppPageHeader(title, back, "mod_detail_back", titleModifier = Modifier.relocatingDetailTitle(), action = {
-                    if (mod != null) ModEnableSwitch(mod, Modifier.testTag("mod_detail_enabled"), enabled = active && !working) {
+            AppPageHeader(title, back, "mod_detail_back", header,
+                titleModifier = Modifier.relocatingDetailTitle(titleMaxLines),
+                titleMaxLines = titleMaxLines,
+                onTitleTextLayout = { if (mod != null) detailTitleClipped = it.hasVisualOverflow },
+                action = {
+                    if (mod != null) ModEnableSwitch(mod, Modifier.testTag("mod_detail_enabled"), enabled = active && !working && !inventoryRefreshing) {
                         changeEnabled(mod, it, fromDetail = true)
                     }
                 })
-                mod?.let(::enableBlock)?.let { reason ->
-                    SettingRecoveryLine(SettingRecovery(reason, getString(R.string.setting_mod_import_update), Runnable(::importZip)),
-                        Modifier.padding(start = 4.dp, top = 4.dp), interactive = active && !working)
-                }
-            }
         }) { modifier, inset ->
+            // Don't let a temporary loading item clamp a restored LazyListState to index zero.
+            if (!loaded) {
+                LazyColumn(modifier, contentPadding = PaddingValues(20.dp, inset + 12.dp, 20.dp, 24.dp)) {
+                    item("inventory_status") {
+                        if (listReadFailed) SettingRecoveryLine(SettingRecovery(getString(R.string.mod_list_unavailable),
+                            getString(R.string.community_retry), Runnable(::reload)))
+                        else Text(getString(R.string.mod_list_loading), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            fontSize = 14.sp, color = AppPalette.secondary())
+                    }
+                }
+                return@AppPageContent
+            }
             LazyColumn(modifier.testTag("mod_detail_scroll"), state = detail,
                 contentPadding = PaddingValues(20.dp, inset + 12.dp, 20.dp, 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (mod != null) {
+                    if (detailTitleClipped) item("full_name") {
+                        Text(mod.name, Modifier.padding(horizontal = 4.dp).testTag("mod_detail_full_name"),
+                            fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppPalette.text())
+                    }
+                    enableBlock(mod)?.let { reason ->
+                        item("enable_recovery") {
+                            SettingRecoveryLine(SettingRecovery(reason, getString(R.string.setting_mod_import_update), Runnable(::importZip)),
+                                Modifier.padding(horizontal = 4.dp), interactive = active && !working && !inventoryRefreshing)
+                        }
+                    }
                     detailFeedback?.takeIf { active && it.modId == mod.id }?.let { feedback ->
                         item("detail_feedback") {
                             FeedbackLine(feedback.message, Modifier.padding(horizontal = 4.dp), feedback.failed)
@@ -617,6 +731,11 @@ internal class ModSettingsPage(
                     }
                     item("actions") { ModActions(mod) }
                     item("capabilities") { ModPermissions(mod) }
+                    if (detailIdentityClipped || detailTitleClipped) item("identity") {
+                        Text(getString(R.string.mod_review_install_identity, mod.authorName, mod.version),
+                            Modifier.padding(horizontal = 4.dp).testTag("mod_detail_identity"),
+                            fontSize = 13.sp, color = AppPalette.secondary())
+                    }
                     item("uninstall") {
                         val destructive = AppPalette.destructive()
                         TextButton(
@@ -646,7 +765,7 @@ internal class ModSettingsPage(
             AppRow(getString(R.string.mod_preview_title), null, Modifier.testTag("mod_preview_${mod.id}"),
                 action = { openPreview(mod.id) })
             AppDivider()
-            AppRow("设置", null, modifier = Modifier.testTag("mod_config_${mod.id}"), enabled = !working,
+            AppRow(getString(R.string.mod_detail_settings), null, modifier = Modifier.testTag("mod_config_${mod.id}"), enabled = !working && !inventoryRefreshing,
                 action = { requireEnabled(mod) { openConfig(mod.id) } })
             if (!mod.enabled && enableBlock(mod) == null) {
                 ModRecovery(getString(R.string.setting_mod_required), getString(R.string.setting_mod_enable)) {
@@ -659,7 +778,7 @@ internal class ModSettingsPage(
                 AppRow(getString(if (needsEnable) R.string.ai_rear_enable_configure_theme else R.string.ai_rear_configure_theme),
                     wallpaperWorks[mod.id]?.takeIf { it.isNotEmpty() }
                         ?.joinToString(" · ") ?: getString(R.string.ai_rear_theme_no_work),
-                    modifier = Modifier.testTag("mod_wallpaper_${mod.id}"), enabled = !working,
+                    modifier = Modifier.testTag("mod_wallpaper_${mod.id}"), enabled = !working && !inventoryRefreshing,
                     action = {
                         if (needsEnable) requireEnabled(mod) { openWallpaper(mod.id) }
                         else openWallpaper(mod.id)
@@ -681,8 +800,8 @@ internal class ModSettingsPage(
                     }
                 }
                 AppDivider()
-                AppRow("显示到背屏", null, Modifier.testTag("mod_show_rear_${mod.id}"),
-                    enabled = !working, action = recover)
+                AppRow(getString(R.string.mod_review_rear), null, Modifier.testTag("mod_show_rear_${mod.id}"),
+                    enabled = !working && !inventoryRefreshing, action = recover)
                 if (!sceneAllowed && optionalScene != null) {
                     ModRecovery(getString(R.string.setting_mod_scene_missing), capabilityLabel("rear.scene")) {
                         guideSceneGrant(mod, optionalScene)
@@ -709,19 +828,20 @@ internal class ModSettingsPage(
     @Composable
     private fun ModRecovery(reason: String, label: String, action: () -> Unit) {
         SettingRecoveryLine(SettingRecovery(reason, label, Runnable(action)),
-            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp), interactive = !working)
+            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 4.dp), interactive = !working && !inventoryRefreshing)
     }
 
     @Composable
     private fun ModPermissions(mod: InstalledMod) {
         AppSection(getString(R.string.mod_detail_permissions))
         AppCard {
-            Text("已授权 ${mod.grantedCapabilities.sorted().joinToString { capabilityLabel(it) }.ifEmpty { "无" }}",
+            val grants = mod.grantedCapabilities.sorted().joinToString(getString(R.string.mod_review_separator)) { capabilityLabel(it) }
+            Text(getString(R.string.mod_detail_granted, grants.ifEmpty { getString(R.string.mod_detail_granted_none) }),
                 Modifier.padding(18.dp), fontSize = 13.sp, color = AppPalette.secondary())
             mod.optionalCapabilities.forEach { capability ->
                 AppDivider()
-                AppToggle(capabilityLabel(capability.name), "可单独授权或撤销",
-                    capability.name in mod.grantedCapabilities, enabled = !working) { enabled ->
+                AppToggle(capabilityLabel(capability.name), getString(R.string.mod_detail_optional_grant),
+                    capability.name in mod.grantedCapabilities, enabled = !working && !inventoryRefreshing) { enabled ->
                     changeGrant(mod, capability, enabled)
                 }
             }
@@ -759,11 +879,11 @@ internal class ModSettingsPage(
         }
         val uninstallTarget = pendingUninstall
         val dismissUninstall = { pendingUninstall = null }
-        WindowDialog(show = uninstallTarget != null, title = "卸载 Mod？", onDismissRequest = dismissUninstall) {
+        WindowDialog(show = uninstallTarget != null, title = getString(R.string.mod_detail_uninstall_title), onDismissRequest = dismissUninstall) {
             if (uninstallTarget != null) {
-                ModDangerActions("卸载并删除数据", dismissUninstall,
-                    { dismissUninstall(); uninstall(uninstallTarget) }, enabled = !working) {
-                    Text("将移除 ${uninstallTarget.name} 的安装包、配置和本地数据；此操作不能撤销。",
+                ModDangerActions(getString(R.string.mod_detail_uninstall_confirm), dismissUninstall,
+                    { dismissUninstall(); uninstall(uninstallTarget) }, enabled = !working && !inventoryRefreshing) {
+                    Text(getString(R.string.mod_detail_uninstall_message, uninstallTarget.name),
                         color = AppPalette.text())
                     wallpaperWorks[uninstallTarget.id]?.takeIf { it.isNotEmpty() }?.let {
                         Text(getString(R.string.ai_rear_uninstall_work_list, it.joinToString("、")), color = AppPalette.secondary())
@@ -890,7 +1010,7 @@ internal class ModSettingsPage(
     private fun ModDangerActions(label: String, cancel: () -> Unit, confirm: () -> Unit,
         enabled: Boolean = true, details: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
         AppDialogDecisionContent(
-            footer = { AppActionPair("取消", cancel, label, confirm, primaryEnabled = enabled, destructive = true) },
+            footer = { AppActionPair(getString(R.string.mod_review_cancel), cancel, label, confirm, primaryEnabled = enabled, destructive = true) },
             body = details,
         )
     }
@@ -900,22 +1020,51 @@ internal class ModSettingsPage(
     }
 
     fun reload() {
-        val installed = runCatching { ModPackageStore.list(this) }.getOrElse {
+        if (closed) return
+        val generation = ++inventoryGeneration
+        inventoryRefreshing = true
+        inventoryJob?.cancel()
+        inventoryJob = scope.launch {
+            try {
+                refreshInstalledMods()
+            } finally {
+                if (generation == inventoryGeneration) inventoryRefreshing = false
+            }
+        }
+    }
+
+    private data class InventorySnapshot(
+        val mods: List<InstalledMod>,
+        val wallpaperWorks: Map<String, List<String>>,
+    )
+
+    /** Serialize refreshes so a lifecycle read cannot overwrite newer post-mutation data. */
+    private suspend fun refreshInstalledMods() = inventoryMutex.withLock {
+        if (closed) return@withLock
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val installed = ModPackageStore.list(this@ModSettingsPage)
+                val installations = AiRearWallpaperInstallations.forApp(this@ModSettingsPage)
+                val prefs = getSharedPreferences(AiRearWallpaperBinding.PREFS, MODE_PRIVATE)
+                val works = installed.associate { mod -> mod.id to runCatching {
+                    installations.forMod(mod.id).map {
+                        val suffix = it.id.takeLast(6)
+                        prefs.getString(it.titleKey, null)?.takeIf(String::isNotBlank)?.let { title -> "$title · $suffix" } ?: suffix
+                    }
+                }.getOrDefault(emptyList()) }
+                InventorySnapshot(installed, works)
+            }
+        }
+        if (closed) return@withLock
+        result.onSuccess { snapshot ->
+            listReadFailed = false
+            mods = snapshot.mods
+            wallpaperWorks = snapshot.wallpaperWorks
+            loaded = true
+        }.onFailure {
             android.util.Log.w("ModSettings", "Unable to read the installed Mod list", it)
             listReadFailed = true
-            return
         }
-        listReadFailed = false
-        mods = installed
-        val installations = AiRearWallpaperInstallations.forApp(this)
-        val prefs = getSharedPreferences(AiRearWallpaperBinding.PREFS, MODE_PRIVATE)
-        wallpaperWorks = mods.associate { mod -> mod.id to runCatching {
-            installations.forMod(mod.id).map {
-                val suffix = it.id.takeLast(6)
-                prefs.getString(it.titleKey, null)?.takeIf(String::isNotBlank)?.let { title -> "$title · $suffix" } ?: suffix
-            }
-        }.getOrDefault(emptyList()) }
-        loaded = true
     }
 
     private fun enableBlock(mod: InstalledMod): String? = when {
@@ -995,7 +1144,7 @@ internal class ModSettingsPage(
             if (!drained) {
                 working = false
                 installing = false
-                installError = reason ?: "无法安全更新 Mod"
+                installError = reason ?: getString(R.string.mod_update_unsafe)
             } else commitInstall(pkg, archive, selected, old)
         }
     }
@@ -1023,12 +1172,12 @@ internal class ModSettingsPage(
                 // explicit close completion path can safely resume it.
                 if (!closeUnconfirmed) ModBrokerProvider.get(activity).finishPackageReplacement(old.id, result.isSuccess)
             }
-            working = false
-            installing = false
             result.onSuccess {
                 val fromZip = reviewFromZip
+                refreshInstalledMods()
                 dismissInstall()
-                reload()
+                working = false
+                installing = false
                 if (fromZip) {
                     communitySelected = false
                     focusMod = it.id
@@ -1042,12 +1191,16 @@ internal class ModSettingsPage(
                     else -> R.string.mod_updated_feedback
                 }
                 Toast.makeText(activity, getString(message, it.name), Toast.LENGTH_SHORT).show()
-            }.onFailure { installError = it.message ?: "未能安装 Mod；请检查原因后重试。" }
+            }.onFailure {
+                working = false
+                installing = false
+                installError = it.message ?: getString(R.string.mod_install_failed)
+            }
         }
     }
 
     private fun changeEnabled(mod: InstalledMod, enabled: Boolean, fromDetail: Boolean = false, after: (() -> Unit)? = null) {
-        if (working || closed) return
+        if (working || closed || inventoryRefreshing) return
         if (enabled) enableBlock(mod)?.let { reason -> guideModReview(mod, reason); return }
         working = true
         if (fromDetail) detailFeedback = null else rowFeedback = null
@@ -1058,7 +1211,7 @@ internal class ModSettingsPage(
                 cleanupRequested
             }
                 .onSuccess { cleanupRequested -> withContext(Dispatchers.Main) {
-                    reload()
+                    refreshInstalledMods()
                     if (!cleanupRequested) {
                         val message = getString(R.string.mod_disable_cleanup_unconfirmed)
                         if (fromDetail) reportDetailFeedback(mod.id, message, failed = true)
@@ -1068,9 +1221,9 @@ internal class ModSettingsPage(
                     if (!closed) after?.invoke()
                 } }
                 .onFailure { withContext(Dispatchers.Main) {
+                    refreshInstalledMods()
                     working = false
-                    reload()
-                    val message = it.message ?: "状态更新失败"
+                    val message = it.message ?: getString(R.string.mod_status_update_failed)
                     if (fromDetail) reportDetailFeedback(mod.id, message, failed = true)
                     else rowFeedback = ModFeedback(mod.id, message, failed = true)
                 } }
@@ -1078,7 +1231,7 @@ internal class ModSettingsPage(
     }
 
     private fun changeGrant(mod: InstalledMod, capability: ModCapability, enabled: Boolean, after: (() -> Unit)? = null) {
-        if (working || closed) return
+        if (working || closed || inventoryRefreshing) return
         working = true
         val fromDetail = visibleDetailId == mod.id
         if (fromDetail) {
@@ -1097,15 +1250,15 @@ internal class ModSettingsPage(
                 cleanupRequested
             }
                 .onSuccess { cleanupRequested -> withContext(Dispatchers.Main) {
-                    reload()
+                    refreshInstalledMods()
                     if (!cleanupRequested) report(getString(R.string.mod_grant_cleanup_unconfirmed), failed = true)
                     working = false
                     if (!closed) after?.invoke()
                 } }
                 .onFailure { withContext(Dispatchers.Main) {
+                    refreshInstalledMods()
                     working = false
-                    reload()
-                    report(it.message ?: "授权更新失败", failed = true)
+                    report(it.message ?: getString(R.string.mod_grant_update_failed), failed = true)
                 } }
         }
     }
@@ -1130,7 +1283,7 @@ internal class ModSettingsPage(
                 throw cancelled
             } catch (failure: Exception) {
                 withContext(Dispatchers.Main) {
-                    reload()
+                    refreshInstalledMods()
                     val message = if (failure.message == getString(R.string.ai_rear_uninstall_connect))
                         getString(R.string.ai_rear_uninstall_connect)
                     else getString(R.string.ai_rear_uninstall_restore_first)
@@ -1141,7 +1294,7 @@ internal class ModSettingsPage(
             val disabled = runCatching { ModPackageStore.setEnabled(activity, mod.id, false) }
             if (disabled.isFailure) {
                 withContext(Dispatchers.Main) {
-                    reportDetailFeedback(mod.id, disabled.exceptionOrNull()?.message ?: "无法停用 Mod", failed = true)
+                    reportDetailFeedback(mod.id, disabled.exceptionOrNull()?.message ?: getString(R.string.mod_disable_failed), failed = true)
                 }
                 return@launch
             }
@@ -1153,20 +1306,20 @@ internal class ModSettingsPage(
             }.getOrNull()
             if (!workerDrained || castCleanup?.let { it.authorizationRevoked && it.cleanupRequested } != true) {
                 withContext(Dispatchers.Main) {
-                    reportDetailFeedback(mod.id, "Mod 已停用且授权保持撤销，但清理请求未确认；暂不删除安装数据。", failed = true)
+                    reportDetailFeedback(mod.id, getString(R.string.mod_uninstall_cleanup_unconfirmed), failed = true)
                 }
                 return@launch
             }
             runCatching { top.zainzh.rearscreen.platform.RearCapabilityCore.get(activity).displaySessions.closeOwnerSessions(sessionOwner(mod), top.zainzh.rearscreen.platform.SceneCloseReason.OWNER_REVOKED) }
             val removal = runCatching { ModPackageStore.uninstall(activity, mod.id) }
             if (removal.isSuccess) withContext(Dispatchers.Main) {
-                reload()
+                refreshInstalledMods()
                 val message = if (restored > 0) getString(R.string.ai_rear_mod_uninstalled, mod.name)
                     else getString(R.string.mod_uninstalled_feedback, mod.name)
                 Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
             } else withContext(Dispatchers.Main) {
-                reload()
-                reportDetailFeedback(mod.id, removal.exceptionOrNull()?.message ?: "卸载失败；Mod 保持停用。", failed = true)
+                refreshInstalledMods()
+                reportDetailFeedback(mod.id, removal.exceptionOrNull()?.message ?: getString(R.string.mod_uninstall_failed), failed = true)
             }
           } finally {
             withContext(Dispatchers.Main) { working = false }
@@ -1183,13 +1336,13 @@ internal class ModSettingsPage(
             }
         }
         if (!mod.enabled || "rear.scene" !in mod.grantedCapabilities) {
-            showFeedback("作者未声明或用户未授权 rear.scene", failed = true)
+            showFeedback(getString(R.string.mod_scene_permission_missing), failed = true)
             return
         }
         val verified = runCatching { ModPackageStore.find(this, id) }.getOrNull()
         if (verified == null || verified.authorFingerprint != mod.authorFingerprint ||
             verified.versionCode != mod.versionCode) {
-            showFeedback("无法验证此 Mod 的安装包", failed = true)
+            showFeedback(getString(R.string.mod_scene_package_unverified), failed = true)
             return
         }
         val request = initialModSceneRequest(ComponentName(this, ModRearSceneActivity::class.java), mod.grantedCapabilities)
@@ -1205,13 +1358,13 @@ internal class ModSettingsPage(
                 ModPackageStore.find(this, id)?.let { it.authorFingerprint == mod.authorFingerprint &&
                     it.version == mod.version && it.versionCode == mod.versionCode } == true
         }
-        showFeedback("正在连接背屏…")
+        showFeedback(getString(R.string.mod_scene_connecting))
         scope.launch(Dispatchers.IO) {
             val reopenCoordinator = core.displaySessions as? ModSceneReopenCoordinator
             if (reopenCoordinator == null) {
                 android.util.Log.w("ModSceneOpen", "stage=reopen_route_unavailable")
                 withContext(Dispatchers.Main) {
-                    showFeedback("背屏服务暂不可用；Mod 设置仍可在本机使用。", failed = true)
+                    showFeedback(getString(R.string.mod_scene_backend_unavailable), failed = true)
                 }
                 return@launch
             }
@@ -1224,12 +1377,12 @@ internal class ModSettingsPage(
             when (reopen) {
                 is ModSceneReopenResult.Resumed -> {
                     android.util.Log.i("ModSceneOpen", "stage=existing_session_resumed session=${reopen.sessionId} generation=${reopen.generation} region=${reopen.region.name}")
-                    withContext(Dispatchers.Main) { showFeedback("已恢复原有背屏场景。", brief = true) }
+                    withContext(Dispatchers.Main) { showFeedback(getString(R.string.mod_scene_resumed), brief = true) }
                     return@launch
                 }
                 ModSceneReopenResult.Busy -> {
                     android.util.Log.i("ModSceneOpen", "stage=reopen_busy region=${request.region.name} keepVisible=${request.keepVisible}")
-                    withContext(Dispatchers.Main) { showFeedback("背屏正忙", failed = true, retry = true) }
+                    withContext(Dispatchers.Main) { showFeedback(getString(R.string.mod_scene_busy), failed = true, retry = true) }
                     return@launch
                 }
                 is ModSceneReopenResult.Rejected -> {
@@ -1254,8 +1407,8 @@ internal class ModSettingsPage(
                         false
                     } ?: false
                     withContext(Dispatchers.Main) {
-                        if (confirmed) showFeedback("已恢复原有背屏场景。", brief = true)
-                        else showFeedback("原有背屏场景尚未确认显示", failed = true, retry = true)
+                        if (confirmed) showFeedback(getString(R.string.mod_scene_resumed), brief = true)
+                        else showFeedback(getString(R.string.mod_scene_resume_unconfirmed), failed = true, retry = true)
                     }
                     return@launch
                 }
@@ -1266,7 +1419,7 @@ internal class ModSettingsPage(
 
             if (!installedOwnerIsCurrent()) {
                 withContext(Dispatchers.Main) {
-                    showFeedback("此 Mod 的安装或背屏授权已变化，请重新打开。", failed = true)
+                    showFeedback(getString(R.string.mod_scene_owner_changed), failed = true)
                 }
                 return@launch
             }
@@ -1274,14 +1427,14 @@ internal class ModSettingsPage(
                 core.issueSceneActivationAfterUserConfirmation(owner, request)
             }.getOrElse { exception ->
                 withContext(Dispatchers.Main) {
-                    showFeedback("无法打开背屏：${exception.message ?: "授权暂不可用"}；Mod 设置仍可在本机使用。",
+                    showFeedback(getString(R.string.mod_scene_open_failed, exception.message ?: getString(R.string.mod_scene_authorization_unavailable)),
                         failed = true)
                 }
                 return@launch
             }
             if (!installedOwnerIsCurrent()) {
                 withContext(Dispatchers.Main) {
-                    showFeedback("此 Mod 的安装或背屏授权已变化，请重新打开。", failed = true)
+                    showFeedback(getString(R.string.mod_scene_owner_changed), failed = true)
                 }
                 return@launch
             }
@@ -1290,7 +1443,7 @@ internal class ModSettingsPage(
                     override fun onSceneEvent(sessionId: String, generation: Long, event: top.zainzh.rearscreen.platform.SceneEvent) {
                         when (event) {
                             top.zainzh.rearscreen.platform.SceneEvent.BackendLost -> scope.launch(Dispatchers.Main) {
-                                showFeedback("背屏服务已断开；Mod 设置仍可在本机使用。", failed = true)
+                                showFeedback(getString(R.string.mod_scene_backend_lost), failed = true)
                             }
                             is top.zainzh.rearscreen.platform.SceneEvent.Closed -> {
                                 if (event.reason == top.zainzh.rearscreen.platform.SceneCloseReason.LAUNCH_EXPIRED) {
@@ -1319,7 +1472,7 @@ internal class ModSettingsPage(
                     }
                 }.onFailure { exception ->
                     android.util.Log.i("ModSceneOpen", "stage=open_failed type=${exception.javaClass.simpleName}")
-                    showFeedback("无法打开背屏：${exception.message ?: "服务暂不可用"}；Mod 设置仍可在本机使用。",
+                    showFeedback(getString(R.string.mod_scene_open_failed, exception.message ?: getString(R.string.mod_scene_service_unavailable)),
                         failed = true)
                 }
             }
@@ -1327,16 +1480,16 @@ internal class ModSettingsPage(
     }
 
     private fun sceneErrorMessage(code: top.zainzh.rearscreen.platform.SceneError): String = when (code) {
-        top.zainzh.rearscreen.platform.SceneError.BACKEND_UNAVAILABLE -> "背屏服务不可用；Mod 设置仍可在本机使用。"
-        top.zainzh.rearscreen.platform.SceneError.UNSUPPORTED -> "当前设备不支持背屏显示；Mod 设置仍可在本机使用。"
-        top.zainzh.rearscreen.platform.SceneError.DISPLAY_UNAVAILABLE -> "背屏显示区域暂不可用；Mod 设置仍可在本机使用。"
-        top.zainzh.rearscreen.platform.SceneError.DISPLAY_BUSY -> "背屏正在使用中；请稍后再试。"
-        top.zainzh.rearscreen.platform.SceneError.CAPABILITY_DENIED -> "此 Mod 未获背屏显示授权。"
-        top.zainzh.rearscreen.platform.SceneError.STALE_SESSION -> "背屏请求已过期，请重新打开。"
+        top.zainzh.rearscreen.platform.SceneError.BACKEND_UNAVAILABLE -> getString(R.string.mod_scene_backend_unavailable)
+        top.zainzh.rearscreen.platform.SceneError.UNSUPPORTED -> getString(R.string.mod_scene_unsupported)
+        top.zainzh.rearscreen.platform.SceneError.DISPLAY_UNAVAILABLE -> getString(R.string.mod_scene_display_unavailable)
+        top.zainzh.rearscreen.platform.SceneError.DISPLAY_BUSY -> getString(R.string.mod_scene_display_busy)
+        top.zainzh.rearscreen.platform.SceneError.CAPABILITY_DENIED -> getString(R.string.mod_scene_capability_denied)
+        top.zainzh.rearscreen.platform.SceneError.STALE_SESSION -> getString(R.string.mod_scene_request_expired)
         top.zainzh.rearscreen.platform.SceneError.INVALID_COMPONENT,
         top.zainzh.rearscreen.platform.SceneError.INVALID_STATE,
         top.zainzh.rearscreen.platform.SceneError.LIMIT_EXCEEDED,
-        top.zainzh.rearscreen.platform.SceneError.STORAGE_FAILED -> "背屏请求未完成：$code"
+        top.zainzh.rearscreen.platform.SceneError.STORAGE_FAILED -> getString(R.string.mod_scene_request_failed, code.name)
     }
 
     private fun sessionOwner(mod: InstalledMod): top.zainzh.rearscreen.platform.SessionOwner {
@@ -1354,13 +1507,13 @@ internal class ModSettingsPage(
     }
 
     private fun capabilityLabel(name: String): String = when (name) {
-        ModRearInfoBindings.CAPABILITY -> "背屏信息与当前场景视口"
-        "data.battery" -> "电池信息"
-        "data.systemMetrics" -> "设备运行指标"
-        "rear.scene" -> "背屏显示"
-        "rear.scene.keep_visible" -> "保持显示"
-        "rear.notification" -> "发布自有背屏通知"
-        "rear.info" -> "背屏信息"
+        ModRearInfoBindings.CAPABILITY -> getString(R.string.mod_capability_rear_viewport)
+        "data.battery" -> getString(R.string.mod_capability_battery)
+        "data.systemMetrics" -> getString(R.string.mod_capability_metrics)
+        "rear.scene" -> getString(R.string.mod_capability_scene)
+        "rear.scene.keep_visible" -> getString(R.string.mod_capability_keep_visible)
+        "rear.notification" -> getString(R.string.mod_capability_notifications)
+        "rear.info" -> getString(R.string.mod_capability_rear_info)
         else -> name
     }
 

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
@@ -39,14 +40,18 @@ internal fun LayoutCoordinates.titleBoundsInWindow(): Rect =
 
 private class RouteTitleTarget {
     var bounds by mutableStateOf<Rect?>(null)
+    var maxLines by mutableStateOf(Int.MAX_VALUE)
 }
 private data class RouteTitleHandoff(val target: RouteTitleTarget, val titleInFlight: Boolean)
 private val LocalRouteTitleHandoff = compositionLocalOf<RouteTitleHandoff?> { null }
 
 @Composable
-internal fun Modifier.relocatingDetailTitle(): Modifier {
+internal fun Modifier.relocatingDetailTitle(maxLines: Int = Int.MAX_VALUE): Modifier {
     val handoff = LocalRouteTitleHandoff.current ?: return this
-    return onGloballyPositioned { handoff.target.bounds = it.titleBoundsInWindow() }
+    return onGloballyPositioned {
+        handoff.target.maxLines = maxLines
+        handoff.target.bounds = it.titleBoundsInWindow()
+    }
         .drawWithContent { if (!handoff.titleInFlight) drawContent() }
 }
 
@@ -66,12 +71,12 @@ internal fun ModRowPresentation(
             content(Modifier.revealingRouteFromRow(p, origin?.bounds))
         }
         if (titleInFlight && origin != null && sourceTitle != null)
-            MovingRowTitle(origin.title, sourceTitle, target, p)
+            MovingRowTitle(origin.title, sourceTitle, origin.titleMaxLines, target, p)
     }
 }
 
 @Composable
-private fun MovingRowTitle(title: String, source: Rect, target: RouteTitleTarget, progress: Float) {
+private fun MovingRowTitle(title: String, source: Rect, sourceMaxLines: Int, target: RouteTitleTarget, progress: Float) {
     val measurer = rememberTextMeasurer()
     val textStyle = MiuixTheme.textStyles.main
     val textColor = AppPalette.text()
@@ -82,9 +87,11 @@ private fun MovingRowTitle(title: String, source: Rect, target: RouteTitleTarget
         .drawWithCache {
             val end = target.bounds
             val sourceText = measurer.measure(title, style = textStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                maxLines = sourceMaxLines, overflow = if (sourceMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
                 constraints = Constraints(maxWidth = ceil(source.width).toInt().coerceAtLeast(1)))
             val targetText = end?.let {
                 measurer.measure(title, style = textStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                    maxLines = target.maxLines, overflow = TextOverflow.Ellipsis,
                     constraints = Constraints(maxWidth = ceil(it.width).toInt().coerceAtLeast(1)))
             }
             val position = lerp(source.topLeft, end?.topLeft ?: source.topLeft, progress) - canvasInWindow

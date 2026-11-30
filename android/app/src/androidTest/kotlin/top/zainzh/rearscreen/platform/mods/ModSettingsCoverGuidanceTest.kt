@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,14 +44,24 @@ class ModSettingsCoverGuidanceTest {
         ModPackageStore.install(app, archive,
             ModInstallDecision(pkg.authorFingerprint, pkg.requiredCapabilities.map { it.name }.toSet()))
         try {
-            ActivityScenario.launch(ModSettingsActivity::class.java).use {
+            ActivityScenario.launch(ModSettingsActivity::class.java).use { scenario ->
+                lateinit var title: String
+                lateinit var message: String
+                lateinit var confirm: String
+                lateinit var cancel: String
+                scenario.onActivity { activity ->
+                    title = activity.getString(R.string.mod_detail_uninstall_title)
+                    message = activity.getString(R.string.mod_detail_uninstall_message, pkg.name)
+                    confirm = activity.getString(R.string.mod_detail_uninstall_confirm)
+                    cancel = activity.getString(R.string.mod_review_cancel)
+                }
                 openDetail(pkg.id)
                 compose.onNodeWithTag("mod_detail_scroll").performScrollToNode(hasTestTag("mod_uninstall"))
                 compose.onNodeWithTag("mod_uninstall").performScrollTo().assertIsDisplayed().performClick()
-                compose.onNodeWithText("卸载 Mod？").assertIsDisplayed()
-                compose.onNodeWithText("此操作不能撤销", substring = true).assertIsDisplayed()
-                compose.onNodeWithText("卸载并删除数据").assertIsDisplayed()
-                compose.onNodeWithText("取消").assertIsDisplayed()
+                compose.onNodeWithText(title).assertIsDisplayed()
+                compose.onNodeWithText(message).assertIsDisplayed()
+                compose.onNodeWithText(confirm).assertIsDisplayed()
+                compose.onNodeWithText(cancel).assertIsDisplayed()
                 val screen = requireNotNull(instrument.uiAutomation.takeScreenshot())
                 val image = Bitmap.createScaledBitmap(screen, 460, screen.height * 460 / screen.width, true)
                 val buffer = ByteArrayOutputStream()
@@ -63,8 +74,8 @@ class ModSettingsCoverGuidanceTest {
                     if (image !== screen) image.recycle()
                     screen.recycle()
                 }
-                compose.onNodeWithText("取消").performClick()
-                compose.onNodeWithText("卸载 Mod？").assertDoesNotExist()
+                compose.onNodeWithText(cancel).performClick()
+                compose.onNodeWithText(title).assertDoesNotExist()
                 assertTrue(ModPackageStore.installed(app, pkg.id) != null)
             }
         } finally {
@@ -152,6 +163,7 @@ class ModSettingsCoverGuidanceTest {
 
     private fun openDetail(id: String) {
         val entry = "mod_detail_entry_$id"
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("mod_management_scroll").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("mod_management_scroll").performScrollToNode(hasTestTag(entry))
         compose.onNodeWithTag(entry).performScrollTo().performClick()
     }
