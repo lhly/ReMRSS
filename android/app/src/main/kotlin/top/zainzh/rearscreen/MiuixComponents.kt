@@ -2,6 +2,7 @@ package top.zainzh.rearscreen
 
 import android.os.Bundle
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.*
@@ -197,7 +198,7 @@ class MiuixDialogUi(private val activity: ComponentActivity) {
                             Modifier.fillMaxWidth().testTag("modal_action_1"), minHeight = 48.dp)
                     }
                     guidance.selected != null -> {
-                        AppCard {
+                        Column(Modifier.fillMaxWidth().selectableGroup()) {
                             guidance.labels.forEachIndexed { index, label ->
                                 if (index > 0) AppDivider()
                                 val selected = guidance.selected == index

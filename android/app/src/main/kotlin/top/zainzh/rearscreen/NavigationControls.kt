@@ -18,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -99,13 +98,9 @@ internal class NavigationPress(private val canBegin: () -> Boolean = { true }) {
     }
 }
 
-/** Decorative affordances live inside captured cards, so never sample their own layer. */
+/** A row owns the action; its arrow is only a linear visual cue, not another surface. */
 @Composable internal fun AppNavigationChevron(modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
-    val base = if (dark) Color.White.copy(alpha = .09f) else AppPalette.background().copy(alpha = .8f)
-    Box(modifier.size(28.dp).background(Brush.linearGradient(listOf(base, base.copy(alpha = if (dark) .03f else .3f))), CircleShape)
-        .border(.5.dp, if (dark) Color.White.copy(alpha = .1f) else Color.White.copy(alpha = .9f), CircleShape)
-        .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(modifier.size(28.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_navigation_forward), null, Modifier.size(16.dp), tint = AppPalette.secondary())
     }
 }

@@ -269,6 +269,48 @@ class SharedInteractionMotionComposeTest {
     }
 
     @Test
+    fun flatGuideChoicesKeepSelectionAndCancelWithoutCommit() {
+        val oldNight = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand("cmd uimode night")
+        ).bufferedReader().use { it.readText().trim().substringAfterLast(' ') }
+        val calls = AtomicInteger(0)
+        val selected = AtomicInteger(-1)
+        try {
+            runDeviceShell("cmd uimode night no")
+            compose.waitUntil(10_000) {
+                compose.activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO
+            }
+            val dialog = modal()
+            fun open() {
+                compose.runOnIdle {
+                    dialog.showGuideChoices("Notification action", "Choose what happens when you tap a notification.",
+                        arrayOf("Open app on main screen", "Open on the rear display", "Dismiss reminder"),
+                        Array(3) { index -> Runnable { selected.set(index); calls.incrementAndGet() } }, 0)
+                }
+                waitForTag("setting_guide_sheet")
+                val first = compose.onNodeWithTag("modal_action_0").performScrollTo().assertIsDisplayed()
+                val second = compose.onNodeWithTag("modal_action_1").performScrollTo().assertIsDisplayed()
+                first.assertIsSelected()
+                second.assertIsNotSelected()
+                val minHeight = 48 * compose.activity.resources.displayMetrics.density
+                assertTrue(first.fetchSemanticsNode().boundsInRoot.height >= minHeight)
+                assertTrue(second.fetchSemanticsNode().boundsInRoot.height >= minHeight)
+            }
+            open()
+            captureWindowPng("flat_guide_choices_light")
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(5_000) { !dialog.isVisible() }
+            assertEquals(0, calls.get())
+            open()
+            compose.onNodeWithTag("modal_action_1").performScrollTo().performTouchInput { click(center) }
+            compose.waitUntil(5_000) { !dialog.isVisible() && calls.get() == 1 }
+            assertEquals(1, selected.get())
+        } finally {
+            runDeviceShell("cmd uimode night $oldNight")
+        }
+    }
+
+    @Test
     fun numberDialogKeepsDraftAndErrorUntilDismissFinishes() {
         val dialog = modal()
         val saved = AtomicInteger(-1)
