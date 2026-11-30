@@ -1,6 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="rear_density_help">畫面正常時可保留標準版面。開啟適配後，可單獨調整該應用程式的版面大小。</string>
     <string name="rear_density_bulk_summary">作用於全部 %1$d 個應用程式，不受搜尋或篩選影響</string>
     <string name="rear_density_bulk_running">正在更新 %1$d 個應用程式…</string>
     <string name="rear_density_bulk_enable">全部開啟</string>

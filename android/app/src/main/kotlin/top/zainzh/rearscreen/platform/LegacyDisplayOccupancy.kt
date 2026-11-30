@@ -826,18 +826,6 @@ internal object LegacyDisplayOccupancy {
         ControlledPhysicalProjectionIdentity(task, pkg, base, display, identity, generation)
     }
 
-    /** Validates a delayed controlled Keeper start against the still-committed exact owner record. */
-    @JvmStatic fun isCurrentPhysicalProjectionRecord(context: Context, packageTask: String,
-            displayId: Int, expectedIdentity: String, generation: Long): Boolean {
-        return synchronized(lock) {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val storedIdentity = prefs.getString(DISPLAY_IDENTITY, null) ?: return@synchronized false
-            isCurrentPhysicalProjectionSnapshot(packageTask, displayId, expectedIdentity, generation,
-                prefs.getInt(TASK, -1), prefs.getString(PACKAGE, null), prefs.getInt(DISPLAY, -1),
-                storedIdentity, prefs.getLong(GENERATION, 0L), prefs.getBoolean(KEEPER_START_PENDING, false))
-        }
-    }
-
     internal fun isCurrentPhysicalProjectionSnapshot(packageTask: String, displayId: Int, expectedIdentity: String,
             expectedGeneration: Long, actualTaskId: Int, actualPackage: String?, actualDisplayId: Int,
             actualIdentity: String?, actualGeneration: Long, keeperStartPending: Boolean): Boolean {

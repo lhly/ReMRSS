@@ -6,7 +6,6 @@
     <string name="registered_actions_working">正在儲存…</string>
     <string name="registered_actions_empty">尚未加入快速操作</string>
     <string name="registered_actions_picker_title">選擇捷徑提供者</string>
-    <string name="registered_actions_provider_cancel">取消</string>
     <string name="registered_actions_no_provider">系統沒有可用的捷徑提供者</string>
     <string name="registered_actions_provider_limit">捷徑提供者過多，暫時無法顯示</string>
     <string name="registered_actions_no_app_picker">系統應用程式選擇器不可用</string>

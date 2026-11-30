@@ -25,7 +25,6 @@ final class NativeStrings {
             case "license_load_failed": id = R.string.ui_license_load_failed; break;
             case "about": id = R.string.ui_about; break;
             case "access_granted": id = R.string.ui_access_granted; break;
-            case "access_pending": id = R.string.ui_access_pending; break;
             case "always_help": id = R.string.ui_always_help; break;
             case "always_wake_up": id = R.string.ui_always_wake_up; break;
             case "apply": id = R.string.ui_apply; break;
@@ -41,9 +40,7 @@ final class NativeStrings {
             case "notification_click_open_rear": id = R.string.ui_notification_click_open_rear; break;
             case "notification_click_open_rear_idle": id = R.string.ui_notification_click_open_rear_idle; break;
             case "notification_locked_home": id = R.string.ui_notification_locked_home; break;
-            case "notification_locked_home_summary": id = R.string.ui_notification_locked_home_summary; break;
             case "notification_locked_home_warning": id = R.string.ui_notification_locked_home_warning; break;
-            case "notification_locked_home_empty": id = R.string.ui_notification_locked_home_empty; break;
             case "notification_click_dismiss": id = R.string.ui_notification_click_dismiss; break;
             case "minutes_value": id = R.string.ui_minutes_value; break;
             case "unit_seconds": id = R.string.ui_unit_seconds; break;
@@ -54,7 +51,6 @@ final class NativeStrings {
             case "charging_always_on": id = R.string.ui_charging_always_on; break;
             case "charging_animation": id = R.string.ui_charging_animation; break;
             case "charging_help": id = R.string.ui_charging_help; break;
-            case "charging_section": id = R.string.ui_charging_section; break;
             case "check_shizuku": id = R.string.ui_check_shizuku; break;
             case "confirm": id = R.string.ui_confirm; break;
             case "connection_binding": id = R.string.ui_connection_binding; break;
@@ -64,9 +60,7 @@ final class NativeStrings {
             case "connection_ready": id = R.string.ui_connection_ready; break;
             case "copied": id = R.string.ui_copied; break;
             case "dark_notification_help": id = R.string.ui_dark_notification_help; break;
-            case "deselect_all": id = R.string.ui_deselect_all; break;
             case "diagnostics": id = R.string.ui_diagnostics; break;
-            case "display_wake": id = R.string.ui_display_wake; break;
             case "dnd_help": id = R.string.ui_dnd_help; break;
             case "dpi_caption": id = R.string.ui_dpi_caption; break;
             case "dpi_help": id = R.string.ui_dpi_help; break;
@@ -77,7 +71,6 @@ final class NativeStrings {
             case "dpi_set_success": id = R.string.ui_dpi_set_success; break;
             case "dpi_settings": id = R.string.ui_dpi_settings; break;
             case "duration_help": id = R.string.ui_duration_help; break;
-            case "duration_range": id = R.string.ui_duration_range; break;
             case "follow_system_dnd": id = R.string.ui_follow_system_dnd; break;
             case "go_to_settings": id = R.string.ui_go_to_settings; break;
             case "grant_permission": id = R.string.ui_grant_permission; break;
@@ -90,15 +83,11 @@ final class NativeStrings {
             case "loading_apps": id = R.string.ui_loading_apps; break;
             case "no_apps_found": id = R.string.ui_no_apps_found; break;
             case "notification_access": id = R.string.ui_notification_access; break;
-            case "notification_access_help": id = R.string.ui_notification_access_help; break;
             case "notification_apps": id = R.string.ui_notification_apps; break;
             case "notification_dark_mode": id = R.string.ui_notification_dark_mode; break;
-            case "notification_help": id = R.string.ui_notification_help; break;
             case "notification_permission": id = R.string.ui_notification_permission; break;
-            case "notification_permission_help": id = R.string.ui_notification_permission_help; break;
             case "notification_rules": id = R.string.ui_notification_rules; break;
             case "notification_service": id = R.string.ui_notification_service; break;
-            case "notifications_subtitle": id = R.string.ui_notifications_subtitle; break;
             case "notifications_title": id = R.string.ui_notifications_title; break;
             case "only_when_locked": id = R.string.ui_only_when_locked; break;
             case "open_failed": id = R.string.ui_open_failed; break;
@@ -108,7 +97,6 @@ final class NativeStrings {
             case "privacy_section": id = R.string.ui_privacy_section; break;
             case "proximity_help": id = R.string.ui_proximity_help; break;
             case "proximity_sensor": id = R.string.ui_proximity_sensor; break;
-            case "quick_tiles": id = R.string.ui_quick_tiles; break;
             case "refresh": id = R.string.ui_refresh; break;
             case "reset_dpi": id = R.string.ui_reset_dpi; break;
             case "restart_app": id = R.string.ui_restart_app; break;
@@ -119,7 +107,6 @@ final class NativeStrings {
             case "screen_title": id = R.string.ui_screen_title; break;
             case "search_apps": id = R.string.ui_search_apps; break;
             case "seconds_value": id = R.string.ui_seconds_value; break;
-            case "select_all": id = R.string.ui_select_all; break;
             case "selected_count": id = R.string.ui_selected_count; break;
             case "shizuku_not_running": id = R.string.ui_shizuku_not_running; break;
             case "shizuku_permission_denied": id = R.string.ui_shizuku_permission_denied; break;
@@ -128,7 +115,6 @@ final class NativeStrings {
             case "toast_rotation_failed": id = R.string.ui_toast_rotation_failed; break;
             case "tutorial": id = R.string.ui_tutorial; break;
             case "upside_help": id = R.string.ui_upside_help; break;
-            case "uri_copy": id = R.string.ui_uri_copy; break;
             case "uri_help": id = R.string.ui_uri_help; break;
             case "uri_title": id = R.string.ui_uri_title; break;
             case "uri_conflict_title": id = R.string.ui_uri_conflict_title; break;
@@ -141,13 +127,9 @@ final class NativeStrings {
             case "nav_modules": id = R.string.ui_nav_modules; break;
             case "nav_settings": id = R.string.ui_nav_settings; break;
             case "nav_cast": id = R.string.ui_nav_cast; break;
-            case "nav_cast_help": id = R.string.ui_nav_cast_help; break;
             case "nav_wake": id = R.string.ui_nav_wake; break;
-            case "nav_wake_help": id = R.string.ui_nav_wake_help; break;
             case "nav_charging": id = R.string.ui_nav_charging; break;
-            case "nav_charging_help": id = R.string.ui_nav_charging_help; break;
             case "nav_screenshots": id = R.string.ui_nav_screenshots; break;
-            case "nav_screenshots_help": id = R.string.ui_nav_screenshots_help; break;
             case "nav_cast_virtual": id = R.string.ui_nav_cast_virtual; break;
             case "nav_cast_direct": id = R.string.ui_nav_cast_direct; break;
             case "nav_wake_state": id = R.string.ui_nav_wake_state; break;
@@ -158,7 +140,6 @@ final class NativeStrings {
             case "nav_charging_state": id = R.string.ui_nav_charging_state; break;
             case "status_on": id = R.string.ui_status_on; break;
             case "status_off": id = R.string.ui_status_off; break;
-            case "apps_summary": id = R.string.ui_apps_summary; break;
             case "privilege_source": id = R.string.privilege_source; break;
             case "privilege_source_value": id = R.string.privilege_source_value; break;
             case "privilege_source_help": id = R.string.privilege_source_help; break;

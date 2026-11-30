@@ -2,7 +2,6 @@
     <string name="app_alphabet_index">App index</string>
     <string name="app_alphabet_jump">Jump to %1$s</string>
     <string name="app_catalog_all">All</string>
-    <string name="app_catalog_selected">Selected</string>
     <string name="app_catalog_enabled">Enabled</string>
     <string name="app_catalog_disabled">Disabled</string>
     <string name="app_catalog_choose_main_target">Choose an app on the main screen</string>

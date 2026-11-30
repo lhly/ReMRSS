@@ -67,7 +67,6 @@
     <string name="ai_rear_virtual_required">請先在「投放與顯示」開啟虛擬投放。</string>
     <string name="ai_rear_disarm">停用快捷啟動</string>
     <string name="ai_rear_bound_count">已選 %1$d / %2$d</string>
-    <string name="ai_rear_tap_to_edit">點任何一格即可管理所有捷徑。</string>
     <string name="ai_rear_appearance">背景圖片</string>
     <string name="ai_rear_backed_up">原桌布已備份</string>
     <string name="ai_rear_restoring">正在還原原始桌布…</string>

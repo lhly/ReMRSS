@@ -1,6 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="rear_density_help">画面正常时可保留标准布局。开启适配后，可单独调节这个应用的布局大小。</string>
     <string name="rear_density_bulk_summary">作用于全部 %1$d 个应用，不受搜索或筛选影响</string>
     <string name="rear_density_bulk_running">正在更新 %1$d 个应用…</string>
     <string name="rear_density_bulk_enable">全部打开</string>

@@ -2,7 +2,6 @@
     <string name="app_alphabet_index">应用字母索引</string>
     <string name="app_alphabet_jump">跳转到 %1$s</string>
     <string name="app_catalog_all">全部</string>
-    <string name="app_catalog_selected">已选</string>
     <string name="app_catalog_enabled">已启用</string>
     <string name="app_catalog_disabled">未启用</string>
     <string name="app_catalog_choose_main_target">选择主屏应用</string>

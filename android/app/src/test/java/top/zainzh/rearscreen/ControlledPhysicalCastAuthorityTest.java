@@ -156,8 +156,6 @@ public class ControlledPhysicalCastAuthorityTest {
         String b = "{\"task\":82,\"base\":\"writer.pkg\",\"baseComponent\":\"writer.pkg/.Main\",\"topComponent\":\"writer.pkg/.Main\",\"visible\":true,\"requested\":true,\"sleeping\":false}";
         String prefix = "{\"status\":\"ok\",\"display\":4,\"power\":2,\"powerBefore\":2,\"powerAfter\":2,\"source\":\"activity_task\",\"tasks\":[";
         org.json.JSONObject ready = new org.json.JSONObject(prefix + a + "," + b + "]}");
-        assertTrue(ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
-                ready, 81, "reader.pkg", "reader.pkg/.Main", 82, "writer.pkg", "writer.pkg/.Main", 4));
         assertEquals("ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 ready, 81, "reader.pkg", "reader.pkg/.Main", 82, "writer.pkg", "writer.pkg/.Main", 4));
         org.json.JSONObject bStillStarting = new org.json.JSONObject(prefix + a + "," + b
@@ -173,44 +171,42 @@ public class ControlledPhysicalCastAuthorityTest {
                         oldStillRequested, 81, "reader.pkg", "reader.pkg/.Main", 82,
                         "writer.pkg", "writer.pkg/.Main", 4));
         org.json.JSONObject duplicate = new org.json.JSONObject(prefix + a + "," + a + "," + b + "]}");
-        assertFalse(ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 duplicate, 81, "reader.pkg", "reader.pkg/.Main", 82, "writer.pkg", "writer.pkg/.Main", 4));
         org.json.JSONObject extraUnknownRoot = new org.json.JSONObject(prefix + a + "," + b
                 + ",{\"task\":99,\"base\":\"unrelated\"}]}");
-        assertFalse(ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 extraUnknownRoot, 81, "reader.pkg", "reader.pkg/.Main", 82, "writer.pkg", "writer.pkg/.Main", 4));
         org.json.JSONObject unknownA = new org.json.JSONObject(prefix + a.replace("\"baseComponent\":\"reader.pkg/.Main\"", "\"baseComponent\":null") + "," + b + "]}");
-        assertFalse(ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 unknownA, 81, "reader.pkg", "reader.pkg/.Main", 82, "writer.pkg", "writer.pkg/.Main", 4));
         org.json.JSONObject missingA = new org.json.JSONObject(prefix + b + "]}");
-        assertFalse(ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 missingA, 81, "reader.pkg", "reader.pkg/.Main", 82, "writer.pkg", "writer.pkg/.Main", 4));
         String actualReader = RearDisplayCastOccupancyReader.fromTaskInfos(Arrays.asList(
                 info(81, 4, "reader.pkg", false, false, false),
                 info(82, 4, "writer.pkg", true, true, false)), 4, Display.STATE_ON).toJson();
         org.json.JSONObject readerSnapshot = new org.json.JSONObject(actualReader);
         assertFalse("rear TaskManager snapshots have no global focusedTask", readerSnapshot.has("focusedTask"));
-        assertTrue(actualReader, ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertEquals(actualReader, "ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 readerSnapshot, 81, "reader.pkg", "reader.pkg/reader.pkg.Main", 82, "writer.pkg", "writer.pkg/writer.pkg.Main", 4));
         org.json.JSONObject aStillVisible = new org.json.JSONObject(RearDisplayCastOccupancyReader.fromTaskInfos(Arrays.asList(
                 info(81, 4, "reader.pkg", true, false, false),
                 info(82, 4, "writer.pkg", true, true, false)), 4, Display.STATE_ON).toJson());
-        assertFalse("B presentation does not prove A has stopped displaying",
-                ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("B presentation does not prove A has stopped displaying", "ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                         aStillVisible, 81, "reader.pkg", "reader.pkg/reader.pkg.Main", 82,
                         "writer.pkg", "writer.pkg/writer.pkg.Main", 4));
         org.json.JSONObject aStillRequested = new org.json.JSONObject(RearDisplayCastOccupancyReader.fromTaskInfos(Arrays.asList(
                 info(81, 4, "reader.pkg", false, true, false),
                 info(82, 4, "writer.pkg", true, true, false)), 4, Display.STATE_ON).toJson());
-        assertFalse("B readiness requires A request to be withdrawn too",
-                ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("B readiness requires A request to be withdrawn too", "ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                         aStillRequested, 81, "reader.pkg", "reader.pkg/reader.pkg.Main", 82,
                         "writer.pkg", "writer.pkg/writer.pkg.Main", 4));
         org.json.JSONObject readerWithThirdTask = new org.json.JSONObject(
                 RearDisplayCastOccupancyReader.fromTaskInfos(Arrays.asList(
                         info(81, 4, "reader.pkg", false, false, false), info(82, 4, "writer.pkg", true, true, false),
                         info(99, 4, "other.pkg", true, true, false)), 4, Display.STATE_ON).toJson());
-        assertFalse(ControlledPhysicalCastOperations.replacementCandidateReadySnapshot(
+        assertNotEquals("ready", ControlledPhysicalCastOperations.replacementCandidateReadinessReason(
                 readerWithThirdTask, 81, "reader.pkg", "reader.pkg/reader.pkg.Main", 82,
                 "writer.pkg", "writer.pkg/writer.pkg.Main", 4));
     }

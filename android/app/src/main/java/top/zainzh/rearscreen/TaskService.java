@@ -2871,12 +2871,6 @@ public class TaskService extends ITaskService.Stub {
         return true;
     }
 
-    static boolean safeControlledStartSnapshot(RearDisplayCastOccupancy.Snapshot snapshot,
-            int expectedHostTaskId, String expectedHostComponent) {
-        return controlledStartSnapshotRejectStage(snapshot, expectedHostTaskId, expectedHostComponent)
-                == ControlledStartSnapshotStage.READY;
-    }
-
     enum ControlledStartSnapshotStage {
         READY, SNAPSHOT_UNKNOWN, POWER_NOT_STABLE_ON, HOST_MISSING, HOST_DUPLICATE, OEM_DUPLICATE,
         HOST_COMPONENT_MISMATCH, HOST_FLAGS_MISMATCH, OEM_COMPONENT_MISMATCH,
@@ -3104,20 +3098,6 @@ public class TaskService extends ITaskService.Stub {
                         rearState, SceneTaskSnapshotReader::read, currentGate));
         CompatibilityDiagnostics.record("scene_task_present", result.diagnostic());
         return result.toJson();
-    }
-
-    /** Returns only a single task created by this launch attempt; never guesses among existing/user tasks. */
-    public static int uniqueFreshSceneTaskId(java.util.Map<Integer, Integer> before,
-            java.util.Map<Integer, Integer> observed, int expectedDisplayId) {
-        int candidate = -1;
-        for (java.util.Map.Entry<Integer, Integer> entry : observed.entrySet()) {
-            int task = entry.getKey();
-            if (before.containsKey(task)) continue;
-            if (candidate >= 0) return -1;
-            candidate = task;
-            if (entry.getValue() != expectedDisplayId) return -1;
-        }
-        return candidate;
     }
 
     @Override

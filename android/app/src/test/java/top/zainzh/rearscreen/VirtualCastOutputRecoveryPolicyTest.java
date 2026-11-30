@@ -267,7 +267,6 @@ public final class VirtualCastOutputRecoveryPolicyTest {
             assertEquals(VirtualCastOutputRecoveryPolicy.SurfaceUpdate.LOST_TEMPORARILY,
                     VirtualCastOutputRecoveryPolicy.surfaceUpdate(false, false, false, true));
             assertTrue(VirtualCastOutputRecoveryPolicy.waitForDisplayResume(true, false, Display.STATE_ON));
-            assertFalse(VirtualCastOutputRecoveryPolicy.failHostReconnectTimeout(true, false, Display.STATE_ON));
             // Backend Surface loss does not expire; its real owner lease and explicit close remain authoritative.
             assertFalse(VirtualCastOutputRecoveryPolicy.expireViewportChange(false, 0L, 60_000L));
         }
@@ -283,12 +282,10 @@ public final class VirtualCastOutputRecoveryPolicyTest {
         assertTrue(VirtualCastOutputRecoveryPolicy.waitForDisplayResume(false, true, Display.STATE_DOZE));
         assertTrue(VirtualCastOutputRecoveryPolicy.waitForDisplayResume(false, true, Display.STATE_DOZE_SUSPEND));
         assertFalse(VirtualCastOutputRecoveryPolicy.waitForDisplayResume(false, true, Display.STATE_UNKNOWN));
-        assertFalse(VirtualCastOutputRecoveryPolicy.failHostReconnectTimeout(false, true, Display.STATE_DOZE_SUSPEND));
     }
 
     @Test public void awakeReconnectAndViewportFailuresRemainBounded() {
         assertFalse(VirtualCastOutputRecoveryPolicy.waitForDisplayResume(false, true, Display.STATE_ON));
-        assertTrue(VirtualCastOutputRecoveryPolicy.failHostReconnectTimeout(false, true, Display.STATE_ON));
         assertFalse(VirtualCastOutputRecoveryPolicy.expireViewportChange(true, 5000L, 4999L));
         assertTrue(VirtualCastOutputRecoveryPolicy.expireViewportChange(true, 5000L, 5000L));
         assertFalse(VirtualCastOutputRecoveryPolicy.expireViewportChange(false, 5000L, 9000L));
@@ -303,7 +300,7 @@ public final class VirtualCastOutputRecoveryPolicyTest {
                 VirtualCastOutputRecoveryPolicy.surfaceUpdate(false, false, true, false));
     }
 
-    @Test public void displayResumeFocusesOnlyTheSameOwnedHostOverKnownLauncher() {
+    @Test public void displayResumeRequiresActiveSessionAndActualOnEdge() {
         assertTrue(VirtualCastOutputRecoveryPolicy.isRearDisplayResumeEdge(true, false,
                 Display.STATE_DOZE, Display.STATE_ON));
         assertFalse(VirtualCastOutputRecoveryPolicy.isRearDisplayResumeEdge(true, false,
@@ -312,16 +309,6 @@ public final class VirtualCastOutputRecoveryPolicyTest {
                 Display.STATE_OFF, Display.STATE_ON));
         assertFalse(VirtualCastOutputRecoveryPolicy.isRearDisplayResumeEdge(true, true,
                 Display.STATE_OFF, Display.STATE_ON));
-        assertTrue(VirtualCastOutputRecoveryPolicy.mayFocusExistingHost(true,
-                "com.xiaomi.subscreencenter:42", 57, "top.zainzh.rearscreen"));
-        assertFalse(VirtualCastOutputRecoveryPolicy.mayFocusExistingHost(true, null, 57, "top.zainzh.rearscreen"));
-        assertFalse(VirtualCastOutputRecoveryPolicy.mayFocusExistingHost(true, "", 57, "top.zainzh.rearscreen"));
-        assertFalse(VirtualCastOutputRecoveryPolicy.mayFocusExistingHost(false,
-                "com.xiaomi.subscreencenter:42", 57, "top.zainzh.rearscreen"));
-        assertFalse(VirtualCastOutputRecoveryPolicy.mayFocusExistingHost(true,
-                "com.other.app:88", 57, "top.zainzh.rearscreen"));
-        assertFalse(VirtualCastOutputRecoveryPolicy.mayFocusExistingHost(true,
-                "top.zainzh.rearscreen:57", 57, "top.zainzh.rearscreen"));
     }
 
     @Test public void rearPowerCyclePausesAndReattachesExistingSurfaceWithoutSurfaceLoss() {

@@ -178,9 +178,6 @@ class RearCapabilityCore private constructor(context: Context) {
     internal fun awaitSceneCapabilitiesForActivation(owner: SessionOwner): CapabilitySnapshot =
         sceneGateway.awaitCapabilitiesForActivation(owner)
 
-    internal fun snapshotModData(owner: SessionOwner, fields: Set<DataField>): DataSnapshot =
-        modData.snapshot(owner, fields)
-
     internal fun updateSdkDataConsent(owner: SessionOwner, requested: Set<DataField>, allowed: Set<DataField>) =
         modData.updateSdkDataConsent(owner, requested, allowed)
 
@@ -201,8 +198,6 @@ class RearCapabilityCore private constructor(context: Context) {
         intervalMs: Long = 5_000L,
         callback: (DataSnapshot) -> Unit
     ): ModDataObserveResult = modData.observe(owner, fields, intervalMs, callback)
-
-    internal fun closeModDataSessions(owner: SessionOwner) = modData.revoke(owner)
 
     /** Package/grant/trust transitions use this to clear all visible Mod data immediately. */
     internal fun closeModDataSessionsForMod(modId: String) {

@@ -64,46 +64,57 @@ public class ControlledCastStandbyGateTest {
                 new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen", "top.zainzh.rearscreen",
                         host, host, true, true, false),
                 task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER, false, false, false));
-        assertTrue(TaskService.safeControlledStartSnapshot(exact, 20, host));
+        assertEquals(TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(exact, 20, host));
         RearDisplayCastOccupancy.Snapshot visibleButUnrequestedOem = snapshot(Display.STATE_ON,
                 new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen", "top.zainzh.rearscreen",
                         host, host, true, true, false),
                 task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER,
                         true, false, false));
-        assertTrue("only the OEM visibility bit may differ after the verified host launch",
-                TaskService.safeControlledStartSnapshot(visibleButUnrequestedOem, 20, host));
-        assertFalse(TaskService.safeControlledStartSnapshot(exact, 21, host));
-        assertFalse(TaskService.safeControlledStartSnapshot(snapshot(Display.STATE_ON,
+        assertEquals("only the OEM visibility bit may differ after the verified host launch",
+                TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(visibleButUnrequestedOem, 20, host));
+        assertNotEquals(TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(exact, 21, host));
+        assertNotEquals(TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(snapshot(Display.STATE_ON,
                 new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen", "top.zainzh.rearscreen",
                         host, "top.zainzh.rearscreen/.Other", true, true, false)), 20, host));
-        assertFalse(TaskService.safeControlledStartSnapshot(snapshot(Display.STATE_ON,
+        assertNotEquals(TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(snapshot(Display.STATE_ON,
                 new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen", "top.zainzh.rearscreen",
                         host, host, true, true, false),
                 task("third.party", "third.party", "third.party/.MainActivity",
                         "third.party/.MainActivity", false, false, false)), 20, host));
-        assertFalse("unknown OEM visibility is not proof of safe coexistence", TaskService.safeControlledStartSnapshot(
+        assertNotEquals("unknown OEM visibility is not proof of safe coexistence",
+                TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(
                 snapshot(Display.STATE_ON, new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen",
                         "top.zainzh.rearscreen", host, host, true, true, false),
                         task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER,
                                 null, false, false)), 20, host));
-        assertFalse("requested OEM launcher remains occupied", TaskService.safeControlledStartSnapshot(
+        assertNotEquals("requested OEM launcher remains occupied", TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(
                 snapshot(Display.STATE_ON, new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen",
                         "top.zainzh.rearscreen", host, host, true, true, false),
                         task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER,
                                 true, true, false)), 20, host));
-        assertFalse("sleeping OEM launcher remains occupied", TaskService.safeControlledStartSnapshot(
+        assertNotEquals("sleeping OEM launcher remains occupied", TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(
                 snapshot(Display.STATE_ON, new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen",
                         "top.zainzh.rearscreen", host, host, true, true, false),
                         task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER,
                                 true, false, true)), 20, host));
-        assertFalse("duplicate OEM launcher rows are ambiguous", TaskService.safeControlledStartSnapshot(
+        assertNotEquals("duplicate OEM launcher rows are ambiguous", TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(
                 snapshot(Display.STATE_ON, new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen",
                         "top.zainzh.rearscreen", host, host, true, true, false),
                         task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER,
                                 false, false, false),
                         task("com.xiaomi.subscreencenter", "com.xiaomi.subscreencenter", LAUNCHER, LAUNCHER,
                                 true, false, false)), 20, host));
-        assertFalse("duplicate host rows remain ambiguous", TaskService.safeControlledStartSnapshot(
+        assertNotEquals("duplicate host rows remain ambiguous", TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(
                 snapshot(Display.STATE_ON, new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen",
                         "top.zainzh.rearscreen", host, host, true, true, false),
                         new RearDisplayCastOccupancy.Task(20, "top.zainzh.rearscreen", "top.zainzh.rearscreen",
@@ -206,8 +217,8 @@ public class ControlledCastStandbyGateTest {
         assertEquals(TaskService.PhysicalReplacementStartSnapshotStage.SNAPSHOT_UNKNOWN,
                 TaskService.physicalReplacementStartSnapshotRejectStage(snapshot(Display.STATE_ON, hostRow, aRow),
                         20, host, 8, 41, "com.example.player", aBase));
-        assertFalse("txn72 remains host + optional OEM only",
-                TaskService.safeControlledStartSnapshot(snapshot(Display.STATE_ON, hostRow, aRow), 20, host));
+        assertNotEquals("txn72 remains host + optional OEM only", TaskService.ControlledStartSnapshotStage.READY,
+                TaskService.controlledStartSnapshotRejectStage(snapshot(Display.STATE_ON, hostRow, aRow), 20, host));
     }
 
     @Test public void controlledStartDiagnosticReportsOnlySanitizedTypedRowFacts() {
@@ -230,9 +241,6 @@ public class ControlledCastStandbyGateTest {
         TaskService.ControlledStartSnapshotStage actual =
                 TaskService.controlledStartSnapshotRejectStage(snapshot, host, component);
         assertEquals(expected, actual);
-        assertEquals("diagnostic stage must remain equivalent to the original admission boolean",
-                expected == TaskService.ControlledStartSnapshotStage.READY,
-                TaskService.safeControlledStartSnapshot(snapshot, host, component));
     }
 
     private static RearDisplayCastOccupancy.Task task(String base, String top, String component,

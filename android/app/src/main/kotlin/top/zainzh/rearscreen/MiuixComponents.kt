@@ -129,7 +129,6 @@ class MiuixDialogUi(private val activity: ComponentActivity) {
     }
 
     fun restoreDraft(value: String) { draft = value }
-    fun updateMessage(title: String, message: String) { model?.takeIf { it.title == title }?.let { model = it.copy(message = message) } }
     fun saveState(bundle: Bundle) {
         if (showing && model?.number == true) { bundle.putString("native_number_kind", kind); bundle.putString("native_number_draft", draft) }
     }

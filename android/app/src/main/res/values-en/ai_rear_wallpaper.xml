@@ -69,7 +69,6 @@
     <string name="ai_rear_virtual_required">Turn on virtual casting in Casting and display first.</string>
     <string name="ai_rear_disarm">Disable shortcuts</string>
     <string name="ai_rear_bound_count">%1$d of %2$d apps</string>
-    <string name="ai_rear_tap_to_edit">Tap any tile to manage all shortcuts.</string>
     <string name="ai_rear_appearance">Background image</string>
     <string name="ai_rear_backed_up">Original wallpaper backed up</string>
     <string name="ai_rear_restoring">Restoring original wallpaper…</string>

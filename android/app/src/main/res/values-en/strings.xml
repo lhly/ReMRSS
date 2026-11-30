@@ -17,7 +17,6 @@
     <string name="data_consent_footer">Choose either or both. Consent is saved for this app and signer; this app can reopen the consent screen to change or revoke categories.</string>
     <string name="data_consent_allow">Save choices</string>
     <string name="zip_mods_title">ZIP Mods</string>
-    <string name="zip_mods_summary">Install, trust, and manage platform Mods separately from legacy experiments.</string>
     <string name="tile_label">Switch to Rear Screen</string>
     <string name="tile_screenshot_label">Rear Screen Screenshot</string>
     <string name="tile_record_label">Rear Screen Record</string>
@@ -29,7 +28,6 @@
     <string name="toast_not_on_rear">Not on rear screen</string>
     <string name="toast_app_not_found">App not found</string>
     <string name="toast_screenshot_saved">Rear screen screenshot saved</string>
-    <string name="toast_please_switch_back">Please switch %s back to main screen first</string>
     <string name="notif_running_on_rear">running on rear screen</string>
     <string name="notif_click_to_return">Tap to switch %s back to main screen</string>
     <string name="notification_publisher_consent_title">Allow rear notifications?</string>

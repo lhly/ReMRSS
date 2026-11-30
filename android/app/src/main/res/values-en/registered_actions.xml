@@ -6,7 +6,6 @@
     <string name="registered_actions_working">Saving…</string>
     <string name="registered_actions_empty">No quick actions added</string>
     <string name="registered_actions_picker_title">Choose a shortcut provider</string>
-    <string name="registered_actions_provider_cancel">Cancel</string>
     <string name="registered_actions_no_provider">No shortcut provider is available</string>
     <string name="registered_actions_provider_limit">There are too many shortcut providers to show</string>
     <string name="registered_actions_no_app_picker">The system app picker is unavailable</string>

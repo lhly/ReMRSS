@@ -275,12 +275,6 @@ final class RearSystemBridge {
         } catch (Exception | LinkageError unavailable) { return false; }
     }
 
-    /** One exact Debug experiment move: put the verified root at the bottom of the selected display. */
-    static SoleRootMoveDispatch moveSoleTaskRootToDisplayBottom(int task, String expectedBaseComponent,
-            int sourceDisplay, int targetDisplay, java.util.function.BooleanSupplier dispatchGate) throws Exception {
-        return moveSoleTaskRootToDisplayBottomDiagnosed(task, expectedBaseComponent, sourceDisplay,
-                targetDisplay, dispatchGate).dispatch;
-    }
 
     /** Debug probe variant of the same dispatch sequence; returns fixed reason codes only. */
     static SoleRootMoveDiagnostic moveSoleTaskRootToDisplayBottomDiagnosed(int task,

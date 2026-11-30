@@ -2772,12 +2772,6 @@ public final class ControlledPhysicalCastOperations {
     }
 
     /** Both exact task rows must coexist; B visibility is separately joined to its WMS/dispatcher proof. */
-    static boolean replacementCandidateReadySnapshot(JSONObject snapshot, int oldTask, String oldPackage,
-            String oldBase, int newTask, String newPackage, String newBase, int rearDisplayId) {
-        return "ready".equals(replacementCandidateReadinessReason(snapshot, oldTask, oldPackage,
-                oldBase, newTask, newPackage, newBase, rearDisplayId));
-    }
-
     static String replacementCandidateReadinessReason(JSONObject snapshot, int oldTask, String oldPackage,
             String oldBase, int newTask, String newPackage, String newBase, int rearDisplayId) {
         if (snapshot == null || oldTask <= 0 || newTask <= 0 || oldTask == newTask
@@ -3017,12 +3011,6 @@ public final class ControlledPhysicalCastOperations {
                 && row.has("sleeping") && !row.isNull("sleeping") && !row.optBoolean("sleeping");
     }
 
-    private static boolean exactHiddenPhysicalRow(JSONObject row, int taskId, String packageName, String base) {
-        if (row == null || row.optInt("task", -1) != taskId || !exactIdentityRow(row, packageName, base)) return false;
-        return row.has("visible") && !row.isNull("visible") && !row.optBoolean("visible")
-                && row.has("requested") && !row.isNull("requested") && !row.optBoolean("requested")
-                && row.has("sleeping") && !row.isNull("sleeping") && !row.optBoolean("sleeping");
-    }
 
     public static ReturnResult stop(Context context, ITaskService remote, String sessionId,
                                     int taskId, String packageName, String baseComponent,

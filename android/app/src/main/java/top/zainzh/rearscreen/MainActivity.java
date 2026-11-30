@@ -17,7 +17,6 @@
 
 package top.zainzh.rearscreen;
 
-import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ComponentName;
@@ -30,8 +29,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.util.Log;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.view.Display;
@@ -42,7 +39,6 @@ import rikka.shizuku.Shizuku;
 public class MainActivity extends androidx.activity.ComponentActivity {
     static final String EXTRA_NAVIGATION_TARGET = "native_navigation_target";
     private static final String TAG = "MainActivity";
-    private static final int NOTIFICATION_PERMISSION_REQUEST_CODE = 1001;
 
     // 静态实例，供其他类访问
     private static MainActivity currentInstance;
@@ -387,33 +383,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         break;
                     }
 
-                    case "getShizukuInfo": {
-                        try {
-                            boolean isRunning = Shizuku.pingBinder();
-                            boolean hasPermission = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-                            int uid = Shizuku.getUid();
-                            int version = Shizuku.getVersion();
-                            String info = "Running: " + isRunning + "\n" +
-                                         "Permission: " + hasPermission + "\n" +
-                                         "UID: " + uid + "\n" +
-                                         "Version: " + version;
-                            result.success(info);
-                        } catch (Exception e) {
-                            result.success("Error: " + e.getMessage());
-                        }
-                        break;
-                    }
                     
-                    case "requestNotificationPermission": {
-                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                                != PackageManager.PERMISSION_GRANTED) {
-                            ActivityCompat.requestPermissions(this,
-                                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                                    NOTIFICATION_PERMISSION_REQUEST_CODE);
-                        }
-                        result.success(null);
-                        break;
-                    }
                     
                     case "getCurrentRearDpi": {
                         if (taskService != null) {
@@ -461,11 +431,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         break;
                     }
                     
-                    case "openTutorial": {
-                        startActivity(new Intent(this, TutorialActivity.class));
-                        result.success(null);
-                        break;
-                    }
 
                     case "openProject":
                     case "openFeedback":
@@ -657,19 +622,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                         break;
                     }
                     
-                    case "openNotificationListenerSettings": {
-                        // V2.4: 打开通知监听设置
-                        try {
-                            Intent intent = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(intent);
-                            result.success(true);
-                        } catch (Exception e) {
-                            Log.e(TAG, "Failed to open notification settings", e);
-                            result.error("ERROR", e.getMessage(), null);
-                        }
-                        break;
-                    }
                     
                     case "requestQueryAllPackagesPermission": {
                         // V2.4: 请求QUERY_ALL_PACKAGES权限（跳转到应用详情页）
@@ -803,10 +755,5 @@ public class MainActivity extends androidx.activity.ComponentActivity {
                 }
     }
 
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE && nativeUi != null) nativeUi.refreshStatus();
-    }
     
 }

@@ -2,7 +2,6 @@
 <resources>
     <string name="ui_about" formatted="false">关于</string>
     <string name="ui_access_granted" formatted="false">已授权</string>
-    <string name="ui_access_pending" formatted="false">待授权</string>
     <string name="ui_always_help" formatted="false">未投放应用时，也让背屏保持点亮</string>
     <string name="ui_always_wake_up" formatted="false">持续唤醒</string>
     <string name="ui_apply" formatted="false">应用</string>
@@ -20,18 +19,12 @@
     <string name="ui_notification_click_main_unavailable">无法在主屏打开这条通知。</string>
     <string name="ui_notification_click_expired">这条通知已失效。</string>
     <string name="ui_notification_click_target_in_use">来源应用已有打开的任务，未切换当前投放。</string>
-    <string name="ui_notification_click_enable_service_confirm">要使用此点击行为，是否同时开启背屏通知？</string>
-    <string name="ui_notification_click_paused_access">暂不生效：需要通知读取权限。</string>
     <string name="ui_notification_click_paused_service">暂不生效：背屏通知已关闭。</string>
-    <string name="ui_notification_click_paused_connection">暂不生效：请连接当前权限服务。</string>
-    <string name="ui_notification_locked_home_paused_action">暂不生效：请选择在背屏打开通知的点击行为。</string>
     <string name="ui_notification_locked_home">锁屏打开应用</string>
-    <string name="ui_notification_locked_home_summary">选择哪些应用可在不解锁手机时从背屏打开。</string>
     <string name="ui_notification_locked_home_shizuku_required">请先连接并授权 Shizuku，再允许此应用在锁屏时打开。</string>
     <string name="ui_notification_disable_source_revokes_home">关闭这些应用的背屏通知，也会撤回它们已有的锁屏打开授权。</string>
     <string name="ui_notification_disable_source_confirm">关闭并撤权</string>
     <string name="ui_notification_locked_home_warning">点背屏通知可直接打开应用，不会进入通知详情。拿到手机的人也可能看到应用内容。</string>
-    <string name="ui_notification_locked_home_empty">请先在「通知应用」里选择支持独立启动的应用。</string>
     <string name="ui_locked_home_exit_title">锁屏应用退出时机</string>
     <string name="ui_locked_home_exit_help">仅适用于从锁屏通知打开的应用，也可以随时在背屏退出。</string>
     <string name="ui_locked_home_exit_manual">在背屏手动退出</string>
@@ -47,7 +40,6 @@
     <string name="ui_charging_always_on" formatted="false">充电动画常亮</string>
     <string name="ui_charging_animation" formatted="false">充电动画</string>
     <string name="ui_charging_help" formatted="false">接通电源时，在背屏显示充电动画</string>
-    <string name="ui_charging_section" formatted="false">充电</string>
     <string name="ui_check_shizuku" formatted="false">正在检查 Shizuku...</string>
     <string name="ui_confirm" formatted="false">确定</string>
     <string name="ui_connection_binding" formatted="false">正在连接控制服务</string>
@@ -57,9 +49,7 @@
     <string name="ui_connection_ready" formatted="false">Shizuku 已就绪</string>
     <string name="ui_copied" formatted="false">已复制</string>
     <string name="ui_dark_notification_help" formatted="false">背屏通知使用深色背景</string>
-    <string name="ui_deselect_all" formatted="false">取消当前 {0} 项</string>
     <string name="ui_diagnostics" formatted="false">诊断信息</string>
-    <string name="ui_display_wake" formatted="false">显示与唤醒</string>
     <string name="ui_dnd_help" formatted="false">系统勿扰期间暂停背屏通知。</string>
     <string name="ui_dpi_caption" formatted="false">背屏 DPI</string>
     <string name="ui_dpi_help" formatted="false">调整背屏上内容的大小</string>
@@ -70,7 +60,6 @@
     <string name="ui_dpi_set_success" formatted="false">背屏 DPI 已设置为 %d</string>
     <string name="ui_dpi_settings" formatted="false">DPI 设置</string>
     <string name="ui_duration_help" formatted="false">通知在背屏停留的时间</string>
-    <string name="ui_duration_range" formatted="false">请输入大于 0 的秒数</string>
     <string name="ui_follow_system_dnd" formatted="false">跟随系统勿扰模式</string>
     <string name="ui_go_to_settings" formatted="false">去设置</string>
     <string name="ui_grant_permission" formatted="false">授予权限</string>
@@ -83,15 +72,11 @@
     <string name="ui_loading_apps" formatted="false">正在读取应用列表…</string>
     <string name="ui_no_apps_found" formatted="false">未找到应用</string>
     <string name="ui_notification_access" formatted="false">通知使用权</string>
-    <string name="ui_notification_access_help" formatted="false">需要系统通知使用权才能投送通知</string>
     <string name="ui_notification_apps" formatted="false">通知应用</string>
     <string name="ui_notification_dark_mode" formatted="false">通知深色模式</string>
-    <string name="ui_notification_help" formatted="false">在背屏展示所选应用的通知</string>
     <string name="ui_notification_permission" formatted="false">通知权限</string>
-    <string name="ui_notification_permission_help" formatted="false">用于显示常驻服务和返回主屏的通知</string>
     <string name="ui_notification_rules" formatted="false">投送规则</string>
     <string name="ui_notification_service" formatted="false">通知服务</string>
-    <string name="ui_notifications_subtitle" formatted="false">选择值得关注的信息</string>
     <string name="ui_notifications_title" formatted="false">通知</string>
     <string name="ui_only_when_locked" formatted="false">仅倒扣手机时通知</string>
     <string name="ui_open_failed" formatted="false">打开失败</string>
@@ -101,7 +86,6 @@
     <string name="ui_privacy_section" formatted="false">隐私与显示</string>
     <string name="ui_proximity_help" formatted="false">遮挡主屏距离感应器可退出投放；从锁屏通知打开的应用不受此项影响。</string>
     <string name="ui_proximity_sensor" formatted="false">接近传感器</string>
-    <string name="ui_quick_tiles" formatted="false">控制中心快捷磁贴</string>
     <string name="ui_refresh" formatted="false">刷新</string>
     <string name="ui_reset_dpi" formatted="false">重置 DPI</string>
     <string name="ui_restart_app" formatted="false">重启软件</string>
@@ -112,7 +96,6 @@
     <string name="ui_screen_title" formatted="false">背屏</string>
     <string name="ui_search_apps" formatted="false">搜索应用</string>
     <string name="ui_seconds_value" formatted="false">{0} 秒</string>
-    <string name="ui_select_all" formatted="false">选择当前 {0} 项</string>
     <string name="ui_selected_count" formatted="false">已选择 {0} 个应用</string>
     <string name="ui_shizuku_not_running" formatted="false">Shizuku 未运行</string>
     <string name="ui_shizuku_permission_denied" formatted="false">Shizuku 权限被拒绝</string>
@@ -121,7 +104,6 @@
     <string name="ui_toast_rotation_failed" formatted="false">旋转失败</string>
     <string name="ui_tutorial" formatted="false">使用教程</string>
     <string name="ui_upside_help" formatted="false">仅主屏朝下被遮盖时投送。</string>
-    <string name="ui_uri_copy" formatted="false">复制当前版本 URI</string>
     <string name="ui_uri_help" formatted="false">使用 mrss:// 调用切屏、返回、截图和显示配置。可接入自动化工具。</string>
     <string name="ui_uri_title" formatted="false">自动化入口</string>
     <string name="ui_uri_conflict_title" formatted="false">自动化协议冲突</string>
@@ -131,7 +113,6 @@
     <string name="ui_warning_burn_in" formatted="false">警告：可能导致烧屏和额外耗电</string>
     <string name="ui_nav_screen" formatted="false">背屏</string>
     <string name="ui_nav_notifications" formatted="false">通知</string>
-    <string name="ui_apps_summary" formatted="false">已选择 {0} 个 · 可选择 {1} 个</string>
     <string name="ui_project_maintainer" formatted="false">当前维护者：{0}</string>
     <string name="ui_project_repository" formatted="false">源码仓库</string>
     <string name="ui_issue_feedback" formatted="false">提交反馈</string>
@@ -178,13 +159,9 @@
     <string name="ui_nav_modules" formatted="false">模块</string>
     <string name="ui_nav_settings" formatted="false">更多</string>
     <string name="ui_nav_cast" formatted="false">投放与显示</string>
-    <string name="ui_nav_cast_help" formatted="false">选择背屏投放方式并查看显示选项。</string>
     <string name="ui_nav_wake" formatted="false">唤醒与息屏</string>
-    <string name="ui_nav_wake_help" formatted="false">设置背屏唤醒方式和息屏显示。</string>
     <string name="ui_nav_charging" formatted="false">充电显示</string>
-    <string name="ui_nav_charging_help" formatted="false">设置充电动画和常亮显示。</string>
     <string name="ui_nav_screenshots" formatted="false">截图工具</string>
-    <string name="ui_nav_screenshots_help" formatted="false">设置截图外壳、构图和配色。</string>
     <string name="ui_nav_cast_virtual" formatted="false">当前使用虚拟投放模式。</string>
     <string name="ui_nav_cast_direct" formatted="false">当前使用设备直连显示。</string>
     <string name="ui_nav_wake_state" formatted="false">投放常亮：{0} · 持续唤醒：{1} · 遮挡处理：{2}</string>
@@ -199,7 +176,6 @@
     <string name="ui_rotation_unavailable">未读取到当前方向</string>
     <string name="ui_charging_standby">待生效</string>
     <string name="ui_charging_requires_animation">开启充电动画后，常亮偏好才会生效。</string>
-    <string name="ui_charging_enable_animation_confirm">是否同时开启充电动画，并在充电期间保持显示？</string>
     <string name="ui_charging_pause_always_confirm">关闭充电动画后，充电常亮会暂停，原设置会保留。</string>
     <string name="ui_charging_always_paused">已保存，充电动画关闭期间暂停。</string>
     <string name="ui_notification_duration_scope">适用于转发通知。SDK 和 Mod 通知按各自的期限关闭。</string>

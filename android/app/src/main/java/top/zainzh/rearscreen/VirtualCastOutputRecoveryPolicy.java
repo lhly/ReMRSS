@@ -257,21 +257,8 @@ final class VirtualCastOutputRecoveryPolicy {
                 reconnecting, requestGeneration, currentGeneration, sameSurface, sameEpisode);
     }
 
-    static boolean failHostReconnectTimeout(boolean mainLocked, boolean mainInteractive, int rearDisplayState) {
-        return !waitForDisplayResume(mainLocked, mainInteractive, rearDisplayState);
-    }
-
     static boolean shouldScheduleWakeForPowerCycle(boolean alreadyRequested) {
         return !alreadyRequested;
-    }
-
-    static boolean mayFocusExistingHost(boolean hostStillOwned, String foreground, int hostTask, String hostPackage) {
-        if (!hostStillOwned) return false;
-        if (foreground == null || foreground.isEmpty()) return false;
-        if (foreground.equals(hostPackage + ":" + hostTask)) return false;
-        int separator = foreground.lastIndexOf(':');
-        String packageName = separator > 0 ? foreground.substring(0, separator) : foreground;
-        return "com.xiaomi.subscreencenter".equals(packageName) || "com.xiaomi.mirror".equals(packageName);
     }
 
     static boolean isRearDisplayResumeEdge(boolean activeSession, boolean ending, int previousState, int nextState) {

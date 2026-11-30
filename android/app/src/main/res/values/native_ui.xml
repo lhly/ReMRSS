@@ -2,7 +2,6 @@
 <resources>
     <string name="ui_about" formatted="false">About</string>
     <string name="ui_access_granted" formatted="false">Granted</string>
-    <string name="ui_access_pending" formatted="false">Not granted</string>
     <string name="ui_always_help" formatted="false">Keep awake even when no app is cast</string>
     <string name="ui_always_wake_up" formatted="false">Always Wake Up</string>
     <string name="ui_apply" formatted="false">Apply</string>
@@ -20,18 +19,12 @@
     <string name="ui_notification_click_main_unavailable">Could not open this notification on the main screen.</string>
     <string name="ui_notification_click_expired">This notification is no longer available.</string>
     <string name="ui_notification_click_target_in_use">The source app is already running. The current cast was not changed.</string>
-    <string name="ui_notification_click_enable_service_confirm">Turn on rear notifications to use this tap action?</string>
-    <string name="ui_notification_click_paused_access">Paused: notification access is required.</string>
     <string name="ui_notification_click_paused_service">Paused: rear notifications are off.</string>
-    <string name="ui_notification_click_paused_connection">Paused: connect the current permission service.</string>
-    <string name="ui_notification_locked_home_paused_action">Paused: select an action that opens notifications on the rear screen.</string>
     <string name="ui_notification_locked_home">Open apps from the lock screen</string>
-    <string name="ui_notification_locked_home_summary">Choose which apps may open on the rear screen without unlocking the phone.</string>
     <string name="ui_notification_locked_home_shizuku_required">Connect and authorize Shizuku before allowing this app to open while locked.</string>
     <string name="ui_notification_disable_source_revokes_home">Turning off notifications for these apps also removes their permission to open while locked.</string>
     <string name="ui_notification_disable_source_confirm">Turn off and revoke</string>
     <string name="ui_notification_locked_home_warning">Tapping a rear-screen notification opens the app, not the notification details. Anyone holding the locked phone may see the app’s contents.</string>
-    <string name="ui_notification_locked_home_empty">Choose a compatible source in Notification apps first.</string>
     <string name="ui_locked_home_exit_title">When to exit lock screen apps</string>
     <string name="ui_locked_home_exit_help">Applies only to apps opened from a lock screen notification. You can always exit on the rear screen.</string>
     <string name="ui_locked_home_exit_manual">Exit on the rear screen</string>
@@ -47,7 +40,6 @@
     <string name="ui_charging_always_on" formatted="false">Charging Always On</string>
     <string name="ui_charging_animation" formatted="false">Charging Animation</string>
     <string name="ui_charging_help" formatted="false">Show a rear-screen animation when plugged in</string>
-    <string name="ui_charging_section" formatted="false">Charging</string>
     <string name="ui_check_shizuku" formatted="false">Checking Shizuku...</string>
     <string name="ui_confirm" formatted="false">Confirm</string>
     <string name="ui_connection_binding" formatted="false">Connecting to control service</string>
@@ -57,9 +49,7 @@
     <string name="ui_connection_ready" formatted="false">Shizuku is ready</string>
     <string name="ui_copied" formatted="false">Copied</string>
     <string name="ui_dark_notification_help" formatted="false">Use a dark background for rear-screen notifications</string>
-    <string name="ui_deselect_all" formatted="false">Clear visible ({0})</string>
     <string name="ui_diagnostics" formatted="false">Diagnostics</string>
-    <string name="ui_display_wake" formatted="false">Display &amp; wake</string>
     <string name="ui_dnd_help" formatted="false">Pause delivery while Do Not Disturb is enabled</string>
     <string name="ui_dpi_caption" formatted="false">Rear screen DPI</string>
     <string name="ui_dpi_help" formatted="false">Adjust the size of rear-screen content</string>
@@ -70,7 +60,6 @@
     <string name="ui_dpi_set_success" formatted="false">DPI set to %d</string>
     <string name="ui_dpi_settings" formatted="false">DPI Settings</string>
     <string name="ui_duration_help" formatted="false">How long a notification stays on the rear screen</string>
-    <string name="ui_duration_range" formatted="false">Enter a positive number of seconds</string>
     <string name="ui_follow_system_dnd" formatted="false">Follow System DND</string>
     <string name="ui_go_to_settings" formatted="false">Go to Settings</string>
     <string name="ui_grant_permission" formatted="false">Grant Permission</string>
@@ -83,15 +72,11 @@
     <string name="ui_loading_apps" formatted="false">Loading apps…</string>
     <string name="ui_no_apps_found" formatted="false">No apps found</string>
     <string name="ui_notification_access" formatted="false">Notification access</string>
-    <string name="ui_notification_access_help" formatted="false">Notification access is required for delivery</string>
     <string name="ui_notification_apps" formatted="false">Notification apps</string>
     <string name="ui_notification_dark_mode" formatted="false">Notification Dark Mode</string>
-    <string name="ui_notification_help" formatted="false">Show notifications from selected apps on the rear screen</string>
     <string name="ui_notification_permission" formatted="false">Notification permission</string>
-    <string name="ui_notification_permission_help" formatted="false">Show service status and the shortcut to return to the main screen</string>
     <string name="ui_notification_rules" formatted="false">Delivery rules</string>
     <string name="ui_notification_service" formatted="false">Notification Service</string>
-    <string name="ui_notifications_subtitle" formatted="false">Choose what deserves a glance</string>
     <string name="ui_notifications_title" formatted="false">Notifications</string>
     <string name="ui_only_when_locked" formatted="false">Only When Upside Down</string>
     <string name="ui_open_failed" formatted="false">Open Failed</string>
@@ -101,7 +86,6 @@
     <string name="ui_privacy_section" formatted="false">Privacy &amp; appearance</string>
     <string name="ui_proximity_help" formatted="false">Cover the main screen’s proximity sensor to end a cast. Does not affect apps opened from a lock-screen notification.</string>
     <string name="ui_proximity_sensor" formatted="false">Proximity Sensor</string>
-    <string name="ui_quick_tiles" formatted="false">Control Center shortcuts</string>
     <string name="ui_refresh" formatted="false">Refresh</string>
     <string name="ui_reset_dpi" formatted="false">Reset DPI</string>
     <string name="ui_restart_app" formatted="false">Restart App</string>
@@ -112,7 +96,6 @@
     <string name="ui_screen_title" formatted="false">Rear screen</string>
     <string name="ui_search_apps" formatted="false">Search Apps</string>
     <string name="ui_seconds_value" formatted="false">{0} seconds</string>
-    <string name="ui_select_all" formatted="false">Select visible ({0})</string>
     <string name="ui_selected_count" formatted="false">{0} apps selected</string>
     <string name="ui_shizuku_not_running" formatted="false">Shizuku not running</string>
     <string name="ui_shizuku_permission_denied" formatted="false">Shizuku permission denied</string>
@@ -121,7 +104,6 @@
     <string name="ui_toast_rotation_failed" formatted="false">Rotation failed</string>
     <string name="ui_tutorial" formatted="false">Tutorial</string>
     <string name="ui_upside_help" formatted="false">Deliver only when the main screen is face down and covered</string>
-    <string name="ui_uri_copy" formatted="false">Copy this version’s URI</string>
     <string name="ui_uri_help" formatted="false">Use mrss:// for casting, returning, screenshots and display configuration in automation tools.</string>
     <string name="ui_uri_title" formatted="false">Automation</string>
     <string name="ui_uri_conflict_title" formatted="false">Automation protocol conflict</string>
@@ -131,7 +113,6 @@
     <string name="ui_warning_burn_in" formatted="false">Warning: May cause burn-in and battery drain</string>
     <string name="ui_nav_screen" formatted="false">Screen</string>
     <string name="ui_nav_notifications" formatted="false">Alerts</string>
-    <string name="ui_apps_summary" formatted="false">{0} selected · {1} available</string>
     <string name="ui_project_maintainer" formatted="false">Current maintainer: {0}</string>
     <string name="ui_project_repository" formatted="false">Source repository</string>
     <string name="ui_issue_feedback" formatted="false">Submit feedback</string>
@@ -178,13 +159,9 @@
     <string name="ui_nav_modules" formatted="false">Modules</string>
     <string name="ui_nav_settings" formatted="false">More</string>
     <string name="ui_nav_cast" formatted="false">Casting &amp; display</string>
-    <string name="ui_nav_cast_help" formatted="false">Choose where the rear screen is shown and review display options.</string>
     <string name="ui_nav_wake" formatted="false">Wake and screen-off</string>
-    <string name="ui_nav_wake_help" formatted="false">Set how the rear screen wakes and stays available.</string>
     <string name="ui_nav_charging" formatted="false">Charging display</string>
-    <string name="ui_nav_charging_help" formatted="false">Configure the charging animation and always-on display.</string>
     <string name="ui_nav_screenshots" formatted="false">Screenshot tools</string>
-    <string name="ui_nav_screenshots_help" formatted="false">Set screenshot frame, composition and color.</string>
     <string name="ui_nav_cast_virtual" formatted="false">Rear screen is shown through virtual casting.</string>
     <string name="ui_nav_cast_direct" formatted="false">Rear screen uses direct device output.</string>
     <string name="ui_nav_wake_state" formatted="false">Keep casting bright: {0} · Stay awake: {1} · Handle cover: {2}</string>
@@ -199,7 +176,6 @@
     <string name="ui_rotation_unavailable">Current orientation is unavailable</string>
     <string name="ui_charging_standby">Waiting for animation</string>
     <string name="ui_charging_requires_animation">Turn on the charging animation to keep it visible.</string>
-    <string name="ui_charging_enable_animation_confirm">Turn on the charging animation and keep it visible while charging?</string>
     <string name="ui_charging_pause_always_confirm">Turning off the charging animation pauses Keep visible. Your setting is kept.</string>
     <string name="ui_charging_always_paused">Saved, but paused because the charging animation is off.</string>
     <string name="ui_notification_duration_scope">Display time for forwarded notifications. SDK and Mod notifications use their own expiry.</string>
