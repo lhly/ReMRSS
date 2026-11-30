@@ -2,6 +2,7 @@ package top.zainzh.rearscreen.platform.mods
 
 import android.graphics.Color as AndroidColor
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.widget.FrameLayout
 import java.io.File
@@ -199,6 +200,43 @@ class ModSceneWindowPolicyTest {
             for (y in 0 until pixels.height) {
                 assertTrue("expected black at ($x,$y), got ${pixels[x, y]}", pixels[x, y].toArgb() == AndroidColor.BLACK)
             }
+        }
+    }
+
+    @Test fun physicalBlackoutCoversPixelsOutsideTheSafeViewportAndRestoresItsLayout() {
+        compose.runOnUiThread {
+            val width = 120
+            val height = 80
+            val safeLeft = 36
+            val content = View(compose.activity).apply { setBackgroundColor(AndroidColor.RED) }
+            val frame = ModRearSceneFrame(compose.activity, content).apply {
+                setBackgroundColor(AndroidColor.MAGENTA)
+                content.layoutParams = FrameLayout.LayoutParams(width - safeLeft, height).apply {
+                    leftMargin = safeLeft
+                }
+                measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                layout(0, 0, width, height)
+            }
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            frame.draw(canvas)
+            assertEquals(AndroidColor.MAGENTA, bitmap.getPixel(safeLeft - 1, 0))
+            assertEquals(AndroidColor.RED, bitmap.getPixel(safeLeft, 0))
+
+            frame.setProximityBlackout(true)
+            frame.draw(canvas)
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            assertTrue("the black shade must include the entire camera band outside the safe viewport",
+                pixels.all { it == AndroidColor.BLACK })
+            assertEquals(safeLeft, content.left)
+
+            frame.setProximityBlackout(false)
+            frame.draw(canvas)
+            assertEquals(AndroidColor.MAGENTA, bitmap.getPixel(safeLeft - 1, 0))
+            assertEquals(AndroidColor.RED, bitmap.getPixel(safeLeft, 0))
+            assertEquals(safeLeft, content.left)
         }
     }
 

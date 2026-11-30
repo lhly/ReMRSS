@@ -5,8 +5,53 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.zainzh.rearscreen.platform.ScenePresentationSnapshot
+import top.zainzh.rearscreen.platform.SceneSuspendReason
 
 class ModSceneWindowPolicyRecoveryTest {
+    @Test fun physicalCoverBlacksOutTheWindowWithoutReleasingAnAuthorizedKeepFlag() {
+        val gate = ModSceneWindowLifecycleGate("scene-cover", 7L) {}
+        gate.onActivityStarted(true)
+        gate.onWindowStateChanged(attached = true, viewShown = true, windowVisible = true)
+        val epoch = gate.currentWindowRequestEpoch()
+        fun policy(keepVisible: Boolean = true) = gate.currentState().let {
+            ModSceneWindowPolicy(
+                windowReady = true,
+                windowAttachedAndVisible = it.windowVisible,
+                coordinatorVisible = it.coordinatorVisible,
+                keepVisibleRequested = keepVisible,
+                proximityBlackout = it.proximityBlackout,
+            )
+        }
+
+        val near = ScenePresentationSnapshot("scene-cover", 7L, 3L, visible = false,
+            hiddenReason = SceneSuspendReason.COVERED, proximityBlackout = true)
+        assertTrue(gate.applyPresentationSnapshot(near, epoch))
+        assertFalse(policy().showSceneContent)
+        assertTrue(policy().showProximityBlackout)
+        assertTrue(policy().keepScreenOn)
+        assertTrue(policy(keepVisible = false).showProximityBlackout)
+        assertFalse(policy(keepVisible = false).keepScreenOn)
+
+        val overlay = near.copy(revision = 4L, proximityBlackout = false)
+        assertTrue(gate.applyPresentationSnapshot(overlay, epoch))
+        assertFalse(policy().showProximityBlackout)
+        assertFalse(policy().keepScreenOn)
+        assertFalse(gate.applyPresentationSnapshot(near, epoch))
+        assertFalse(gate.applyPresentationSnapshot(near.copy(revision = 4L), epoch))
+
+        assertTrue(gate.applyPresentationSnapshot(near.copy(revision = 5L), epoch))
+        val far = overlay.copy(revision = 6L, visible = true, hiddenReason = null)
+        assertTrue(gate.applyPresentationSnapshot(far, epoch))
+        assertFalse(policy().showProximityBlackout)
+        assertTrue(policy().showSceneContent)
+        assertTrue(policy().keepScreenOn)
+
+        assertTrue(gate.applyPresentationSnapshot(near.copy(revision = 7L), epoch))
+        gate.onActivityStarted(false)
+        assertFalse(policy().showProximityBlackout)
+        assertFalse(policy().keepScreenOn)
+    }
+
     @Test fun windowPolicyDiagnosticsLogEdgesButDeduplicateStableCallbacks() {
         val trace = ModSceneWindowPolicyTraceGate()
         assertTrue(trace.shouldLog("visible|epoch=2|rev=4|expected=true", false, true))

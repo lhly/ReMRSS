@@ -154,6 +154,7 @@ internal class RearSceneCoordinator(
         var visible: Boolean = false,
         var presentationRevision: Long = 0L,
         var hiddenReason: SceneSuspendReason? = SceneSuspendReason.DISPLAY_OFF,
+        var proximityBlackout: Boolean = false,
         var activityVisible: Boolean = false,
         /** Increments only on a real hidden→visible Activity-window report. */
         var activityVisibilitySequence: Long = 0L,
@@ -917,7 +918,7 @@ internal class RearSceneCoordinator(
         val record = sessions[sessionId] ?: return@synchronized null
         if (record.owner != owner || record.generation != generation || record.closed || record.viewport == null) return@synchronized null
         ScenePresentationSnapshot(sessionId, generation, record.presentationRevision, record.visible,
-            record.hiddenReason.takeUnless { record.visible })
+            record.hiddenReason.takeUnless { record.visible }, record.proximityBlackout)
     }
 
     /** Notification/charging animations temporarily cover a live Scene without ending its lease. */
@@ -1052,12 +1053,15 @@ internal class RearSceneCoordinator(
     ) {
         val rearAvailable = record.targetDisplayOn != false || record.backendVerifiedRearOn
         val visible = record.activityVisible && rearAvailable && !record.covered && !temporaryOverlayActive
+        val proximityBlackout = record.covered && rearAvailable && !temporaryOverlayActive
         val nextReason = if (visible) null else hiddenReason
-        if (record.visible == visible && record.hiddenReason == nextReason) return
+        if (record.visible == visible && record.hiddenReason == nextReason &&
+            record.proximityBlackout == proximityBlackout) return
         val visibilityChanged = record.visible != visible
         if (record.visible && !visible) record.pendingViewportTransition = null
         record.visible = visible
         record.hiddenReason = nextReason
+        record.proximityBlackout = proximityBlackout
         record.presentationRevision++
         if (visible) {
             record.sceneRestorationEligible = true

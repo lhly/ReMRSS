@@ -137,17 +137,30 @@ class RearSceneCoordinatorTest {
             coordinator.handleDisplaySignal(handle.sessionId, handle.generation, SceneDisplaySignal.PrimaryScreenOff)
             source.emit(0f)
             val covered = waitForPresentation(coordinator, handle, visible = false)
+            assertTrue("a real rear sensor cover requests a host blackout", covered.proximityBlackout)
             val sdkGate = RearScenePresentationGate(handle.sessionId, handle.generation)
             assertTrue(sdkGate.apply(RearScenePresentation(covered.sessionId, covered.generation,
                 covered.revision, covered.visible, covered.hiddenReason?.name)))
             assertFalse("the SDK sample's shared presentation gate receives Core COVERED state", sdkGate.visible())
             assertTrue("lock signal does not unregister the rear source", source.registered)
 
+            assertTrue(coordinator.beginTransientOverlay(420L))
+            val overlay = waitForPresentation(coordinator, handle, visible = false)
+            assertEquals(covered.hiddenReason, overlay.hiddenReason)
+            assertFalse("a temporary overlay owns the display instead of the host blackout", overlay.proximityBlackout)
+            assertTrue(overlay.revision > covered.revision)
+            assertTrue(coordinator.endTransientOverlay(420L))
+            val returnedToBlack = waitForPresentation(coordinator, handle, visible = false)
+            assertTrue("ending the overlay returns to black while the rear sensor is still covered", returnedToBlack.proximityBlackout)
+            assertTrue(returnedToBlack.revision > overlay.revision)
+
             source.emit(5f)
             val uncovered = waitForPresentation(coordinator, handle, visible = true)
+            assertFalse(uncovered.proximityBlackout)
             assertTrue(sdkGate.apply(RearScenePresentation(uncovered.sessionId, uncovered.generation,
                 uncovered.revision, uncovered.visible, uncovered.hiddenReason?.name)))
             assertTrue("far restores this still-owned Scene's SDK presentation", sdkGate.visible())
+            assertEquals("cover/uncover on a visible window does not request a system recovery", 0, gateway.recoveryCount)
 
             // Preference replacement invalidates callbacks from the old source registration.
             val staleRegistrationCallback = source.callbackAt(0)

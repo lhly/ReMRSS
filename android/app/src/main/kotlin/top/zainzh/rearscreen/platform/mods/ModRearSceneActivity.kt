@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.Display
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.Toast
@@ -116,8 +117,9 @@ class ModRearSceneActivity : ComponentActivity() {
     private var viewportGeometryEpoch = 0L
     private var contentLayoutReady = false
     private var observedWindowGeometry: ModSceneWindowGeometry? = null
-    private var sceneRoot: FrameLayout? = null
+    private var sceneRoot: ModRearSceneFrame? = null
     private var sceneContainer: QuarterTurnSceneContainer? = null
+    private var visibleBarsBeforeBlackout: Int? = null
     private var sceneContainerLayoutListener: View.OnLayoutChangeListener? = null
     private var coreClosed = false
     private var instanceToken = 0L
@@ -259,6 +261,10 @@ class ModRearSceneActivity : ComponentActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         prepareMiuixWindow()
+        // Keep the window edge to edge; only the Mod container below honors the camera-safe bounds.
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
         val compose = miuixComposeView {
             val activePackage = pkg
             val current = model
@@ -321,7 +327,7 @@ class ModRearSceneActivity : ComponentActivity() {
                 }
             }
         }
-        sceneRoot = FrameLayout(this).apply { addView(container, FrameLayout.LayoutParams(-1, -1)) }
+        sceneRoot = ModRearSceneFrame(this, container)
         sceneContainer = container
         container.addView(compose)
         setContentView(sceneRoot)
@@ -1084,11 +1090,14 @@ class ModRearSceneActivity : ComponentActivity() {
 
     private fun applyWindowPolicy() {
         val policy = windowPolicy()
+        applyProximityBlackout(policy.showProximityBlackout)
         val requested = launch?.request?.keepVisible == true
         val expected = policy.keepScreenOn
         val keepFlag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         val before = (window.attributes.flags and keepFlag) != 0
-        if (expected) window.addFlags(keepFlag) else window.clearFlags(keepFlag)
+        if (expected != before) {
+            if (expected) window.addFlags(keepFlag) else window.clearFlags(keepFlag)
+        }
         val after = (window.attributes.flags and keepFlag) != 0
         val gate = if (::windowLifecycleGate.isInitialized) windowLifecycleGate.currentState() else null
         val displayId = window.decorView.display?.displayId ?: -1
@@ -1098,7 +1107,8 @@ class ModRearSceneActivity : ComponentActivity() {
             "attached=${decor.isAttachedToWindow} shown=${decor.isShown} windowVisible=${isWindowActuallyVisible()} " +
             "decorPx=${decor.width}x${decor.height} rootPx=${sceneRoot?.width ?: 0}x${sceneRoot?.height ?: 0} " +
             "containerPx=${sceneContainer?.width ?: 0}x${sceneContainer?.height ?: 0} containerLayout=${sceneContainer?.hasAppliedContentLayout == true} " +
-            "coreVisible=$coordinatorVisible contentVisible=${policy.showSceneContent} requested=$requested expected=$expected " +
+            "coreVisible=$coordinatorVisible contentVisible=${policy.showSceneContent} proximityBlackout=${policy.showProximityBlackout} " +
+            "requested=$requested expected=$expected " +
             "transition=${sceneViewportTransition?.phase ?: "none"} refreshPending=$viewportPresentationRefreshPending " +
             "epoch=${gate?.windowRequestEpoch ?: -1L} revision=${gate?.presentationRevision ?: -1L}"
         // Log only policy-state changes, observed Window flag transitions, or an actual
@@ -1108,6 +1118,29 @@ class ModRearSceneActivity : ComponentActivity() {
         }
     }
 
+    private fun applyProximityBlackout(active: Boolean) {
+        val root = sceneRoot ?: return
+        root.setProximityBlackout(active)
+        if (active) {
+            if (visibleBarsBeforeBlackout != null) return
+            val insets = root.rootWindowInsets ?: return
+            val statusBar = WindowInsets.Type.statusBars()
+            val navigationBar = WindowInsets.Type.navigationBars()
+            val captionBar = WindowInsets.Type.captionBar()
+            var visibleBars = 0
+            if (insets.isVisible(statusBar)) visibleBars = visibleBars or statusBar
+            if (insets.isVisible(navigationBar)) visibleBars = visibleBars or navigationBar
+            if (insets.isVisible(captionBar)) visibleBars = visibleBars or captionBar
+            window.insetsController?.let { controller ->
+                controller.hide(statusBar or navigationBar or captionBar)
+                visibleBarsBeforeBlackout = visibleBars
+            }
+        } else {
+            val visibleBars = visibleBarsBeforeBlackout ?: return
+            visibleBarsBeforeBlackout = null
+            if (visibleBars != 0) window.insetsController?.show(visibleBars)
+        }
+    }
 
     private fun logSceneLifecycle(stage: String, details: String = "") {
         val gate = if (::windowLifecycleGate.isInitialized) windowLifecycleGate.currentState() else null
@@ -1120,6 +1153,7 @@ class ModRearSceneActivity : ComponentActivity() {
         windowAttachedAndVisible = isWindowActuallyVisible(),
         coordinatorVisible = coordinatorVisible,
         keepVisibleRequested = launch?.request?.keepVisible == true,
+        proximityBlackout = ::windowLifecycleGate.isInitialized && windowLifecycleGate.currentState().proximityBlackout,
     )
 
     private fun registerSceneInstance() {

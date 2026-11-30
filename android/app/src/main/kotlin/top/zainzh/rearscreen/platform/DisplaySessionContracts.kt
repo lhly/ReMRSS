@@ -137,7 +137,9 @@ data class ScenePresentationSnapshot(
     val generation: Long,
     val revision: Long,
     val visible: Boolean,
-    val hiddenReason: SceneSuspendReason?
+    val hiddenReason: SceneSuspendReason?,
+    /** Host blackout for physical obstruction, not a notification/charging takeover. */
+    val proximityBlackout: Boolean = false,
 )
 
 interface SceneObserver {

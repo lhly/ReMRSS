@@ -15,12 +15,16 @@ internal data class ModSceneWindowPolicy(
     val windowAttachedAndVisible: Boolean,
     val coordinatorVisible: Boolean,
     val keepVisibleRequested: Boolean,
+    val proximityBlackout: Boolean = false,
 ) {
     val showSceneContent: Boolean
         get() = windowReady && windowAttachedAndVisible && coordinatorVisible
 
+    val showProximityBlackout: Boolean
+        get() = windowReady && windowAttachedAndVisible && proximityBlackout
+
     val keepScreenOn: Boolean
-        get() = showSceneContent && keepVisibleRequested
+        get() = keepVisibleRequested && (showSceneContent || showProximityBlackout)
 }
 
 /** A measured native rectangle must match its latest requested frame before it can report READY. */
@@ -114,7 +118,7 @@ internal fun shouldCloseModSceneOnDestroy(
     isChangingConfigurations: Boolean,
 ): Boolean = isCurrentInstance && (isFinishing || !isChangingConfigurations)
 
-/** Shared by the real rear Activity and its instrumentation check: hidden scenes are fully black. */
+/** Gated Mod content stays black within its own viewport. Physical cover is drawn at the window root. */
 @Composable
 internal fun ModSceneVisibilitySurface(visible: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
@@ -141,6 +145,7 @@ internal class ModSceneWindowLifecycleGate(
         val presentationRevision: Long?,
         val windowRequestEpoch: Long,
         val contentVisible: Boolean,
+        val proximityBlackout: Boolean,
     )
 
     private var activityStarted = false
@@ -149,6 +154,7 @@ internal class ModSceneWindowLifecycleGate(
     private var windowVisible = false
     private var presentationValid = false
     private var presentationVisible = false
+    private var presentationProximityBlackout = false
     private var presentationRevision: Long? = null
     private var windowRequestEpoch = 0L
     private var lastState: State? = null
@@ -177,7 +183,8 @@ internal class ModSceneWindowLifecycleGate(
         snapshot == null -> "PRESENTATION_MISSING"
         snapshot.sessionId != sessionId || snapshot.generation != generation -> "BINDING_MISMATCH"
         presentationRevision != null && snapshot.revision < presentationRevision!! -> "REVISION_OLDER"
-        presentationRevision == snapshot.revision && presentationValid && snapshot.visible != presentationVisible ->
+        presentationRevision == snapshot.revision && presentationValid &&
+            (snapshot.visible != presentationVisible || snapshot.proximityBlackout != presentationProximityBlackout) ->
             "REVISION_CONFLICT"
         else -> null
     }
@@ -203,6 +210,7 @@ internal class ModSceneWindowLifecycleGate(
         if (rejectionReason(snapshot, requestEpoch) != null) return false
         presentationValid = true
         presentationVisible = snapshot.visible
+        presentationProximityBlackout = snapshot.proximityBlackout
         presentationRevision = snapshot.revision
         val previousState = lastState
         update()
@@ -235,6 +243,7 @@ internal class ModSceneWindowLifecycleGate(
             presentationRevision = presentationRevision,
             windowRequestEpoch = windowRequestEpoch,
             contentVisible = contentVisible,
+            proximityBlackout = presentationValid && presentationProximityBlackout,
         )
     }
 
