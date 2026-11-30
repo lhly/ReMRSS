@@ -60,7 +60,8 @@ DATA_BINDINGS = {
 DATA_SOURCE_CAPABILITIES = {"battery": "data.battery", "systemMetrics": "data.systemMetrics", "rear": "rear.info"}
 MOD_ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,63}$")
 SEMVER = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$")
-KNOWN_NODES = {"layout.column", "layout.row", "layout.box", "ui.text", "ui.number", "ui.list", "ui.icon", "ui.deadlineText", "ui.image", "ui.divider", "ui.progress", "ui.button", "settings.row", "settings.input", "settings.action", "settings.number", "settings.toggle", "settings.select", "settings.save", "settings.discard", "ui.confirm"}
+LIVE_TEXT_NODES = {"settings": "settings.liveText", "rear": "ui.liveText"}
+KNOWN_NODES = set(LIVE_TEXT_NODES.values()) | {"layout.column", "layout.row", "layout.box", "ui.text", "ui.number", "ui.list", "ui.icon", "ui.deadlineText", "ui.image", "ui.divider", "ui.progress", "ui.button", "settings.row", "settings.input", "settings.action", "settings.number", "settings.toggle", "settings.select", "settings.save", "settings.discard", "ui.confirm"}
 
 class ModError(ValueError): pass
 
@@ -181,6 +182,7 @@ def validate_ui(value, state_schema, config_schema, capabilities, runtime_kind):
     if not isinstance(value, dict) or set(value) != {"scene", "root"} or value["scene"] not in ("settings", "rear"):
         fail("UI 文件必须包含 scene=settings|rear 与 root")
     count = 0
+    scene_name = value["scene"]
     has_config_inputs=False; has_save=False
     states=set(state_schema.get("properties",{})); configs=set(config_schema.get("properties",{}))
     def visit(node, depth):
@@ -190,6 +192,9 @@ def validate_ui(value, state_schema, config_schema, capabilities, runtime_kind):
         if not isinstance(node, dict) or not isinstance(node.get("type"), str): fail("UI node 必须是含 type 的 object")
         typ = node["type"]
         if typ not in KNOWN_NODES: fail(f"未知 UI 组件：{typ}")
+        if typ in LIVE_TEXT_NODES.values():
+            if depth != 1 or typ != LIVE_TEXT_NODES[scene_name]: fail("实时文字节点必须是对应场景的根节点")
+            if runtime_kind != "none" or "rear.scene" not in capabilities: fail("实时文字需要无脚本运行时与 rear.scene 能力")
         if typ in {"settings.input","settings.action","settings.number","settings.toggle","settings.select"}: has_config_inputs=True
         if typ == "settings.save": has_save=True
         fields={
@@ -201,6 +206,7 @@ def validate_ui(value, state_schema, config_schema, capabilities, runtime_kind):
             "ui.button": {"type","label","onPress","enabled","hint","visibleWhen"}, "ui.image": {"type","asset","alt","visibleWhen"},
             "ui.divider": {"type","visibleWhen"}, "ui.progress": {"type","value","min","max","visibleWhen"},
             "settings.row": {"type","label","value","hint","onPress","visibleWhen"},
+            "settings.liveText": {"type"}, "ui.liveText": {"type"},
             "settings.input": {"type","label","value","hint","placeholder","visibleWhen"},
             "settings.action": {"type","label","value","hint","visibleWhen"},
             "settings.number": {"type","label","value","hint","min","max","visibleWhen"},
@@ -215,6 +221,7 @@ def validate_ui(value, state_schema, config_schema, capabilities, runtime_kind):
             "ui.text":{"value"},"ui.number":{"value"},"ui.button":{"label","onPress"},"ui.image":{"asset"},
             "ui.list":{"items","maxItems"},"ui.icon":{"name","label"},"ui.deadlineText":{"value"},
             "ui.divider":set(),"ui.progress":{"value","min","max"},"settings.row":{"label"},
+            "settings.liveText":set(), "ui.liveText":set(),
             "settings.input":{"label","value"},"settings.action":{"label","value"},"settings.number":{"label","value","min","max"},
             "settings.toggle":{"label","value"},"settings.select":{"label","value","options"},
             "ui.confirm":{"label","title","message","onConfirm"}, "settings.save":set(), "settings.discard":set()}[typ]
@@ -529,7 +536,8 @@ def validate_manifest(m, entries=None):
             if len(entries[path]) > MAX_UI: fail(f"UI 声明超过 64 KiB：{path}")
         if rt["kind"] == "quickjs" and len(entries["main.js"]) > MAX_JS: fail("main.js 超过 512 KiB")
         requested_caps={x["name"] for x in m["capabilities"]["required"]+m["capabilities"]["optional"]}
-        for path in scenes.values():
+        live_text_scenes = set()
+        for scene_name, path in scenes.items():
             try: ui = strict_json(entries[path].decode("utf-8"))
             except Exception as e: fail(f"{path}: UI JSON 无效：{e}")
             validate_ui(ui, data["stateSchema"], data["configSchema"], requested_caps, rt["kind"])
@@ -537,6 +545,15 @@ def validate_manifest(m, entries=None):
                 if node.get("type") == "ui.image" and node.get("asset") not in names: fail(f"UI 引用未列入载荷的图片：{node.get('asset')}")
                 for child in node.get("children", []): check_assets(child)
             check_assets(ui["root"])
+            if ui["root"]["type"] in LIVE_TEXT_NODES.values():
+                if ui["root"]["type"] != LIVE_TEXT_NODES[scene_name]:
+                    fail("实时文字节点与 manifest 场景不匹配")
+                live_text_scenes.add(scene_name)
+        if live_text_scenes:
+            if live_text_scenes != set(LIVE_TEXT_NODES):
+                fail("实时文字的主屏编辑与背屏显示必须成对声明")
+            if not any(cap["name"] == "rear.scene" for cap in m["capabilities"]["required"]):
+                fail("实时文字需要必需的 rear.scene 能力")
         if PANEL_PATH in entries:
             validate_panel(entries[PANEL_PATH], data["stateSchema"], data["configSchema"], requested_caps, rt["kind"])
         decoded_asset_bytes=0

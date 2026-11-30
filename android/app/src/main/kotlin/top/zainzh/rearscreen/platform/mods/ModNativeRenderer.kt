@@ -106,6 +106,7 @@ fun ModNativeScene(
     structuredForm: Boolean = false,
     primaryActionPath: String? = null,
     backHost: ComponentActivity? = null,
+    liveTextEditor: (@Composable () -> Unit)? = null,
 ) {
     val root = scene.getJSONObject("root")
     var drafts by rememberSaveable(mod.id, scene.optString("scene")) { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -148,15 +149,22 @@ fun ModNativeScene(
         LocalStructuredUse provides embedded,
     ) {
         if (rear) {
-            Box(Modifier.fillMaxSize().background(AppPalette.background()).padding(16.dp), contentAlignment = Alignment.Center) {
-                Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", true, onEvent, onSaveConfig)
+            if (liveTextRoot(scene) == LIVE_TEXT_DISPLAY) {
+                ModLiveTextDisplay(ModLiveTextFrame("你好，映桥。", 6), blink = false)
+            } else {
+                Box(Modifier.fillMaxSize().background(AppPalette.background()).padding(16.dp), contentAlignment = Alignment.Center) {
+                    Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", true, onEvent, onSaveConfig)
+                }
             }
         } else {
             val sceneCard: @Composable () -> Unit = {
                 if (!notice.isNullOrBlank()) Text(notice, Modifier.fillMaxWidth(), fontSize = 13.sp, color = AppPalette.secondary())
                 AppCard {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", false, onEvent, onSaveConfig)
+                        if (liveTextRoot(scene) == LIVE_TEXT_EDITOR) {
+                            if (liveTextEditor != null) liveTextEditor()
+                            else Text(stringResource(R.string.mod_live_text_idle_hint), color = AppPalette.secondary())
+                        } else Node(mod, root, state, config, data, drafts, setDraft, clearDrafts, "root", false, onEvent, onSaveConfig)
                     }
                 }
             }

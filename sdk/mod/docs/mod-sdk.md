@@ -258,3 +258,21 @@ globalThis.__remrss = {
 `sessionId` 与 `generation` 是本 Mod 的不透明句柄，不是 task ID。查询和关闭只能访问同一签名 Mod 自己的投放；重建背屏场景或 worker 不会自动关闭投放。开始和关闭需要真实的新鲜用户手势，不能在 `host.effectResult` 中再次请求开始或关闭。
 
 `DIRECT_PHYSICAL` 需要 `rear.cast.direct_physical@1`，由系统布局，不接受区域、内容方向或密度参数。宿主只在能核实原受控投放和交接方式、用户又确认替换时才尝试接管；非受控占用、状态不明或不支持的交接会被拒绝，不会自动改成虚拟投放。背屏 Mod 场景本身不属于可替换的投放。按宿主 capability 与实际请求结果处理，不用设备型号推定结果。
+
+## 主屏编辑，背屏显示实时文字
+
+在无脚本 Mod 中，主屏的 `settings.ui.json` 声明输入：
+
+```json
+{"scene":"settings","root":{"type":"settings.liveText"}}
+```
+
+背屏的 `rear.ui.json` 声明显示：
+
+```json
+{"scene":"rear","root":{"type":"ui.liveText"}}
+```
+
+在 manifest 把 `rear.scene@1` 声明为必需能力。两个场景必须成对声明，实时文字根节点不接受绑定或额外字段。TypeScript 可用 `UiScene` 标注完整场景文件。使用结构化面板时，在 `panel.v1.json` 用 `tool` 为该编辑入口命名。
+
+用户在主屏点「开始显示」后才能输入。背屏只接收已确认的文字，最多 240 个 UTF-16 代码单元。同步数据只存在于当前宿主进程与所打开的背屏会话中；停止或离开编辑器会清除，不会写入 Mod 配置、模型或传给脚本。宿主负责换行和光标。短词追加按用户看到的字形逐个显现；删除、替换与较长粘贴即时更新。减少动态效果时直接显示文字，保留静态光标。

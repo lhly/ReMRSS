@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_live_text_start">Start showing text</string>
+    <string name="mod_live_text_opening">Connecting…</string>
+    <string name="mod_live_text_stop">Stop showing text</string>
+    <string name="mod_live_text_input">Type here</string>
+    <string name="mod_live_text_idle_hint">Start to show your typing on the rear screen.</string>
+    <string name="mod_live_text_editing_hint">Only text you finish typing appears on the rear screen.</string>
+    <string name="mod_live_text_limit">%1$d / %2$d</string>
+    <string name="mod_live_text_rear_idle">Start typing from the Mod page.</string>
+</resources>

@@ -56,6 +56,8 @@ object ModPackageReader {
         "ui.divider" to setOf("type", "visibleWhen"),
         "ui.progress" to setOf("type", "value", "min", "max", "visibleWhen"),
         "settings.row" to setOf("type", "label", "value", "hint", "onPress", "visibleWhen"),
+        LIVE_TEXT_EDITOR to setOf("type"),
+        LIVE_TEXT_DISPLAY to setOf("type"),
         "settings.input" to setOf("type", "label", "value", "hint", "placeholder", "visibleWhen"),
         "settings.action" to setOf("type", "label", "value", "hint", "visibleWhen"),
         "settings.number" to setOf("type", "label", "value", "hint", "min", "max", "visibleWhen"),
@@ -98,6 +100,11 @@ object ModPackageReader {
 
         val settings = parseUi(entries.getValue(parsed.settingsPath), parsed.settingsPath, parsed)
         val rear = parsed.rearPath?.let { parseUi(entries.getValue(it), it, parsed) }
+        val hasLiveTextEditor = liveTextRoot(settings) == LIVE_TEXT_EDITOR
+        val hasLiveTextDisplay = liveTextRoot(rear) == LIVE_TEXT_DISPLAY
+        if (hasLiveTextEditor != hasLiveTextDisplay) {
+            fail(ModPackageError.INVALID_UI, "实时文字的主屏编辑与背屏显示必须成对声明")
+        }
         val panel = entries[ModPanelContract.PAYLOAD_PATH]?.let { bytes ->
             val path = ModPanelContract.PAYLOAD_PATH
             requireStrictJson(bytes, path)
@@ -301,6 +308,15 @@ object ModPackageReader {
                 require(count <= 128 && depth <= 8) { "UI 节点数或深度超过限制" }
                 val type = node.optString("type")
                 val allowed = nodeFields[type] ?: error("未知 UI 组件：$type")
+                if (type == LIVE_TEXT_EDITOR || type == LIVE_TEXT_DISPLAY) {
+                    require(depth == 1 && type == if (expectedScene == "settings") LIVE_TEXT_EDITOR else LIVE_TEXT_DISPLAY) {
+                        "实时文字节点必须是对应场景的根节点"
+                    }
+                    require(manifest.runtime == ModRuntimeKind.NONE &&
+                        manifest.requiredCapabilities.any { it.name == "rear.scene" }) {
+                        "实时文字需要无脚本运行时与必需的 rear.scene 能力"
+                    }
+                }
                 if (type in setOf("settings.input", "settings.number", "settings.toggle", "settings.select", "settings.action")) hasConfigInputs = true
                 if (type == "settings.save") hasSave = true
                 require(node.keys().asSequence().all { it in allowed }) { "$type 含未知字段" }

@@ -173,6 +173,7 @@ class ModRearSceneActivity : ComponentActivity() {
                         logSceneLifecycle("core_closed_event", "reason=${event.reason.name}")
                         ModSceneReadyController.markClosed(launchTicket)
                         coreClosed = true
+                        launch?.owner?.let { modLiveTextSessions.close(ModLiveTextRoute(it, sessionId)) }
                         sceneReady = false
                         finishAndRemoveTask()
                     }
@@ -269,7 +270,10 @@ class ModRearSceneActivity : ComponentActivity() {
             val activePackage = pkg
             val current = model
             ModSceneVisibilitySurface(visible = isSceneContentVisible() && sceneViewportTransition == null && !viewportPresentationRefreshPending) {
-                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
+                if (liveTextRoot(activePackage?.rearScene) == LIVE_TEXT_DISPLAY && error.isEmpty()) {
+                    val stream = modLiveTextSessions.stream(ModLiveTextRoute(route.owner, route.sessionId))
+                    ModLiveTextDisplay(stream?.frame)
+                } else Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
                     if (cutoutReported == false) Text("ROM 未提供可核实的屏幕开孔安全区", color = AppPalette.secondary())
                     if (error.isNotEmpty()) Text(error, color = AppPalette.destructive())
                     else if (activePackage == null || current == null) Text(message, color = AppPalette.secondary())
@@ -454,6 +458,7 @@ class ModRearSceneActivity : ComponentActivity() {
         if (shouldCloseModSceneOnDestroy(isCurrentInstance, isFinishing, isChangingConfigurations) && launch != null && !coreClosed) {
             val route = launch!!
             val closed = runCatching { core.displaySessions.closeScene(route.owner, route.sessionId) }.getOrNull()
+            modLiveTextSessions.close(ModLiveTextRoute(route.owner, route.sessionId))
             Log.i("ModRearSceneLifecycle", "stage=destroy_close session=${route.sessionId} generation=${route.generation} task=$taskId result=${closed?.success == true} error=${closed?.error?.name ?: "none"}")
             ModSceneReadyController.markClosed(launchTicket)
         }

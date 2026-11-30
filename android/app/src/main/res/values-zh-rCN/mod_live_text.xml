@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_live_text_start">开始显示</string>
+    <string name="mod_live_text_opening">正在连接…</string>
+    <string name="mod_live_text_stop">停止显示</string>
+    <string name="mod_live_text_input">在这里打字</string>
+    <string name="mod_live_text_idle_hint">开始后，在这里打字，背屏同步显示。</string>
+    <string name="mod_live_text_editing_hint">已确认的文字会实时显示在背屏。</string>
+    <string name="mod_live_text_limit">%1$d / %2$d</string>
+    <string name="mod_live_text_rear_idle">请在主屏的 Mod 页面开始打字。</string>
+</resources>

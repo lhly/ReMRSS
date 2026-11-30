@@ -15,6 +15,32 @@ def minimal_scenes(project):
     (project/'tests'/'config-changes.json').unlink(missing_ok=True)
 
 class ModToolTests(unittest.TestCase):
+    def test_live_text_requires_a_paired_nonscript_scene_and_mandatory_rear_grant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "live-text-sample"
+            run("create", "live-text-sample", "--out", project, "--template", "blank")
+            settings = {"scene": "settings", "root": {"type": "settings.liveText"}}
+            rear = {"scene": "rear", "root": {"type": "ui.liveText"}}
+            (project / "settings.ui.json").write_text(json.dumps(settings))
+            (project / "rear.ui.json").write_text(json.dumps(rear))
+            run("check", project)
+
+            (project / "rear.ui.json").write_text(json.dumps(
+                {"scene": "rear", "root": {"type": "ui.text", "value": "Not a live display"}}))
+            self.assertIn("成对声明", run("check", project, ok=False).stderr)
+            (project / "rear.ui.json").write_text(json.dumps(rear))
+
+            manifest_file = project / "manifest.json"
+            manifest = json.loads(manifest_file.read_text())
+            manifest["capabilities"]["optional"] += manifest["capabilities"]["required"]
+            manifest["capabilities"]["required"] = []
+            manifest_file.write_text(json.dumps(manifest))
+            self.assertIn("必需的 rear.scene", run("check", project, ok=False).stderr)
+
+            settings["root"] = {"type": "layout.column", "children": [settings["root"]]}
+            (project / "settings.ui.json").write_text(json.dumps(settings))
+            self.assertIn("根节点", run("check", project, ok=False).stderr)
+
     def test_structured_panel_rejects_content_that_bypasses_its_roles(self):
         example = SDK / "examples/reading-log"
         data = json.loads((example / "manifest.json").read_text())["data"]

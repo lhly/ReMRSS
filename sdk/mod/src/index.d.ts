@@ -129,6 +129,11 @@ export type UiNode =
   | { type: 'settings.discard' }
   | { type: 'ui.confirm'; label: string; title: string; message: string; onConfirm: EventAction };
 
+/** A scene document. Live text nodes are valid only at the matching scene root. */
+export type UiScene =
+  | { scene: 'settings'; root: UiNode | { type: 'settings.liveText' } }
+  | { scene: 'rear'; root: UiNode | { type: 'ui.liveText' } };
+
 type StructuredPreference =
   | Omit<Extract<UiNode, { type: 'settings.input' }>, 'visibleWhen'>
   | Omit<Extract<UiNode, { type: 'settings.action' }>, 'visibleWhen'>

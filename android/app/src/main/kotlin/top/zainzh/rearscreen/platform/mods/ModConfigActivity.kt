@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -119,6 +120,9 @@ internal class ModConfigPage(
     @Volatile private var routeActive = false
     private var entered = false
     private var packageUnavailable = false
+    @Volatile private var liveTextAttempt: ModLiveTextStream? = null
+    private var liveTextOpening by mutableStateOf(false)
+    private var liveTextRoute by mutableStateOf<ModLiveTextRoute?>(null)
     private var packageInfo by mutableStateOf<VerifiedModPackage?>(null)
     var model by mutableStateOf<ModPersistedModel?>(null)
         private set
@@ -147,6 +151,7 @@ internal class ModConfigPage(
         // display owns focus, a window focus callback need not follow.
         override fun onResume(owner: LifecycleOwner) = updateSceneVisibility()
         override fun onPause(owner: LifecycleOwner) = publishSceneVisibility(false)
+        override fun onStop(owner: LifecycleOwner) = stopLiveText()
     }
     private var hostData by mutableStateOf(JSONObject())
     private var dataSubscription: Closeable? = null
@@ -219,6 +224,7 @@ internal class ModConfigPage(
             if (closed) return
             if (code in setOf("E_PACKAGE_REPLACED", "E_MOD_REVOKED", "E_MOD_UNINSTALLED")) {
                 packageUnavailable = true
+                stopLiveText()
                 if (target == ModConfigTarget.USE) {
                     publishSceneVisibility(false)
                     model = null
@@ -263,6 +269,7 @@ internal class ModConfigPage(
             entered = true
             activateScene()
         } else {
+            stopLiveText()
             invalidateCastRequest()
             deferredPickerResult = null
             pendingActionBinding = null
@@ -352,7 +359,68 @@ internal class ModConfigPage(
                 pageTitle = title,
                 structuredForm = target == ModConfigTarget.SETTINGS && panel != null,
                 primaryActionPath = panel?.firstActionPath?.takeIf { target == ModConfigTarget.USE && highlightFirstAction },
-                backHost = activity)
+                backHost = activity,
+                liveTextEditor = if (liveTextRoot(scene) == LIVE_TEXT_EDITOR) {
+                    {
+                        ModLiveTextEditor(
+                            active = liveTextRoute != null,
+                            opening = liveTextOpening,
+                            onStart = { startLiveText(active) },
+                            onStop = ::stopLiveText,
+                            onEdit = ::editLiveText,
+                        )
+                    }
+                } else null,
+            )
+        }
+    }
+
+    private fun startLiveText(active: VerifiedModPackage) {
+        if (!sceneVisible || closing || liveTextAttempt != null) return
+        val stream = ModLiveTextStream()
+        liveTextAttempt = stream
+        liveTextOpening = true
+        error = ""
+        openInstalledModRear(active.id, activity.lifecycleScope,
+            sourceCurrent = { !closed && routeActive && liveTextAttempt === stream },
+            closeStaleNewScene = true,
+            onOpened = { owner, sessionId ->
+                val route = ModLiveTextRoute(owner, sessionId)
+                modLiveTextSessions.attach(route, stream) {
+                    if (liveTextAttempt === stream) endLiveText(closeScene = false)
+                }
+                liveTextRoute = route
+                liveTextOpening = false
+            },
+            onClosed = { sessionId ->
+                if (liveTextAttempt === stream && liveTextRoute?.sessionId == sessionId) endLiveText(closeScene = false)
+            },
+        ) { feedback ->
+            if (liveTextAttempt === stream && feedback.failed) {
+                error = feedback.message
+                stopLiveText()
+            }
+        }
+    }
+
+    private fun editLiveText(value: TextFieldValue) {
+        if (sceneVisible && !closing && liveTextRoute != null) liveTextAttempt?.update(value)
+    }
+
+    private fun stopLiveText() = endLiveText(closeScene = true)
+
+    private fun endLiveText(closeScene: Boolean) {
+        val stream = liveTextAttempt ?: return
+        liveTextAttempt = null
+        liveTextOpening = false
+        val route = liveTextRoute ?: return
+        liveTextRoute = null
+        modLiveTextSessions.detach(route, stream)
+        if (closeScene) {
+            val result = core.displaySessions.closeScene(route.owner, route.sessionId)
+            if (!result.success && result.error != top.zainzh.rearscreen.platform.SceneError.STALE_SESSION) {
+                error = getString(R.string.mod_scene_request_failed, result.error?.name.orEmpty())
+            }
         }
     }
 
@@ -386,6 +454,7 @@ internal class ModConfigPage(
 
     fun close() {
         closed = true
+        stopLiveText()
         activity.lifecycle.removeObserver(visibilityLifecycle)
         visibilityDecor?.let { decor ->
             decor.removeOnAttachStateChangeListener(decorAttachListener)
