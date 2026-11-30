@@ -119,13 +119,24 @@
     <string name="ui_license" formatted="false">開源授權條款</string>
     <string name="ui_license_load_failed" formatted="false">無法讀取本機授權條款，請重新安裝完整應用程式。</string>
     <string name="ui_check_updates" formatted="false">檢查更新</string>
-    <string name="ui_updates_help" formatted="false">查詢 GitHub 上的最新正式版本</string>
+    <string name="ui_updates_help" formatted="false">查詢 GitHub 上所選渠道的最新版本</string>
     <string name="ui_update_proxy" formatted="false">鏡像代理</string>
     <string name="ui_update_proxy_help" formatted="false">透過第三方 gh-proxy.com 加速 App 更新和 Mod 社群</string>
+    <string name="ui_update_channel">更新渠道</string>
+    <string name="ui_update_channel_stable">正式版</string>
+    <string name="ui_update_channel_preview">預覽版（不穩定）</string>
+    <string name="ui_update_channel_help">正式版僅接收正式更新；預覽版可提早體驗新功能，也會接收更新的正式版，但可能不穩定。切換渠道不會降級已安裝的版本。</string>
+    <string name="ui_update_preview_available" formatted="false">發現預覽版：{0}</string>
+    <string name="ui_update_wait_for_stable">目前預覽版高於最新正式版，將等待後續正式版更新。</string>
+    <string name="ui_update_incompatible">%1$s 需要 Android API %2$d 或以上，此裝置無法安裝。</string>
+    <plurals name="ui_release_notes_preview_scope">
+        <item quantity="one">包含 %d 個版本的更新說明</item>
+        <item quantity="other">包含 %d 個版本的更新說明</item>
+    </plurals>
     <string name="ui_checking_updates" formatted="false">正在檢查更新…</string>
     <string name="ui_update_available" formatted="false">發現新版本：{0}</string>
-    <string name="ui_update_current" formatted="false">目前已是最新正式版本。</string>
-    <string name="ui_update_local_newer" formatted="false">目前建置比最新發布的正式版本更新。</string>
+    <string name="ui_update_current" formatted="false">目前已是所選渠道的最新版本。</string>
+    <string name="ui_update_local_newer" formatted="false">目前版本高於所選渠道的最新版本。</string>
     <string name="ui_update_none" formatted="false">更新清單暫不可用，可前往 GitHub 發布頁查看。</string>
     <string name="ui_update_restricted" formatted="false">更新來源存取受限，請稍後再試。</string>
     <string name="ui_update_network_error" formatted="false">檢查更新失敗，請檢查網路後再試。</string>

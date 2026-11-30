@@ -18,9 +18,9 @@ import java.util.regex.Pattern;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** On-demand, unauthenticated checks of the stable version manifest on GitHub Raw. */
+/** On-demand, unauthenticated checks of the selected version manifest on GitHub Raw. */
 final class ReleaseUpdateChecker implements AutoCloseable {
-    enum Status { AVAILABLE, CURRENT, LOCAL_NEWER, MANIFEST_UNAVAILABLE, RESTRICTED, NETWORK_ERROR, INVALID_RESPONSE }
+    enum Status { AVAILABLE, CURRENT, LOCAL_NEWER, INCOMPATIBLE, MANIFEST_UNAVAILABLE, RESTRICTED, NETWORK_ERROR, INVALID_RESPONSE }
 
     static final class Result {
         final Status status;
@@ -64,6 +64,7 @@ final class ReleaseUpdateChecker implements AutoCloseable {
     interface Callback { void complete(Result result); }
     interface Fetcher {
         Response fetch() throws IOException;
+        default Response fetch(UpdateChannel channel) throws IOException { return fetch(); }
         default void cancel() { }
     }
     static final class Response {
@@ -84,11 +85,15 @@ final class ReleaseUpdateChecker implements AutoCloseable {
     ReleaseUpdateChecker(Fetcher fetcher) { this.fetcher = fetcher; }
 
     synchronized boolean check(String installedTag, Callback callback) {
+        return check(installedTag, UpdateChannel.STABLE, callback);
+    }
+
+    synchronized boolean check(String installedTag, UpdateChannel channel, Callback callback) {
         if (closed || pending) return false;
         pending = true;
         worker.execute(() -> {
             Result result;
-            try { result = evaluate(fetcher.fetch(), installedTag, BuildConfig.VERSION_CODE); }
+            try { result = evaluate(fetcher.fetch(channel), installedTag, BuildConfig.VERSION_CODE, channel, android.os.Build.VERSION.SDK_INT); }
             catch (IOException failure) { result = new Result(Status.NETWORK_ERROR, ""); }
             final Result completed = result;
             main.post(() -> {
@@ -110,6 +115,10 @@ final class ReleaseUpdateChecker implements AutoCloseable {
     }
 
     static Result evaluate(Response response, String installedTag, int installedCode) {
+        return evaluate(response, installedTag, installedCode, UpdateChannel.STABLE, Integer.MAX_VALUE);
+    }
+
+    static Result evaluate(Response response, String installedTag, int installedCode, UpdateChannel channel, int deviceSdk) {
         if (response.code == 404) return new Result(Status.MANIFEST_UNAVAILABLE, "");
         if (response.code == 403 || response.code == 429) return new Result(Status.RESTRICTED, "");
         if (response.code != 200) return new Result(Status.NETWORK_ERROR, "");
@@ -125,17 +134,21 @@ final class ReleaseUpdateChecker implements AutoCloseable {
             String tag = (String) value;
             Version latest = Version.parse(tag), installed = Version.parse(installedTag);
             if (latest == null || installed == null || installedCode <= 0
-                    || !tag.equals("v" + name) || latest.prerelease.length != 0
-                    || !tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+")) {
+                    || !tag.equals("v" + name) || !Version.isPublishedTag(tag)
+                    || (latest.isPrerelease() && channel != UpdateChannel.PREVIEW)) {
                 return new Result(Status.INVALID_RESPONSE, "");
             }
             int order = latest.compareTo(installed);
             int remoteCode = (Integer) code;
             UpdatePackage apk = UpdatePackage.parse(manifest, tag, remoteCode);
+            if (latest.isPrerelease() && apk.minSdk == 0) return new Result(Status.INVALID_RESPONSE, "");
             ReleaseNotes notes = ReleaseNotes.parseOptional(manifest);
             if (order < 0 || remoteCode < installedCode) return new Result(Status.LOCAL_NEWER, tag);
             if (order > 0 && remoteCode == installedCode) return new Result(Status.INVALID_RESPONSE, "");
             Status status = remoteCode > installedCode ? Status.AVAILABLE : Status.CURRENT;
+            if (status == Status.AVAILABLE && apk.minSdk > deviceSdk) {
+                return new Result(Status.INCOMPATIBLE, tag, apk, notes);
+            }
             ReleaseHistory history = status == Status.AVAILABLE
                     ? ReleaseHistory.parseOptional(manifest, tag, notes) : null;
             return new Result(status, tag, apk, notes, history, installed);
@@ -165,6 +178,10 @@ final class ReleaseUpdateChecker implements AutoCloseable {
             return version;
         }
         boolean isPrerelease() { return prerelease.length != 0; }
+        boolean sameCore(Version other) { return java.util.Arrays.equals(numbers, other.numbers); }
+        static boolean isPublishedTag(String tag) {
+            return tag != null && tag.startsWith("v") && !tag.contains("+") && parse(tag) != null;
+        }
         @Override public int compareTo(Version other) {
             for (int i = 0; i < numbers.length; i++) {
                 int order = numbers[i].compareTo(other.numbers[i]);
@@ -195,9 +212,10 @@ final class ReleaseUpdateChecker implements AutoCloseable {
         RawManifestFetcher(BooleanSupplier proxyEnabled, ConnectionFactory connections) {
             this.proxyEnabled = proxyEnabled; this.connections = connections;
         }
-        @Override public Response fetch() throws IOException {
+        @Override public Response fetch() throws IOException { return fetch(UpdateChannel.STABLE); }
+        @Override public Response fetch(UpdateChannel channel) throws IOException {
             HttpURLConnection connection = connections.open(UpdateNetwork.route(
-                    java.net.URI.create(ProjectInfo.VERSION_MANIFEST), proxyEnabled.getAsBoolean()).toURL());
+                    java.net.URI.create(channel.manifestUrl), proxyEnabled.getAsBoolean()).toURL());
             synchronized (this) {
                 if (cancelled) { connection.disconnect(); throw new IOException("Cancelled"); }
                 active = connection;

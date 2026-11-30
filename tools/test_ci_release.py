@@ -79,7 +79,7 @@ class ReleaseChecks(unittest.TestCase):
 
     def check_legal_assets(self, license_content=b'complete GPL text', notice_content=b'upstream and maintainer credits', signature=None,
                            package_name='top.zainzh.rearscreen', notes_tag='v3.3.2', notes_markdown=None,
-                           target_tag='v3.3.2', history=None):
+                           target_tag='v3.3.2', history=None, min_sdk=36):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             (project / 'LICENSE').write_bytes(b'complete GPL text')
@@ -94,7 +94,7 @@ class ReleaseChecks(unittest.TestCase):
             metadata = release_metadata(f'versionName={version}\nversionCode=2014\n', target_tag)
             def inspect(command, **kwargs):
                 output = ((signature or 'Signer #1 certificate SHA-256 digest: ' + '1' * 64) if 'apksigner' in command[0]
-                          else f"package: name='{package_name}' versionCode='2014' versionName='{version}'")
+                          else f"package: name='{package_name}' versionCode='2014' versionName='{version}'" + (f"\nsdkVersion:'{min_sdk}'" if min_sdk is not None else ''))
                 return subprocess.CompletedProcess(command, 0, stdout=output)
             dist = project / 'dist'
             notes = {'added': ['Test feature'], 'improved': [], 'fixed': []}
@@ -119,6 +119,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual(manifest['apk']['size'], (dist / metadata['apk_name']).stat().st_size)
             self.assertEqual(manifest['apk']['packageName'], 'top.zainzh.rearscreen')
             self.assertEqual(notes, manifest['releaseNotes'])
+            self.assertEqual(min_sdk, manifest['minSdk'])
             if history is not None:
                 self.assertEqual(history, manifest['releaseHistory'])
             lines = (dist / 'SHA256SUMS').read_text().splitlines()
@@ -138,6 +139,14 @@ class ReleaseChecks(unittest.TestCase):
         broken = [{'tag': 'v3.3.3', 'releaseNotes': {'added': ['Wrong'], 'improved': [], 'fixed': []}}]
         with self.assertRaisesRegex(ValueError, 'latest notes differ'):
             self.check_legal_assets(notes_tag='v3.3.3', target_tag='v3.3.3', history=broken)
+
+    def test_preview_artifact_preserves_history_and_verified_min_sdk(self):
+        notes = {'added': ['Test feature'], 'improved': [], 'fixed': []}
+        tag = 'v4.0.0-rc.6'
+        history = [{'tag': 'v3.3.3', 'releaseNotes': notes}, {'tag': tag, 'releaseNotes': notes}]
+        self.check_legal_assets(notes_tag=tag, target_tag=tag, history=history)
+        with self.assertRaisesRegex(ValueError, 'minimum Android API'):
+            self.check_legal_assets(notes_tag=tag, target_tag=tag, history=history, min_sdk=None)
 
     def test_missing_apk_license_prevents_release(self):
         with self.assertRaisesRegex(ValueError, 'complete current LICENSE'):

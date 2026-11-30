@@ -8,15 +8,26 @@ import org.json.JSONObject;
 final class UpdatePackage {
     static final long MAX_SIZE = 256L * 1024 * 1024;
     final String tag, versionName, url, sha256, packageName;
-    final int versionCode;
+    final int versionCode, minSdk;
     final long size;
 
     UpdatePackage(String tag, String versionName, int versionCode, String url, String sha256, long size, String packageName) {
+        this(tag, versionName, versionCode, url, sha256, size, packageName, 0);
+    }
+
+    UpdatePackage(String tag, String versionName, int versionCode, String url, String sha256, long size,
+                  String packageName, int minSdk) {
         this.tag = tag; this.versionName = versionName; this.versionCode = versionCode;
+        this.minSdk = minSdk;
         this.url = url; this.sha256 = sha256; this.size = size; this.packageName = packageName;
     }
 
     static UpdatePackage parse(JSONObject manifest, String tag, int versionCode) throws JSONException {
+        Object minimum = manifest.opt("minSdk");
+        if (manifest.has("minSdk") && (!(minimum instanceof Integer) || (Integer) minimum < 1 || (Integer) minimum > 10000)) {
+            throw new JSONException("Invalid minimum Android API");
+        }
+        int minSdk = minimum instanceof Integer ? (Integer) minimum : 0;
         JSONObject apk = manifest.getJSONObject("apk");
         Object url = apk.get("url"), hash = apk.get("sha256"), size = apk.get("size"), name = apk.get("packageName");
         if (!(url instanceof String) || !(hash instanceof String) || !(name instanceof String)
@@ -27,7 +38,7 @@ final class UpdatePackage {
             throw new JSONException("Invalid APK metadata");
         }
         return new UpdatePackage(tag, tag.substring(1), versionCode, (String) url, (String) hash,
-                ((Number) size).longValue(), (String) name);
+                ((Number) size).longValue(), (String) name, minSdk);
     }
 
     static boolean validDownloadUrl(String url, String tag) {
@@ -54,10 +65,12 @@ final class UpdatePackage {
 
     String toJson() {
         try {
-            return new JSONObject().put("schemaVersion", 1).put("versionName", versionName)
+            JSONObject manifest = new JSONObject().put("schemaVersion", 1).put("versionName", versionName)
                     .put("versionCode", versionCode).put("tag", tag)
                     .put("apk", new JSONObject().put("url", url).put("sha256", sha256)
-                            .put("size", size).put("packageName", packageName)).toString();
+                            .put("size", size).put("packageName", packageName));
+            if (minSdk > 0) manifest.put("minSdk", minSdk);
+            return manifest.toString();
         } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
     }
 }

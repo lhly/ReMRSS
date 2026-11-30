@@ -31,8 +31,10 @@ class ReleaseNotesChecks(unittest.TestCase):
                          ['v3.3.3', 'v3.3.4', 'v3.4.0', 'v3.5.0', 'v3.6.0', 'v3.6.1', 'v3.6.2'])
         self.assertEqual(history[-1]['releaseNotes'], latest)
         self.assertTrue(any('启动超时' in item for item in history[-2]['releaseNotes']['fixed']))
-        self.assertIsNone(extract_release_history(changelog, 'v4.0.0-rc.4',
-                                                  extract_release_notes(changelog, 'v4.0.0-rc.4')))
+        preview = extract_release_history(changelog, 'v4.0.0-rc.6',
+                                          extract_release_notes(changelog, 'v4.0.0-rc.6'))
+        self.assertEqual([entry['tag'] for entry in preview], [entry['tag'] for entry in history] +
+                         [f'v4.0.0-rc.{number}' for number in range(1, 7)])
         for malformed in (history[1:], history[:-1], history + history[-1:], list(reversed(history))):
             with self.assertRaises(ValueError):
                 validate_release_history(malformed, 'v3.6.2', latest)

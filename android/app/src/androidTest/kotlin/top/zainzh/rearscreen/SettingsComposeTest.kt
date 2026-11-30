@@ -599,6 +599,126 @@ class SettingsComposeTest {
             FileOutputStream(file).use { screenshot!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } finally { compose.runOnIdle { ui.destroy() } }
     }
+    @Test fun updateChannelSwitchRetainsPreferenceAndNeverOffersDowngrade() {
+        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText().trim() }
+        val locales = compose.activity.getSystemService(LocaleManager::class.java)
+        val oldLocales = locales.applicationLocales
+        val night = shell("cmd uimode night").substringAfterLast(' ')
+        val font = shell("settings get system font_scale")
+        val auto = shell("settings get system accelerometer_rotation")
+        val rotation = shell("settings get system user_rotation").toIntOrNull() ?: 0
+        val prefs = compose.activity.getSharedPreferences("mrss_settings", android.content.Context.MODE_PRIVATE)
+        val oldChannel = prefs.getString("update_channel", null)
+        val installed = BuildConfig.SOURCE_TAG
+        val core = installed.substringBefore('-')
+        val rc = installed.substringAfter("-rc.", "").toIntOrNull()
+        val cycle = if (rc != null) core else "v${core.removePrefix("v").substringBefore('.').toInt() + 1}.0.0"
+        val middle = "$cycle-rc.${(rc ?: 0) + 1}"
+        val target = "$cycle-rc.${(rc ?: 0) + 2}"
+        fun notes(item: String) = org.json.JSONObject().put("added", org.json.JSONArray().put(item))
+            .put("improved", org.json.JSONArray()).put("fixed", org.json.JSONArray())
+        fun entry(tag: String, note: String) = org.json.JSONObject().put("tag", tag).put("releaseNotes", notes(note))
+        val history = org.json.JSONArray().put(entry("v3.3.3", "历史旧功能"))
+        if (installed != "v3.3.3") history.put(entry(installed, "已经安装的功能"))
+        history.put(entry(middle, "中间预览新增功能")).put(entry(target, "最新版预览新增功能"))
+        val preview = org.json.JSONObject(ReleaseUpdateCheckerTest.manifest(target, BuildConfig.VERSION_CODE + 2))
+            .put("minSdk", 36).put("releaseNotes", notes("最新版预览新增功能"))
+            .put("releaseHistory", history).toString()
+        val stable = ReleaseUpdateCheckerTest.manifest("v3.6.2", 2021)
+        val channels = java.util.Collections.synchronizedList(mutableListOf<UpdateChannel>())
+        val previewGate = CountDownLatch(1)
+        try {
+            locales.applicationLocales = LocaleList.forLanguageTags("zh-CN")
+            shell("cmd uimode night no")
+            shell("settings put system font_scale 1.0")
+            shell("wm user-rotation -d 0 lock 0")
+            compose.waitUntil(10_000) {
+                val config = compose.activity.resources.configuration
+                config.orientation == Configuration.ORIENTATION_PORTRAIT && config.fontScale == 1f && config.locales[0].language == "zh"
+            }
+            UpdateChannel.STABLE.save(compose.activity)
+            checker(automatic = false, fetch = object : ReleaseUpdateChecker.Fetcher {
+                override fun fetch(): ReleaseUpdateChecker.Response = error("channel must be bound to request")
+                override fun fetch(channel: UpdateChannel): ReleaseUpdateChecker.Response {
+                    channels.add(channel)
+                    if (channel == UpdateChannel.PREVIEW) previewGate.await()
+                    return ReleaseUpdateChecker.Response(200, if (channel == UpdateChannel.PREVIEW) preview else stable)
+                }
+            })
+            fun channelRow(): SemanticsNodeInteraction {
+                val list = compose.onNodeWithTag("settings_list")
+                list.performScrollToNode(hasTestTag("update_channel"))
+                val node = compose.onNodeWithTag("update_channel")
+                val bottom = node.fetchSemanticsNode().boundsInRoot.bottom
+                val nav = compose.onNodeWithContentDescription(s("screen_title")).fetchSemanticsNode().boundsInRoot.top
+                if (bottom > nav - 16f) list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, bottom - nav + 32f) }
+                return node.assertIsDisplayed()
+            }
+            channelRow().assertTextContains("正式版").assertIsEnabled()
+            capturePagePolish("channel-settings")
+            channelRow().performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("modal_action_0").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modal_action_0").assertIsSelected()
+            capturePagePolish("channel-light-choice")
+            compose.onNodeWithTag("modal_action_1").performClick()
+            compose.waitUntil(10_000) { channels.size == 1 }
+            channelRow().assertIsNotEnabled()
+            previewGate.countDown()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("update_dialog_action_0").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasText("发现预览版：$target") and hasAnyAncestor(isDialog())).assertExists()
+            compose.onNodeWithTag("update_release_notes_scope").assertTextEquals("包含 2 个版本的更新说明")
+            compose.onNodeWithText("中间预览新增功能", substring = true).assertExists()
+            compose.onNodeWithText("已经安装的功能", substring = true).assertDoesNotExist()
+            compose.onNodeWithText(s(R.string.ui_download_update)).assertIsDisplayed()
+            assertEquals(UpdateChannel.PREVIEW, UpdateChannel.read(compose.activity))
+            capturePagePolish("channel-preview-update")
+            shell("cmd uimode night yes")
+            shell("settings put system font_scale 1.6")
+            shell("wm user-rotation -d 0 lock 1")
+            compose.waitUntil(15_000) {
+                val config = compose.activity.resources.configuration
+                config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.fontScale == 1.6f &&
+                    config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("update_release_notes_scope").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(UpdateChannel.PREVIEW, UpdateChannel.read(compose.activity))
+            compose.onNodeWithText(s(R.string.ui_cancel)).performClick()
+            tab("nav_settings")
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings_list").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { runCatching { channelRow().assertIsEnabled(); true }.getOrDefault(false) }
+            channelRow().assertTextContains("预览版（不稳定）").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("modal_action_1").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modal_action_1").performScrollTo().assertIsSelected()
+            capturePagePolish("channel-dark-landscape")
+            compose.onNodeWithTag("modal_action_0").performScrollTo().performClick()
+            compose.waitUntil(10_000) { channels.size == 2 }
+            val stableSummary = when {
+                installed == "v3.6.2" -> R.string.ui_update_current
+                UpdateChannel.defaultForTag(installed) == UpdateChannel.PREVIEW -> R.string.ui_update_wait_for_stable
+                else -> R.string.ui_update_local_newer
+            }
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText(s(stableSummary)) and hasAnyAncestor(isDialog()))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(s(R.string.ui_download_update)).assertDoesNotExist()
+            assertEquals(listOf(UpdateChannel.PREVIEW, UpdateChannel.STABLE), channels.toList())
+            assertEquals(UpdateChannel.STABLE, UpdateChannel.read(compose.activity))
+            capturePagePolish("channel-wait-stable")
+            compose.onNodeWithText(s(R.string.ui_cancel)).performClick()
+        } finally {
+            previewGate.countDown()
+            if (oldChannel == null) prefs.edit().remove("update_channel").apply()
+            else prefs.edit().putString("update_channel", oldChannel).apply()
+            locales.applicationLocales = oldLocales
+            shell("cmd uimode night $night")
+            shell(if (font == "null") "settings delete system font_scale" else "settings put system font_scale $font")
+            shell(if (auto == "1") "wm user-rotation -d 0 free" else "wm user-rotation -d 0 lock $rotation")
+        }
+    }
+
     @Test fun cumulativeUpdateNotesKeepActionsVisibleInLightAndDarkLargeLandscape() {
         fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
             instrumentation.uiAutomation.executeShellCommand(command)

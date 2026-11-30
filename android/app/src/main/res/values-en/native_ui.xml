@@ -119,13 +119,24 @@
     <string name="ui_license" formatted="false">Open source license</string>
     <string name="ui_license_load_failed" formatted="false">Unable to read the bundled license. Please reinstall the complete app.</string>
     <string name="ui_check_updates" formatted="false">Check for updates</string>
-    <string name="ui_updates_help" formatted="false">Check the latest stable release on GitHub</string>
+    <string name="ui_updates_help" formatted="false">Check GitHub for updates on the selected channel</string>
     <string name="ui_update_proxy" formatted="false">Mirror proxy</string>
     <string name="ui_update_proxy_help" formatted="false">Download App updates and community Mods through third-party gh-proxy.com</string>
+    <string name="ui_update_channel">Update channel</string>
+    <string name="ui_update_channel_stable">Stable</string>
+    <string name="ui_update_channel_preview">Preview (unstable)</string>
+    <string name="ui_update_channel_help">Stable receives only stable releases. Preview may be unstable and also receives newer stable releases. Switching channels never downgrades the installed app.</string>
+    <string name="ui_update_preview_available" formatted="false">Found preview: {0}</string>
+    <string name="ui_update_wait_for_stable">The installed preview is newer than the latest stable release. You will receive future stable updates.</string>
+    <string name="ui_update_incompatible">%1$s requires Android API %2$d or higher and cannot be installed on this device.</string>
+    <plurals name="ui_release_notes_preview_scope">
+        <item quantity="one">Includes changes from %d release.</item>
+        <item quantity="other">Includes changes from %d releases.</item>
+    </plurals>
     <string name="ui_checking_updates" formatted="false">Checking for updates…</string>
     <string name="ui_update_available" formatted="false">New version available: {0}</string>
-    <string name="ui_update_current" formatted="false">You are using the latest stable version.</string>
-    <string name="ui_update_local_newer" formatted="false">This build is newer than the latest stable release.</string>
+    <string name="ui_update_current" formatted="false">Already up to date on the selected channel.</string>
+    <string name="ui_update_local_newer" formatted="false">This build is newer than the selected channel.</string>
     <string name="ui_update_none" formatted="false">The update manifest is unavailable. You can check the GitHub releases page.</string>
     <string name="ui_update_restricted" formatted="false">The update source is restricting requests. Please try again later.</string>
     <string name="ui_update_network_error" formatted="false">Could not check for updates. Check your connection and try again.</string>

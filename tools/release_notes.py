@@ -89,29 +89,50 @@ def extract_release_notes(changelog, tag):
     return validate_release_notes(result)
 
 
-def stable_version(tag):
-    if not isinstance(tag, str) or not TAG_PATTERN.fullmatch(tag) or '-' in tag:
+def release_version(tag):
+    """Sortable SemVer key; a stable release sorts after all previews of its core version."""
+    match = TAG_PATTERN.fullmatch(tag) if isinstance(tag, str) and len(tag) <= 128 else None
+    if not match:
         return None
-    return tuple(map(int, tag[1:].split('.')))
+    parts = (match[4] or '').split('.') if match[4] else []
+    if any(part.isdigit() and len(part) > 1 and part.startswith('0') for part in parts):
+        return None
+    prerelease = tuple((0, int(part)) if part.isdigit() else (1, part) for part in parts)
+    return tuple(map(int, match.group(1, 2, 3))) + (not parts, prerelease)
+
+
+def stable_version(tag):
+    version = release_version(tag)
+    return version[:3] if version is not None and version[3] else None
+
+
+def history_version(tag, target):
+    """Stable history plus previews of the selected, not-yet-finalized release cycle."""
+    version = release_version(tag)
+    if version is None or version[:3] < HISTORY_START or version > target:
+        return None
+    if not version[3] and (target[3] or version[:3] != target[:3]):
+        return None
+    return version
 
 
 def validate_release_history(history, tag, latest_notes):
-    """Validate a complete, oldest-first stable history ending at the candidate tag."""
-    target = stable_version(tag)
+    """Validate an oldest-first history ending at the candidate tag."""
+    target = release_version(tag)
     if target is None or not isinstance(history, list) or not history:
-        raise ValueError('releaseHistory must be a nonempty stable release list.')
+        raise ValueError('releaseHistory must be a nonempty release list.')
     result = []
     previous = None
     for entry in history:
         if not isinstance(entry, dict) or set(entry) != {'tag', 'releaseNotes'}:
             raise ValueError('Invalid releaseHistory entry.')
-        version = stable_version(entry['tag'])
-        if version is None or version < HISTORY_START or version > target or (previous is not None and version <= previous):
-            raise ValueError('releaseHistory tags must be unique ascending stable versions within the supported range.')
+        version = history_version(entry['tag'], target)
+        if version is None or (previous is not None and version <= previous):
+            raise ValueError('releaseHistory tags must be unique ascending versions within the selected release cycle.')
         previous = version
         result.append({'tag': entry['tag'], 'releaseNotes': validate_release_notes(entry['releaseNotes'])})
     if stable_version(result[0]['tag']) != HISTORY_START or result[-1]['tag'] != tag:
-        raise ValueError('releaseHistory must cover the stable history through the candidate.')
+        raise ValueError('releaseHistory must cover the release history through the candidate.')
     if result[-1]['releaseNotes'] != validate_release_notes(latest_notes):
         raise ValueError('releaseHistory latest notes differ from releaseNotes.')
     if len(json.dumps(result, ensure_ascii=False, indent=2).encode('utf-8')) > MAX_HISTORY_BYTES:
@@ -120,19 +141,18 @@ def validate_release_history(history, tag, latest_notes):
 
 
 def extract_release_history(changelog, tag, latest_notes):
-    target = stable_version(tag)
-    if target is None or target < HISTORY_START:
-        return None  # Preview releases and legacy package tags do not advance the stable feed.
+    target = release_version(tag)
+    if target is None or target[:3] < HISTORY_START:
+        return None  # Legacy package tags do not advance the current application's feeds.
     tags = []
     for line in changelog.splitlines():
         match = VERSION_HEADING.match(line)
         if match:
             candidate = 'v' + match.group(1)
-            version = stable_version(candidate)
-            if version is not None and HISTORY_START <= version <= target:
+            if history_version(candidate, target) is not None:
                 tags.append(candidate)
     history = [{'tag': candidate, 'releaseNotes': extract_release_notes(changelog, candidate)}
-               for candidate in sorted(tags, key=stable_version)]
+               for candidate in sorted(tags, key=release_version)]
     return validate_release_history(history, tag, latest_notes)
 
 

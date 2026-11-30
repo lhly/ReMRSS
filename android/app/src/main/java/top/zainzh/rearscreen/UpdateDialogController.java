@@ -22,6 +22,7 @@ final class UpdateDialogController {
     // The checker is application-context-only. The listener is detached with its Activity.
     public static final class Session extends ViewModel {
         ReleaseUpdateChecker checker;
+        UpdateChannel channel;
         ReleaseUpdateChecker.Result result;
         ReleaseUpdateChecker.Result pendingAutomaticResult;
         UpdateDownloadTask task;
@@ -88,6 +89,7 @@ final class UpdateDialogController {
         }
     }
 
+    private static final String KEY_CHANNEL = "update_session_channel";
     private static final String KEY_CHECKING = "update_session_checking";
     private static final String KEY_AUTO_CLAIMED = "update_session_auto_claimed";
     private static final String KEY_CURRENT_AUTO = "update_session_current_auto";
@@ -126,6 +128,11 @@ final class UpdateDialogController {
         session = new ViewModelProvider(activity, new ViewModelProvider.NewInstanceFactory()).get(Session.class);
         session.listener = checkListener;
         synchronized (session) {
+            UpdateChannel selected = UpdateChannel.read(activity);
+            if (session.channel != null && session.channel != selected) {
+                session.replaceWithInjectedChecker(checker, automaticChecksEnabled);
+            }
+            session.channel = selected;
             if (injectedChecker) {
                 session.replaceWithInjectedChecker(checker, automaticChecksEnabled);
             } else {
@@ -138,23 +145,24 @@ final class UpdateDialogController {
 
     private void restoreSession(Bundle saved, boolean automaticChecksEnabled) {
         session.initialized = true;
-        if (saved == null) return;
+        if (saved == null || (saved.containsKey(KEY_CHANNEL)
+                && !session.channel.value.equals(saved.getString(KEY_CHANNEL)))) return;
         boolean wasChecking = saved.getBoolean(KEY_CHECKING, false);
         session.automaticCheckClaimed = saved.getBoolean(KEY_AUTO_CLAIMED, false);
         session.currentCheckAutomatic = saved.getBoolean(KEY_CURRENT_AUTO, false);
         session.manualRequested = saved.getBoolean(KEY_MANUAL, false);
         session.pendingAutomaticOffer = saved.getBoolean(KEY_PENDING_AUTO, false);
         session.pendingAutomaticResult = readResult(saved, KEY_PENDING_AUTO_MANIFEST,
-                KEY_PENDING_AUTO_STATUS, KEY_PENDING_AUTO_TAG);
+                KEY_PENDING_AUTO_STATUS, KEY_PENDING_AUTO_TAG, session.channel);
         session.pendingManualResult = readResult(saved, KEY_PENDING_MANUAL,
-                KEY_PENDING_MANUAL_STATUS, KEY_PENDING_MANUAL_TAG);
+                KEY_PENDING_MANUAL_STATUS, KEY_PENDING_MANUAL_TAG, session.channel);
         session.automaticOfferConsumed = saved.getBoolean(KEY_AUTO_CONSUMED, false);
         // A process death loses the worker. Reopen the same logical request on first foreground.
         session.checking = false;
         if (wasChecking && session.currentCheckAutomatic) session.automaticCheckClaimed = false;
         if (wasChecking && !session.currentCheckAutomatic) session.manualRequested = true;
         ReleaseUpdateChecker.Result restored = readResult(saved, KEY_DIALOG_MANIFEST,
-                KEY_DIALOG_STATUS, KEY_DIALOG_TAG);
+                KEY_DIALOG_STATUS, KEY_DIALOG_TAG, session.channel);
         if (restored != null) {
             session.result = restored;
             session.visible = saved.getBoolean(KEY_DIALOG_VISIBLE, false);
@@ -170,9 +178,19 @@ final class UpdateDialogController {
     static String summary(Context context, ReleaseUpdateChecker.Result result) {
         String key;
         switch (result.status) {
-            case AVAILABLE: return context.getString(R.string.ui_update_available).replace("{0}", result.tag);
+            case AVAILABLE:
+                ReleaseUpdateChecker.Version target = ReleaseUpdateChecker.Version.parse(result.tag);
+                return context.getString(target != null && target.isPrerelease()
+                        ? R.string.ui_update_preview_available : R.string.ui_update_available).replace("{0}", result.tag);
             case CURRENT: key = "update_current"; break;
-            case LOCAL_NEWER: key = "update_local_newer"; break;
+            case LOCAL_NEWER:
+                if (UpdateChannel.read(context) == UpdateChannel.STABLE
+                        && UpdateChannel.defaultForTag(BuildConfig.SOURCE_TAG) == UpdateChannel.PREVIEW) {
+                    return context.getString(R.string.ui_update_wait_for_stable);
+                }
+                key = "update_local_newer"; break;
+            case INCOMPATIBLE:
+                return context.getString(R.string.ui_update_incompatible, result.tag, result.apk.minSdk);
             case MANIFEST_UNAVAILABLE: key = "update_none"; break;
             case RESTRICTED: key = "update_restricted"; break;
             case INVALID_RESPONSE: key = "update_invalid"; break;
@@ -182,18 +200,19 @@ final class UpdateDialogController {
     }
 
     private static ReleaseUpdateChecker.Result readResult(Bundle saved, String manifestKey,
-            String statusKey, String tagKey) {
+            String statusKey, String tagKey, UpdateChannel channel) {
         String manifest = saved.getString(manifestKey);
         if (manifest != null) {
             ReleaseUpdateChecker.Result parsed = ReleaseUpdateChecker.evaluate(
-                    new ReleaseUpdateChecker.Response(200, manifest), BuildConfig.SOURCE_TAG, BuildConfig.VERSION_CODE);
+                    new ReleaseUpdateChecker.Response(200, manifest), BuildConfig.SOURCE_TAG, BuildConfig.VERSION_CODE,
+                    channel, android.os.Build.VERSION.SDK_INT);
             if (parsed.status != ReleaseUpdateChecker.Status.INVALID_RESPONSE) return parsed;
         }
         String statusName = saved.getString(statusKey);
         if (statusName == null) return null;
         try {
             ReleaseUpdateChecker.Status status = ReleaseUpdateChecker.Status.valueOf(statusName);
-            if (status == ReleaseUpdateChecker.Status.AVAILABLE) return null;
+            if (status == ReleaseUpdateChecker.Status.AVAILABLE || status == ReleaseUpdateChecker.Status.INCOMPATIBLE) return null;
             return new ReleaseUpdateChecker.Result(status, saved.getString(tagKey, ""));
         } catch (IllegalArgumentException malformed) {
             return null;
@@ -210,6 +229,26 @@ final class UpdateDialogController {
     }
 
     boolean isChecking() { synchronized (session) { return session.checking; } }
+
+    boolean canSwitchChannel() {
+        synchronized (session) { return !session.checking && !session.visible && session.task == null; }
+    }
+
+    boolean switchChannel(UpdateChannel channel) {
+        synchronized (session) {
+            if (!canSwitchChannel() || session.channel == channel) return false;
+            channel.save(activity);
+            session.channel = channel;
+            session.pendingAutomaticResult = null;
+            session.pendingManualResult = null;
+            session.pendingAutomaticOffer = false;
+            session.automaticOfferConsumed = true;
+            session.automaticCheckClaimed = true;
+            session.manualRequested = false;
+            session.currentCheckAutomatic = false;
+            return true;
+        }
+    }
 
     void startAutomaticCheck() {
         synchronized (session) {
@@ -246,7 +285,7 @@ final class UpdateDialogController {
         session.checking = true;
         session.currentCheckAutomatic = automatic;
         session.manualRequested = !automatic;
-        boolean started = session.checker.check(BuildConfig.SOURCE_TAG, session::complete);
+        boolean started = session.checker.check(BuildConfig.SOURCE_TAG, session.channel, session::complete);
         if (!started) {
             session.checking = false;
             session.currentCheckAutomatic = false;
@@ -343,6 +382,7 @@ final class UpdateDialogController {
 
     void saveState(Bundle saved) {
         synchronized (session) {
+            saved.putString(KEY_CHANNEL, session.channel.value);
             saved.putBoolean(KEY_CHECKING, session.checking);
             saved.putBoolean(KEY_AUTO_CLAIMED, session.automaticCheckClaimed);
             saved.putBoolean(KEY_CURRENT_AUTO, session.currentCheckAutomatic);
@@ -415,7 +455,8 @@ final class UpdateDialogController {
                 labels.add(activity.getString(R.string.ui_view_release)); actions.add(() -> { cancel(); openRelease(result.releaseUrl()); });
             }
         } else {
-            boolean failed = result.status != ReleaseUpdateChecker.Status.CURRENT && result.status != ReleaseUpdateChecker.Status.LOCAL_NEWER;
+            boolean failed = result.status != ReleaseUpdateChecker.Status.CURRENT && result.status != ReleaseUpdateChecker.Status.LOCAL_NEWER
+                    && result.status != ReleaseUpdateChecker.Status.INCOMPATIBLE;
             if (failed) { labels.add(activity.getString(R.string.ui_retry)); actions.add(() -> { cancel(); retryCheck.run(); }); }
             labels.add(activity.getString(R.string.ui_view_releases)); actions.add(() -> { cancel(); openRelease(failed ? ProjectInfo.RELEASES : result.releaseUrl()); });
         }
@@ -425,7 +466,10 @@ final class UpdateDialogController {
         String notesScope = "";
         if (available && !notes.isEmpty()) {
             if (result.notesVersionCount > 1) {
-                notesScope = activity.getResources().getQuantityString(R.plurals.ui_release_notes_scope,
+                ReleaseUpdateChecker.Version target = ReleaseUpdateChecker.Version.parse(result.tag);
+                int scope = target != null && target.isPrerelease()
+                        ? R.plurals.ui_release_notes_preview_scope : R.plurals.ui_release_notes_scope;
+                notesScope = activity.getResources().getQuantityString(scope,
                         result.notesVersionCount, result.notesVersionCount);
             } else if (result.notesVersionCount == 0) {
                 notesScope = activity.getString(R.string.ui_release_notes_latest_only);

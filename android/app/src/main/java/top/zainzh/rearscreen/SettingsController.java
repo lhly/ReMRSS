@@ -136,6 +136,7 @@ final class SettingsController {
             @Override public void saveDuration(int seconds, boolean neverAutoClose) { saveNotificationDuration(seconds, neverAutoClose); }
             @Override public void action(String method) { SettingsController.this.action(method); }
             @Override public void updates() { checkForUpdates(); }
+            @Override public void updateChannel() { chooseUpdateChannel(); }
             @Override public void showInRecents(boolean shown) { updateRecentsVisibility(shown); }
             @Override public void proxy(boolean enabled) { UpdateNetwork.setProxyEnabled(activity, enabled); updateResult = null; updateHome(); }
             @Override public void permissions() { navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE); }
@@ -332,6 +333,22 @@ final class SettingsController {
     }
 
 
+    private void chooseUpdateChannel() {
+        if (!updateDialog.canSwitchChannel()) return;
+        UpdateChannel selected = UpdateChannel.read(activity);
+        modal.showGuideChoices(activity.getString(R.string.ui_update_channel),
+                activity.getString(R.string.ui_update_channel_help),
+                new String[]{activity.getString(UpdateChannel.STABLE.label), activity.getString(UpdateChannel.PREVIEW.label)},
+                new Runnable[]{() -> changeUpdateChannel(UpdateChannel.STABLE), () -> changeUpdateChannel(UpdateChannel.PREVIEW)},
+                selected.ordinal());
+    }
+
+    private void changeUpdateChannel(UpdateChannel channel) {
+        if (!updateDialog.switchChannel(channel)) return;
+        updateResult = null;
+        checkForUpdates();
+    }
+
     void checkForUpdates() {
         if (destroyed) return;
         checkingUpdates = true;
@@ -370,7 +387,8 @@ final class SettingsController {
         composeUi.updateSettings(selected, listenerGranted(), preferences.getDuration(), updateSummaryText(), checkingUpdates, UpdateNetwork.proxyEnabled(activity),
                 preferences.isNotificationNeverAutoClose(), clickAction.usesRear(), preferences.showInRecents(),
                 activity.getString(RearNotificationExitMode.read(activity).label), activity.getString(clickAction.label),
-                notificationClickRecovery(false), notificationClickRecovery(true));
+                notificationClickRecovery(false), notificationClickRecovery(true),
+                activity.getString(UpdateChannel.read(activity).label), !checkingUpdates && updateDialog.canSwitchChannel());
     }
 
     private void updateRecentsVisibility(boolean shown) {

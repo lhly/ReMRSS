@@ -14,7 +14,7 @@ import subprocess
 import sys
 import zipfile
 
-from release_notes import HISTORY_START, format_release_notes, stable_version, validate_release_history, validate_release_notes
+from release_notes import HISTORY_START, format_release_notes, release_version, validate_release_history, validate_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ID = 'top.zainzh.rearscreen'
@@ -116,8 +116,8 @@ def verify_apk(apk, metadata, dist, project=ROOT):
             raise ValueError('Extracted release notes do not match the release tag.')
         release_notes = validate_release_notes(extracted.get('releaseNotes'))
         release_history = None
-        stable = stable_version(tag)
-        if stable is not None and stable >= HISTORY_START:
+        version = release_version(tag)
+        if version is not None and version[:3] >= HISTORY_START:
             release_history = validate_release_history(extracted.get('releaseHistory'), tag, release_notes)
         if (dist / 'release-notes.md').read_text(encoding='utf-8') != format_release_notes(release_notes):
             raise ValueError('Release body differs from the structured notes artifact.')
@@ -138,6 +138,9 @@ def verify_apk(apk, metadata, dist, project=ROOT):
     package = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, re.MULTILINE)
     if not package or package.groups() != (PACKAGE_ID, metadata['build_number'], metadata['version']):
         raise ValueError('APK package or version differs from the intended release.')
+    minimum = re.search(r"^sdkVersion:'([0-9]+)'$", badging, re.MULTILINE)
+    if not minimum or not 1 <= int(minimum[1]) <= 10000:
+        raise ValueError('APK must declare a valid minimum Android API.')
     if 'application-debuggable' in badging:
         raise ValueError('Refusing to publish a debuggable APK.')
     with zipfile.ZipFile(apk) as archive:
@@ -164,7 +167,7 @@ def verify_apk(apk, metadata, dist, project=ROOT):
         raise ValueError('Invalid GitHub repository name.')
     # CI artifact only: APK digest/size come from the verified bytes, not hand-entered values.
     manifest = {'schemaVersion': 1, 'versionName': metadata['version'], 'versionCode': int(metadata['build_number']), 'tag': tag,
-                'apk': {'url': f'https://github.com/{repository}/releases/download/{tag}/{target.name}',
+                'minSdk': int(minimum[1]), 'apk': {'url': f'https://github.com/{repository}/releases/download/{tag}/{target.name}',
                         'sha256': hashlib.sha256(target.read_bytes()).hexdigest(), 'size': target.stat().st_size,
                         'packageName': PACKAGE_ID}, 'releaseNotes': release_notes}
     if release_history is not None:

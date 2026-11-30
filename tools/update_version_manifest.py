@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""After a stable ReMRSS release succeeds, update its isolated feed using the CI token."""
+"""After publication succeeds, update the stable or inclusive preview feed using the CI token."""
 
 import base64
 import argparse
@@ -12,11 +12,12 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from ci_release import LEGACY_REPOSITORY, PACKAGE_ID, REPOSITORY, release_metadata
-from release_notes import HISTORY_START, stable_version, validate_release_history, validate_release_notes
+from release_notes import HISTORY_START, history_version, release_version, stable_version, validate_release_history, validate_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = 'main'  # Must match ProjectInfo.VERSION_MANIFEST in the Android client.
 FEED_PATH = 'updates/remrss/version.json'  # Keep the old app's root version.json unchanged.
+PREVIEW_FEED_PATH = 'updates/remrss/preview.json'
 
 
 class ApiError(Exception):
@@ -56,14 +57,18 @@ class GitHubApi:
             raise ApiError(error.code) from None
 
 
-def validate_manifest(manifest, require_apk=False):
+def validate_manifest(manifest, require_apk=False, allow_preview=False):
     if not isinstance(manifest, dict) or type(manifest.get('schemaVersion')) is not int or manifest['schemaVersion'] != 1:
         raise ValueError('Unsupported version manifest schema.')
     name, code, tag = (manifest.get(key) for key in ('versionName', 'versionCode', 'tag'))
-    if not isinstance(name, str) or not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', name):
-        raise ValueError('The manifest must describe a stable semantic version.')
+    version = release_version(tag)
+    if not isinstance(name, str) or version is None or (not allow_preview and not version[3]):
+        raise ValueError('The manifest must describe an allowed semantic version.')
     if type(code) is not int or not 0 < code <= 2100000000 or tag != 'v' + name:
         raise ValueError('Invalid manifest versionCode or tag.')
+    minimum = manifest.get('minSdk')
+    if 'minSdk' in manifest and (type(minimum) is not int or not 1 <= minimum <= 10000):
+        raise ValueError('Invalid minimum Android API.')
     apk = manifest.get('apk')
     if 'releaseNotes' in manifest:
         # Optional display metadata must never invalidate an otherwise usable APK update.
@@ -82,11 +87,11 @@ def validate_manifest(manifest, require_apk=False):
         if not isinstance(apk.get('url'), str) or not re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/'
                 + re.escape(tag) + r'/[A-Za-z0-9][A-Za-z0-9._-]{0,150}\.apk', apk['url']):
             raise ValueError('Invalid release download URL.')
-    return tuple(int(part) for part in name.split('.'))
+    return version if allow_preview else version[:3]
 
 
-def published_manifest(metadata, tag, release, repository, manifest):
-    validate_manifest(manifest, require_apk=True)
+def published_manifest(metadata, tag, release, repository, manifest, allow_preview=False):
+    validate_manifest(manifest, require_apk=True, allow_preview=allow_preview)
     if any((manifest['versionName'] != metadata['version'], manifest['versionCode'] != int(metadata['build_number']), manifest['tag'] != tag)):
         raise ValueError('Verified artifact metadata does not match the release tag.')
     try:
@@ -95,13 +100,20 @@ def published_manifest(metadata, tag, release, repository, manifest):
         raise ValueError('Verified artifact is missing valid categorized release notes.') from None
     if 'releaseHistory' in manifest:
         validate_release_history(manifest['releaseHistory'], tag, notes)
-    if metadata['prerelease'] != 'false' or not isinstance(release, dict) or any((
+    prerelease = metadata['prerelease'] == 'true'
+    if prerelease != (stable_version(tag) is None) or (prerelease and not allow_preview):
+        raise ValueError('Release type is not allowed in this update channel.')
+    if allow_preview and 'minSdk' not in manifest:
+        raise ValueError('Preview channel requires a verified minimum Android API.')
+    if allow_preview and release_version(tag)[:3] >= HISTORY_START and 'releaseHistory' not in manifest:
+        raise ValueError('Preview channel requires verified release history.')
+    if not isinstance(release, dict) or any((
             release.get('tag_name') != tag,
             release.get('draft') is not False,
-            release.get('prerelease') is not False,
+            release.get('prerelease') is not prerelease,
             not release.get('published_at'),
             release.get('html_url') != f'https://github.com/{repository}/releases/tag/{tag}')):
-        raise ValueError('Only a published, non-draft stable release may update version.json.')
+        raise ValueError('Only a published, non-draft release of the expected type may update its feed.')
     uploaded = {asset.get('name') for asset in release.get('assets', [])
                 if isinstance(asset, dict) and asset.get('state') == 'uploaded'
                 and type(asset.get('size')) is int and asset['size'] > 0}
@@ -125,8 +137,9 @@ def verify_published_history(api, repository, candidate):
     history = candidate.get('releaseHistory')
     if history is None:
         return  # Legacy artifacts have no history.
-    target = stable_version(candidate['tag'])
+    target = release_version(candidate['tag'])
     published = set()
+    newest_published = target
     page = 1
     while True:
         releases = api('GET', f'/repos/{repository}/releases?per_page=30&page={page}')
@@ -135,11 +148,13 @@ def verify_published_history(api, repository, candidate):
         for release in releases:
             if not isinstance(release, dict):
                 raise ValueError('Unexpected release history entry.')
-            version = stable_version(release.get('tag_name'))
-            if (version is not None and HISTORY_START <= version <= target
-                    and release.get('draft') is False and release.get('prerelease') is False
-                    and release.get('published_at')):
-                published.add(release['tag_name'])
+            release_tag = release.get('tag_name')
+            version = release_version(release_tag)
+            if (version is not None and version[:3] >= HISTORY_START and release.get('draft') is False
+                    and release.get('prerelease') is (not version[3]) and release.get('published_at')):
+                newest_published = max(newest_published, version)
+                if history_version(release_tag, target) is not None:
+                    published.add(release_tag)
         if len(releases) < 30:
             break
         page += 1
@@ -147,11 +162,13 @@ def verify_published_history(api, repository, candidate):
     if recorded != published:
         missing = ', '.join(sorted(published - recorded)) or '-'
         extra = ', '.join(sorted(recorded - published)) or '-'
-        raise ValueError(f'Stable release history does not match published tags (missing: {missing}; unpublished: {extra}).')
+        raise ValueError(f'Release history does not match published tags (missing: {missing}; unpublished: {extra}).')
+    return newest_published
 
 
-def should_update(current, candidate):
-    old_version, new_version = validate_manifest(current), validate_manifest(candidate)
+def should_update(current, candidate, allow_preview=False):
+    old_version = validate_manifest(current, allow_preview=allow_preview)
+    new_version = validate_manifest(candidate, allow_preview=allow_preview)
     if new_version < old_version:
         return False  # A delayed older job must never roll back the stable feed.
     if new_version == old_version:
@@ -172,37 +189,50 @@ def should_update(current, candidate):
         if 'releaseHistory' in current:
             if current['releaseHistory'] != candidate.get('releaseHistory'):
                 raise ValueError('An existing release tag cannot change its release history.')
-        return ((current_notes is None and 'releaseNotes' in candidate)
+        if 'minSdk' in current and current['minSdk'] != candidate.get('minSdk'):
+            raise ValueError('An existing release tag cannot change its minimum Android API.')
+        return (('minSdk' not in current and 'minSdk' in candidate)
+                or (current_notes is None and 'releaseNotes' in candidate)
                 or ('releaseHistory' not in current and 'releaseHistory' in candidate))
     if candidate['versionCode'] <= current['versionCode']:
-        raise ValueError('New stable releases must increase versionCode.')
+        raise ValueError('New releases must increase versionCode.')
     if 'releaseHistory' in candidate:
         history = {entry['tag'] for entry in candidate['releaseHistory']}
-        if old_version >= HISTORY_START and current['tag'] not in history:
-            raise ValueError('New stable history must include the previous published release.')
-        # Historical notes may be edited for readability, but published tags cannot disappear.
-        if any(entry['tag'] not in history for entry in current.get('releaseHistory', [])):
-            raise ValueError('New stable history must retain prior published tags.')
+        target = release_version(candidate['tag'])
+        # A finalized or superseded preview cycle is replaced by its stable summary.
+        if history_version(current['tag'], target) is not None and current['tag'] not in history:
+            raise ValueError('New release history must include the previous published release.')
+        if any(history_version(entry['tag'], target) is not None and entry['tag'] not in history
+               for entry in current.get('releaseHistory', [])):
+            raise ValueError('New release history must retain prior published tags.')
     elif 'releaseHistory' in current:
-        raise ValueError('New stable releases must retain release history.')
+        raise ValueError('New releases must retain release history.')
     return True
 
 
-def publish(api, repository, tag, metadata, artifact):
+def publish(api, repository, tag, metadata, artifact, channel='stable'):
+    if channel not in ('stable', 'preview'):
+        raise ValueError('Unknown update channel.')
+    allow_preview = channel == 'preview'
+    feed_path = PREVIEW_FEED_PATH if allow_preview else FEED_PATH
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         raise ValueError('Invalid repository name.')
     # Validate the tag before constructing any request paths.
     validate_manifest({'schemaVersion': 1, 'versionName': metadata['version'],
-                       'versionCode': int(metadata['build_number']), 'tag': tag})
+                       'versionCode': int(metadata['build_number']), 'tag': tag}, allow_preview=allow_preview)
     release = api('GET', f'/repos/{repository}/releases/tags/{tag}')
-    candidate = published_manifest(metadata, tag, release, repository, artifact)
-    verify_published_history(api, repository, candidate)
+    candidate = published_manifest(metadata, tag, release, repository, artifact, allow_preview)
+    newest_published = verify_published_history(api, repository, candidate)
+    if allow_preview and newest_published is not None and newest_published > release_version(tag):
+        # Never initialize/advance the inclusive feed to a lower release just because its job ran later.
+        print('A newer published release exists; its verified artifact must populate the preview feed.')
+        return False
     if repository == REPOSITORY:
         # Installed clients before the repository rename require this exact download prefix.
         # Rewrite only the feed URL, after validating the canonical published attachment.
         legacy_url = f'https://github.com/{LEGACY_REPOSITORY}/releases/download/{tag}/{metadata["apk_name"]}'
         candidate = dict(candidate, apk=dict(candidate['apk'], url=legacy_url))
-    endpoint = f'/repos/{repository}/contents/{FEED_PATH}'
+    endpoint = f'/repos/{repository}/contents/{feed_path}'
     for attempt in range(3):
         sha = None
         try:
@@ -214,11 +244,11 @@ def publish(api, repository, tag, metadata, artifact):
             if file.get('type') != 'file' or file.get('encoding') != 'base64' or not file.get('sha'):
                 raise ValueError('Unexpected version.json contents response.')
             current = json.loads(base64.b64decode(''.join(file['content'].split()), validate=True))
-            if not should_update(current, candidate):
+            if not should_update(current, candidate, allow_preview):
                 return False
             sha = file['sha']
         content = json.dumps(candidate, ensure_ascii=False, indent=2) + '\n'
-        payload = {'message': f'chore: update ReMRSS stable manifest to {tag}',
+        payload = {'message': f'chore: update ReMRSS {channel} manifest to {tag}',
                    'branch': BRANCH,
                    'content': base64.b64encode(content.encode('utf-8')).decode('ascii')}
         if sha:
@@ -236,6 +266,7 @@ def publish(api, repository, tag, metadata, artifact):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifact', type=Path, default=Path('dist/version-artifact.json'))
+    parser.add_argument('--channel', choices=('stable', 'preview'), default='stable')
     args = parser.parse_args()
     try:
         if os.environ.get('GITHUB_ACTIONS') != 'true':
@@ -243,8 +274,8 @@ def main():
         tag = os.environ.get('RELEASE_TAG', '')
         metadata = release_metadata((ROOT / 'version.properties').read_text(), tag)
         updated = publish(GitHubApi(os.environ.get('GH_TOKEN', '')),
-                          os.environ.get('GITHUB_REPOSITORY', ''), tag, metadata, json.loads(args.artifact.read_text()))
-        print('Stable version.json updated.' if updated else 'Stable manifest is already current or newer; unchanged.')
+                          os.environ.get('GITHUB_REPOSITORY', ''), tag, metadata, json.loads(args.artifact.read_text()), args.channel)
+        print(f'{args.channel} manifest updated.' if updated else f'{args.channel} manifest is already current or newer; unchanged.')
     except (ValueError, OSError, KeyError, TypeError, ApiError, URLError) as error:
         print(f'Version manifest update failed: {error}', file=sys.stderr)
         sys.exit(1)

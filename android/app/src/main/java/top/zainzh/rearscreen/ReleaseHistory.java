@@ -7,7 +7,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Optional stable history carried alongside the unchanged latest-release notes. */
+/** Optional selected-release history carried alongside the unchanged latest-release notes. */
 final class ReleaseHistory {
     static final int MAX_HISTORY_BYTES = 192 * 1024;
     private static final String FIRST_TAG = "v3.3.3";
@@ -46,6 +46,8 @@ final class ReleaseHistory {
             return null;
         }
         List<Entry> entries = new ArrayList<>();
+        ReleaseUpdateChecker.Version latest = ReleaseUpdateChecker.Version.parse(latestTag);
+        if (latest == null) return null;
         ReleaseUpdateChecker.Version previous = null;
         try {
             for (int index = 0; index < array.length(); index++) {
@@ -54,7 +56,9 @@ final class ReleaseHistory {
                 if (!(value instanceof String)) return null;
                 String tag = (String) value;
                 ReleaseUpdateChecker.Version version = ReleaseUpdateChecker.Version.parse(tag);
-                if (version == null || !tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+")
+                if (version == null || !ReleaseUpdateChecker.Version.isPublishedTag(tag)
+                        || version.compareTo(latest) > 0
+                        || (version.isPrerelease() && (!latest.isPrerelease() || !version.sameCore(latest)))
                         || (previous != null && version.compareTo(previous) <= 0)) return null;
                 ReleaseNotes notes = ReleaseNotes.parseOptional(entry);
                 if (notes.isEmpty()) return null;
@@ -70,15 +74,20 @@ final class ReleaseHistory {
         return new ReleaseHistory(entries);
     }
 
-    /** A stable install must be in the published history; preview installs use subsequent stable notes. */
+    /** Finalized release cycles use the stable summary; active cycles require the installed preview tag. */
     Selection select(ReleaseUpdateChecker.Version installed, ReleaseNotes latestNotes) {
-        boolean covered = installed.isPrerelease() && installed.compareTo(entries.get(0).version) >= 0;
+        boolean covered = false;
+        boolean targetPreview = entries.get(entries.size() - 1).version.isPrerelease();
+        if (!targetPreview && installed.isPrerelease() && installed.compareTo(entries.get(0).version) >= 0) {
+            covered = true;
+        }
         List<ReleaseNotes> selected = new ArrayList<>();
         // Newest first, while keeping each version's original bullet ordering.
         for (int index = entries.size() - 1; index >= 0; index--) {
             Entry entry = entries.get(index);
             int order = entry.version.compareTo(installed);
-            if (order == 0) covered = true;
+            if (order == 0 || (installed.isPrerelease() && !entry.version.isPrerelease()
+                    && entry.version.sameCore(installed))) covered = true;
             if (order > 0) selected.add(entry.notes);
         }
         if (!covered || selected.isEmpty()) return new Selection(latestNotes, 0);

@@ -9,6 +9,7 @@ final class ProjectInfo {
     static final String LEGACY_RELEASES = "https://github.com/lhly/MiRearScreenSwitcher/releases";
     static final String RELEASE_PACKAGE = "top.zainzh.rearscreen";
     static final String TUTORIAL_SOURCE = "https://docs.qq.com/doc/DVWxpT3hQdHNPR3Zy?dver=";
+    static final String PREVIEW_MANIFEST = "https://raw.githubusercontent.com/" + REPOSITORY_NAME + "/main/updates/remrss/preview.json";
     static final String VERSION_MANIFEST = "https://raw.githubusercontent.com/" + REPOSITORY_NAME + "/main/updates/remrss/version.json";
 
     static String urlForAction(String action) {

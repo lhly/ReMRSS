@@ -85,7 +85,7 @@ jobs:
             'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.0.12077973'
 
       - name: Test cumulative release notes in the Android client
-        run: ./android/gradlew -p android :app:testDebugUnitTest --tests 'top.zainzh.rearscreen.ReleaseHistoryTest' --console=plain
+        run: ./android/gradlew -p android :app:testDebugUnitTest --tests 'top.zainzh.rearscreen.ReleaseHistoryTest' --tests 'top.zainzh.rearscreen.UpdateChannelTest' --console=plain
 
       - name: Restore and validate signing key
         env:
@@ -199,9 +199,8 @@ jobs:
           fi
 
   update-version:
-    name: Update ReMRSS stable Raw version manifest
+    name: Update ReMRSS Raw version manifests
     needs: [build, release]
-    if: needs.build.outputs.prerelease == 'false'
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
@@ -221,8 +220,13 @@ jobs:
           name: release-${{ github.ref_name }}
           path: dist
 
-      - name: Update main/updates/remrss/version.json after publication
+      - name: Update selected release channels after publication
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: python3 tools/update_version_manifest.py
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          if [[ "$PRERELEASE" == "false" ]]; then
+            python3 tools/update_version_manifest.py --channel stable
+          fi
+          python3 tools/update_version_manifest.py --channel preview

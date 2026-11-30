@@ -65,6 +65,11 @@ final class UpdateApkVerifier {
                 || !update.packageName.equals(installed.packageName)) throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.PACKAGE);
         long code = archive.getLongVersionCode();
         long current = installed.getLongVersionCode();
+        if (update.minSdk > 0 && (archive.applicationInfo == null
+                || archive.applicationInfo.minSdkVersion != update.minSdk
+                || update.minSdk > android.os.Build.VERSION.SDK_INT)) {
+            throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.VERSION);
+        }
         if (code != update.versionCode || !update.versionName.equals(archive.versionName) || code <= current) {
             throw new UpdateDownloadTask.Failure(UpdateDownloadTask.Error.VERSION);
         }

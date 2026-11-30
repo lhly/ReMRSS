@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 
 from ci_release import LEGACY_REPOSITORY, release_metadata
 from release_notes import format_release_notes
-from update_version_manifest import ApiError, FEED_PATH, GitHubApi, publish, should_update, validate_manifest, verify_published_history
+from update_version_manifest import ApiError, FEED_PATH, PREVIEW_FEED_PATH, GitHubApi, publish, should_update, validate_manifest, verify_published_history
 
 REPO = 'lhly/ReMRSS'
 TAG = 'v3.3.2'
@@ -300,6 +300,63 @@ class ManifestChecks(unittest.TestCase):
         self.assertEqual(payload['apk'], dict(artifact['apk'], url=artifact['apk']['url'].replace(REPO, LEGACY_REPOSITORY)))
         self.assertFalse(publish(api, REPO, tag, metadata, artifact))
         self.assertEqual(len(api.writes), 1)
+
+    def test_preview_publish_is_isolated_and_final_stable_replaces_preview_cycle(self):
+        api = FakeApi()
+        preview_tag = 'v4.0.0-rc.6'
+        stable_tag = 'v4.0.0'
+        def fixture(tag, code, tags):
+            artifact = copy.deepcopy(CANDIDATE)
+            artifact.update(tag=tag, versionName=tag[1:], versionCode=code, minSdk=36)
+            artifact['apk']['url'] = artifact['apk']['url'].replace(TAG, tag)
+            artifact['releaseHistory'] = [{'tag': item, 'releaseNotes': artifact['releaseNotes']} for item in tags]
+            meta = release_metadata(f'versionName={tag[1:]}\nversionCode={code}\n', tag)
+            release_data = release()
+            release_data.update(tag_name=tag, prerelease='-' in tag, html_url=f'https://github.com/{REPO}/releases/tag/{tag}')
+            for asset in release_data['assets']:
+                asset['name'] = asset['name'].replace(TAG, tag)
+                asset['browser_download_url'] = asset['browser_download_url'].replace(TAG, tag)
+            api.release = release_data
+            return artifact, meta
+        def published(tag):
+            return dict(tag_name=tag, draft=False, prerelease='-' in tag, published_at='2026-11-30T00:00:00Z')
+        tags = ['v3.3.3', 'v3.6.2', 'v4.0.0-rc.2', preview_tag]
+        api.release_pages['1'] = [published(tag) for tag in tags]
+        artifact, meta = fixture(preview_tag, 2027, tags)
+        with self.assertRaises(ValueError):
+            publish(api, REPO, preview_tag, meta, artifact)
+        self.assertEqual(api.writes, [])
+        self.assertTrue(publish(api, REPO, preview_tag, meta, artifact, 'preview'))
+        self.assertEqual(api.writes[-1][1], f'/repos/{REPO}/contents/{PREVIEW_FEED_PATH}')
+        self.assertFalse(any(call[1] == f'/repos/{REPO}/contents/{FEED_PATH}' for call in api.calls))
+        self.assertFalse(publish(api, REPO, preview_tag, meta, artifact, 'preview'))
+        old_preview = json.loads(base64.b64decode(api.writes[-1][2]['content']))
+        stable, stable_meta = fixture(stable_tag, 2028, ['v3.3.3', 'v3.6.2', stable_tag])
+        api.release_pages['1'].append(published(stable_tag))
+        self.assertTrue(publish(api, REPO, stable_tag, stable_meta, stable, 'preview'))
+        updated = json.loads(base64.b64decode(api.writes[-1][2]['content']))
+        self.assertEqual(updated['tag'], stable_tag)
+        self.assertFalse(any('-rc.' in entry['tag'] for entry in updated['releaseHistory']))
+        self.assertFalse(should_update(updated, old_preview, allow_preview=True))
+        self.assertEqual(validate_manifest(updated, allow_preview=True)[:3], (4, 0, 0))
+
+    def test_preview_feed_cannot_be_bootstrapped_by_an_older_release(self):
+        api = FakeApi()
+        artifact = copy.deepcopy(CANDIDATE)
+        tag = 'v3.3.3'
+        artifact.update(tag=tag, versionName='3.3.3', versionCode=2015, minSdk=24)
+        artifact['apk']['url'] = artifact['apk']['url'].replace(TAG, tag)
+        artifact['releaseHistory'] = [{'tag': tag, 'releaseNotes': artifact['releaseNotes']}]
+        meta = release_metadata('versionName=3.3.3\nversionCode=2015\n', tag)
+        api.release.update(tag_name=tag, html_url=f'https://github.com/{REPO}/releases/tag/{tag}')
+        for asset in api.release['assets']:
+            asset['name'] = asset['name'].replace(TAG, tag)
+            asset['browser_download_url'] = asset['browser_download_url'].replace(TAG, tag)
+        api.release_pages['1'] = [api.release, dict(tag_name='v4.0.0-rc.6', draft=False, prerelease=True,
+                                                   published_at='2026-11-30')]
+        api.file = None
+        self.assertFalse(publish(api, REPO, tag, meta, artifact, 'preview'))
+        self.assertEqual(api.writes, [])
 
     def test_history_must_match_published_stable_tags_across_pages(self):
         api = FakeApi()

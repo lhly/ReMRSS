@@ -79,6 +79,7 @@ class MiuixSettingsUi(
         fun saveDuration(seconds: Int, neverAutoClose: Boolean)
         fun action(method: String)
         fun updates()
+        fun updateChannel()
         fun showInRecents(shown: Boolean)
         fun proxy(enabled: Boolean)
         fun permissions()
@@ -102,7 +103,7 @@ class MiuixSettingsUi(
         val neverAutoClose: Boolean = false, val openOnRear: Boolean = false,
         val showInRecents: Boolean = false, val lockedHomeExitLabel: String = "",
         val notificationClickLabel: String = "", val forwardingRecovery: SettingRecovery? = null,
-        val lockedRecovery: SettingRecovery? = null)
+        val lockedRecovery: SettingRecovery? = null, val updateChannel: String = "", val channelSwitchEnabled: Boolean = true)
     private var settings by mutableStateOf(SettingsState())
     private var durationSheetVisible by mutableStateOf(false)
     private var durationValue by mutableIntStateOf(savedState?.getInt("notification_duration_draft_value", 10) ?: 10)
@@ -217,9 +218,9 @@ class MiuixSettingsUi(
                        neverAutoClose: Boolean = false, openOnRear: Boolean = false,
                        showInRecents: Boolean = false, lockedHomeExitLabel: String = "",
                        notificationClickLabel: String = "", forwardingRecovery: SettingRecovery? = null,
-                       lockedRecovery: SettingRecovery? = null) {
+                       lockedRecovery: SettingRecovery? = null, updateChannel: String = "", channelSwitchEnabled: Boolean = true) {
         settings = SettingsState(selected, listener, duration, updates, checking, proxy, neverAutoClose,
-            openOnRear, showInRecents, lockedHomeExitLabel, notificationClickLabel, forwardingRecovery, lockedRecovery)
+            openOnRear, showInRecents, lockedHomeExitLabel, notificationClickLabel, forwardingRecovery, lockedRecovery, updateChannel, channelSwitchEnabled)
     }
     fun updateNotificationSelectionCount(count: Int) {
         settings = settings.copy(selected = count)
@@ -962,6 +963,10 @@ class MiuixSettingsUi(
                 AppCard {
                     AppRow(s("check_updates"), settings.updates, enabled = !settings.checking, action = actions::updates,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    AppDivider()
+                    AppRow(stringResource(R.string.ui_update_channel), null,
+                        modifier = Modifier.testTag("update_channel"), enabled = settings.channelSwitchEnabled,
+                        action = actions::updateChannel, value = settings.updateChannel)
                     AppDivider()
                     AppToggle(s("update_proxy"), s("update_proxy_help"), settings.proxy, !settings.checking,
                         onChange = actions::proxy)
