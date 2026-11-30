@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 internal data class RouteRowOrigin(
     val itemId: String, val bounds: Rect?, val title: String, val titleBounds: Rect?,
     val titleMaxLines: Int = Int.MAX_VALUE,
+    val enableSwitch: RouteRowSwitch? = null,
 )
 
 /** One interruptible push/pop presentation, shared by settings windows and hosted routes. */
@@ -324,7 +325,9 @@ internal fun AppStandaloneRoutes(
                 rowReveal -> Modifier.testTag("navigation_motion_parent")
                 else -> Modifier.retreatingRoute(position, direction).testTag("navigation_motion_parent")
             }
-            AppRoutePane(route == parent, parentMotion) { content(parent, route == parent) }
+            ModRowSwitchSource(if (rowReveal) motion.rowOrigin else null, position) {
+                AppRoutePane(route == parent, parentMotion) { content(parent, route == parent) }
+            }
             if (child != null) {
                 val pane: @Composable (Modifier) -> Unit = { childMotion ->
                     AppRoutePane(route == child, childMotion.testTag("navigation_motion_child")) {

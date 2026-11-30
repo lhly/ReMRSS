@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_panel_no_scene">This Mod has no page of this kind.</string>
+    <string name="mod_panel_grant_rear">Allow rear display</string>
+    <string name="mod_panel_preview_rear">Preview rear display</string>
+    <string name="mod_panel_open_legacy">Open Mod panel</string>
+    <string name="mod_panel_enable_hint">Use the switch above to enable this Mod.</string>
+    <string name="mod_panel_expanded">Expanded</string>
+    <string name="mod_panel_collapsed">Collapsed</string>
+    <string name="mod_panel_grant">Allow</string>
+    <string name="mod_panel_revoke">Revoke</string>
+    <string name="mod_panel_granted">Granted</string>
+    <string name="mod_panel_not_granted">Not granted</string>
+    <string name="mod_panel_permission_action">%1$s: %2$s</string>
+    <string name="mod_panel_preview_options">Advanced preview</string>
+    <string name="mod_panel_loading_settings">Loading settings…</string>
+    <string name="mod_panel_saved">Settings saved</string>
+    <string name="mod_panel_discard_title">Discard unsaved changes?</string>
+    <string name="mod_panel_discard_note">Your changes will be lost if you leave without saving.</string>
+    <string name="mod_panel_keep_editing">Keep editing</string>
+    <string name="mod_panel_discard_exit">Discard and leave</string>
+    <string name="mod_panel_confirm">Confirm</string>
+    <string name="mod_panel_save">Save settings</string>
+    <string name="mod_panel_discard">Discard changes</string>
+</resources>

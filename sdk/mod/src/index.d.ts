@@ -129,6 +129,22 @@ export type UiNode =
   | { type: 'settings.discard' }
   | { type: 'ui.confirm'; label: string; title: string; message: string; onConfirm: EventAction };
 
+type StructuredPreference =
+  | Omit<Extract<UiNode, { type: 'settings.input' }>, 'visibleWhen'>
+  | Omit<Extract<UiNode, { type: 'settings.action' }>, 'visibleWhen'>
+  | Extract<UiNode, { type: 'settings.number' | 'settings.toggle' | 'settings.select' }>;
+
+/** Content of the optional, signed panel.v1.json payload. */
+export type StructuredModPanel = {
+  version: 1;
+  summary: string;
+  status?: Array<{ type: 'settings.row'; label: string; value: BoundValue; hint?: string }>;
+  actions?: Array<Omit<Extract<UiNode, { type: 'ui.button' }>, 'enabled' | 'visibleWhen'>
+    | Extract<UiNode, { type: 'ui.confirm' }>>;
+  settings?: StructuredPreference[];
+  tool?: string;
+};
+
 export function defineMod<T extends Record<string, unknown>>(descriptor: T): Readonly<T>;
 export const host: {
   notification: { publish(request: NotificationRequest): ModEffect; cancel(id: string): ModEffect };

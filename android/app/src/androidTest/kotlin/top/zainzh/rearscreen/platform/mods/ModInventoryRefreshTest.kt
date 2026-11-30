@@ -43,6 +43,7 @@ class ModInventoryRefreshTest {
                 lateinit var page: ModSettingsPage
                 scenario.onActivity { activity ->
                     page = ModSettingsPage(activity, null, null, navigateBack = {}, openDetail = {})
+                    page.setInventoryVisible(true)
                     activity.miuixContent { AppPageWindow { page.Content(active = true) } }
                 }
                 val list = compose.onNodeWithTag("mod_management_scroll")

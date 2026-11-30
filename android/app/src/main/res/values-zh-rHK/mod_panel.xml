@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_panel_no_scene">此 Mod 沒有這類頁面。</string>
+    <string name="mod_panel_grant_rear">授權背屏顯示</string>
+    <string name="mod_panel_preview_rear">預覽背屏效果</string>
+    <string name="mod_panel_open_legacy">開啟模組面板</string>
+    <string name="mod_panel_enable_hint">在右上角啟用後即可使用。</string>
+    <string name="mod_panel_expanded">已展開</string>
+    <string name="mod_panel_collapsed">已摺疊</string>
+    <string name="mod_panel_grant">授權</string>
+    <string name="mod_panel_revoke">撤銷</string>
+    <string name="mod_panel_granted">已授權</string>
+    <string name="mod_panel_not_granted">尚未授權</string>
+    <string name="mod_panel_permission_action">%1$s%2$s權限</string>
+    <string name="mod_panel_preview_options">進階預覽</string>
+    <string name="mod_panel_loading_settings">正在載入設定…</string>
+    <string name="mod_panel_saved">已儲存設定</string>
+    <string name="mod_panel_discard_title">捨棄未儲存的變更？</string>
+    <string name="mod_panel_discard_note">不儲存就離開，這次變更將會遺失。</string>
+    <string name="mod_panel_keep_editing">繼續編輯</string>
+    <string name="mod_panel_discard_exit">捨棄並離開</string>
+    <string name="mod_panel_confirm">確認</string>
+    <string name="mod_panel_save">儲存設定</string>
+    <string name="mod_panel_discard">取消變更</string>
+</resources>

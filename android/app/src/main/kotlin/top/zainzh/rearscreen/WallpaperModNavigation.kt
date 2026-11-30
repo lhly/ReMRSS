@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import top.zainzh.rearscreen.platform.mods.ModConfigPage
+import top.zainzh.rearscreen.platform.mods.ModConfigTarget
 import top.zainzh.rearscreen.platform.mods.ModPreviewPage
 import top.zainzh.rearscreen.platform.mods.ModSettingsPage
 
@@ -51,6 +52,9 @@ internal class WallpaperModNavigation(
 
     private fun containsRoute(route: Int, ancestor: Int) = NavigationMotion.containsRoute(route, ancestor, ::parentRoute)
 
+    private fun showsModInventory(route: Int) =
+        route == MOD_MANAGEMENT_ROUTE || route == MOD_DETAIL_ROUTE || !standalone && route == 2
+
     private fun needsWallpaper(route: Int) = containsRoute(route, WALLPAPER_STUDIO_ROUTE)
 
     private fun openWallpaper(state: Bundle? = null) {
@@ -78,17 +82,17 @@ internal class WallpaperModNavigation(
             openPreview = ::openModPreview,
             openWallpaper = ::openModWallpaper)
 
-    private fun openModConfig(modId: String) {
+    private fun openModConfig(modId: String, target: ModConfigTarget) {
         if (page != MOD_DETAIL_ROUTE) return
-        if (modConfig?.modId != modId) {
+        if (modConfig?.modId != modId || modConfig?.target != target) {
             modConfig?.close()
-            modConfig = createModConfig(modId, null)
+            modConfig = createModConfig(modId, null, target)
         }
         navigate(MOD_CONFIG_ROUTE)
     }
 
-    private fun createModConfig(modId: String, state: Bundle?) =
-        ModConfigPage(activity, modId, state) {
+    private fun createModConfig(modId: String, state: Bundle?, target: ModConfigTarget) =
+        ModConfigPage(activity, modId, state, target) {
             if (page == MOD_CONFIG_ROUTE && modConfig?.modId == modId) navigate(MOD_DETAIL_ROUTE)
         }
 
@@ -177,13 +181,16 @@ internal class WallpaperModNavigation(
             else -> null
         }
         restoredChildId?.let { modManagement?.selectDetail(it) }
-        if (page == MOD_DETAIL_ROUTE || restoredChildId != null) {
+        modManagement?.setInventoryVisible(showsModInventory(page))
+        if (restoredChildId != null) {
             // The inactive detail is drawn behind a restored child during predictive back.
             modManagement?.reload()
         }
         if (page == MOD_CONFIG_ROUTE) {
             modConfig = createModConfig(savedState?.getString("native_mod_config_id").orEmpty(),
-                savedState?.getBundle("native_mod_config")).also { it.setRouteActive(true) }
+                savedState?.getBundle("native_mod_config"),
+                if (savedState?.getBoolean("native_mod_full_tool") == true) ModConfigTarget.TOOL else ModConfigTarget.SETTINGS,
+            ).also { it.setRouteActive(true) }
         }
         if (page == MOD_PREVIEW_ROUTE) {
             modPreview = createModPreview(savedState?.getString("native_mod_preview_id").orEmpty(),
@@ -200,6 +207,7 @@ internal class WallpaperModNavigation(
 
     fun onRouteChanged(previous: Int, target: Int) {
         if (previous == MOD_MANAGEMENT_ROUTE && target == WALLPAPER_THEMES_ROUTE) wallpaper?.refreshThemes()
+        modManagement?.setInventoryVisible(showsModInventory(target))
         modConfig?.setRouteActive(target == MOD_CONFIG_ROUTE)
         modPreview?.setRouteActive(target == MOD_PREVIEW_ROUTE)
     }
@@ -214,6 +222,7 @@ internal class WallpaperModNavigation(
         }
         if (page == MOD_CONFIG_ROUTE) modConfig?.let {
             bundle.putString("native_mod_config_id", it.modId)
+            bundle.putBoolean("native_mod_full_tool", it.target == ModConfigTarget.TOOL)
             bundle.putBundle("native_mod_config", Bundle().also(it::save))
         }
         if (page == MOD_PREVIEW_ROUTE) modPreview?.let {

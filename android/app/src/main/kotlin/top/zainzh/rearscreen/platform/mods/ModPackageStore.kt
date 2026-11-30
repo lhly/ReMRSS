@@ -76,6 +76,8 @@ data class InstalledMod(
     val optionalCapabilities: List<ModCapability>,
     val grantedCapabilities: Set<String>,
     val wallpaperTheme: ModWallpaperThemeKind? = null,
+    val hasPanelContract: Boolean = false,
+    internal val archiveName: String? = null,
 )
 
 object ModPackageStore {
@@ -87,15 +89,17 @@ object ModPackageStore {
 
     @Synchronized internal fun list(context: Context, storage: ModPackageStoreTestSession.Storage? = null): List<InstalledMod> {
         val database = db(context, storage).readableDatabase
-        return database.rawQuery("SELECT mod_id,name,author_fingerprint,logical_session_id,version,version_code,data_version,enabled,manifest_json FROM installed_mods ORDER BY name COLLATE NOCASE", null).use { cursor ->
+        return database.rawQuery("SELECT mod_id,name,author_fingerprint,logical_session_id,version,version_code,data_version,enabled,manifest_json,package_path FROM installed_mods ORDER BY name COLLATE NOCASE", null).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     val manifest = JSONObject(cursor.getString(8))
                     val caps = parseCapabilities(manifest.getJSONObject("capabilities"))
                     val payloads = manifest.getJSONArray("payloads")
-                    val theme = AiRearModWallpaperTheme.classify(List(payloads.length()) { payloads.getJSONObject(it).getString("path") })
+                    val paths = List(payloads.length()) { payloads.getJSONObject(it).getString("path") }
+                    val theme = AiRearModWallpaperTheme.classify(paths)
                     add(InstalledMod(cursor.getString(0), cursor.getString(1), manifest.getJSONObject("author").getString("name"), cursor.getString(2), cursor.getString(3), cursor.getString(4),
-                        cursor.getInt(5), cursor.getInt(6), cursor.getInt(7) != 0, caps.first, caps.second, grants(database,cursor.getString(0)), theme))
+                        cursor.getInt(5), cursor.getInt(6), cursor.getInt(7) != 0, caps.first, caps.second, grants(database,cursor.getString(0)), theme,
+                        ModPanelContract.PAYLOAD_PATH in paths, File(cursor.getString(9)).name))
                 }
             }
         }
@@ -237,7 +241,7 @@ object ModPackageStore {
             verified.dataVersion, old?.enabled ?: false, verified.requiredCapabilities,
             verified.optionalCapabilities.filter { it.name in decision.acceptedCapabilities },
             (verified.requiredCapabilities+verified.optionalCapabilities.filter { it.name in decision.acceptedCapabilities }).map { it.name }.toSet(),
-            AiRearModWallpaperTheme.classify(verified.payloads.keys))
+            AiRearModWallpaperTheme.classify(verified.payloads.keys), verified.panel != null, active.name)
     }
 
     /** Debug-only same-author, same-data-version package replacement. It never migrates or edits model data. */

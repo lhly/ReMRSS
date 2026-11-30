@@ -1,0 +1,36 @@
+[
+  {
+    "name": "即时登记独立于偏好",
+    "config": {
+      "goal": 20
+    },
+    "events": [
+      {
+        "type": "reading.mark"
+      },
+      {
+        "type": "reading.mark"
+      }
+    ],
+    "expected": {
+      "pages": 2
+    }
+  },
+  {
+    "name": "清空仅重置阅读进度",
+    "config": {
+      "goal": 60
+    },
+    "events": [
+      {
+        "type": "reading.mark"
+      },
+      {
+        "type": "reading.reset"
+      }
+    ],
+    "expected": {
+      "pages": 0
+    }
+  }
+]

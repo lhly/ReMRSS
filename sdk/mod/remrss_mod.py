@@ -11,6 +11,8 @@ MAX_EXPANDED = 8 * 1024 * 1024
 MAX_FILES = 64
 MAX_JS = 512 * 1024
 MAX_UI = 64 * 1024
+PANEL_PATH = "panel.v1.json"
+MAX_PANEL = 24 * 1024
 TOKEN = re.compile(r"^[a-z][A-Za-z0-9._-]{0,63}$")
 SCHEMA_KEY = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 CAPABILITY_NAMES = {
@@ -318,6 +320,66 @@ def validate_ui(value, state_schema, config_schema, capabilities, runtime_kind):
     if value["scene"] == "settings" and has_config_inputs and not has_save: fail("设置表单包含草稿字段时必须提供 settings.save")
     if value["scene"] == "rear" and has_save: fail("settings.save 只能出现在设置场景")
 
+def validate_panel(raw, state_schema, config_schema, capabilities, runtime_kind):
+    """Mirror the Android structured panel gate, then reuse the scene validator."""
+    if len(raw) > MAX_PANEL:
+        fail("主屏面板超过 24 KiB")
+    try:
+        panel = strict_json(raw.decode("utf-8"))
+    except (UnicodeError, ValueError) as exc:
+        fail(f"{PANEL_PATH}: {exc}")
+    if not isinstance(panel, dict) or set(panel) - {"version", "summary", "status", "actions", "settings", "tool"}:
+        fail(f"{PANEL_PATH} 包含未知字段")
+    version = panel.get("version")
+    if isinstance(version, bool) or version != 1:
+        fail("panel.version 必须为 1")
+
+    def text(value, limit, field):
+        if (not isinstance(value, str) or not value or value != value.strip() or
+                len(value.encode("utf-16-le")) // 2 > limit or
+                any(ord(c) <= 31 or 127 <= ord(c) <= 159 for c in value)):
+            fail(f"{field} 无效")
+        return value
+
+    def nodes(key, maximum):
+        values = panel.get(key, [])
+        if not isinstance(values, list) or len(values) > maximum or any(not isinstance(n, dict) for n in values):
+            fail(f"panel.{key} 必须为最多 {maximum} 个对象")
+        labels = [text(n.get("label"), 80, f"panel.{key}.label") for n in values]
+        if len(set(labels)) != len(labels):
+            fail(f"panel.{key} 标签不能重复")
+        return values
+
+    text(panel.get("summary"), 160, "panel.summary")
+    if "tool" in panel:
+        text(panel["tool"], 80, "panel.tool")
+    status, actions, settings = nodes("status", 6), nodes("actions", 3), nodes("settings", 12)
+    for node in status:
+        if node.get("type") != "settings.row" or "value" not in node or set(node) - {"type", "label", "value", "hint"}:
+            fail("status 只允许有值的只读行")
+    for node in actions:
+        if node.get("type") not in ("ui.button", "ui.confirm") or "visibleWhen" in node or "enabled" in node:
+            fail("actions 只允许直接操作或确认操作，不能声明布局、显隐或禁用")
+    bindings = set()
+    for node in settings:
+        if node.get("type") not in ("settings.input", "settings.number", "settings.toggle", "settings.select", "settings.action") or "visibleWhen" in node:
+            fail("settings 只允许输入控件，保存和取消由宿主生成")
+        value = node.get("value")
+        binding = value.get("bind") if isinstance(value, dict) else None
+        if not isinstance(binding, str) or binding in bindings:
+            fail("settings 必须绑定配置字段且不能重复")
+        bindings.add(binding)
+
+    def validate_nodes(children):
+        validate_ui({"scene": "settings", "root": {"type": "layout.column", "gap": 8, "children": children}},
+                    state_schema, config_schema, capabilities, runtime_kind)
+
+    if status or actions:
+        validate_nodes(status + actions)
+    if settings:
+        validate_nodes(settings + [{"type": "settings.save"}, {"type": "settings.discard"}])
+
+
 def validate_effect_intent(effect, capabilities, field):
     if not isinstance(effect,dict) or not isinstance(effect.get("type"),str): fail(f"{field} effect 无效")
     kind=effect["type"]
@@ -475,6 +537,8 @@ def validate_manifest(m, entries=None):
                 if node.get("type") == "ui.image" and node.get("asset") not in names: fail(f"UI 引用未列入载荷的图片：{node.get('asset')}")
                 for child in node.get("children", []): check_assets(child)
             check_assets(ui["root"])
+        if PANEL_PATH in entries:
+            validate_panel(entries[PANEL_PATH], data["stateSchema"], data["configSchema"], requested_caps, rt["kind"])
         decoded_asset_bytes=0
         for path, b in entries.items():
             if path.startswith("assets/"):
@@ -606,7 +670,7 @@ def init_project(target: Path, mod_id: str, template: str, author: str):
 
 def project_files(root: Path, manifest):
     result=[]
-    declared=set(manifest.get("scenes", {}).values())
+    declared={PANEL_PATH, *manifest.get("scenes", {}).values()}
     for path in declared: safe_path(path)
     if manifest.get("runtime", {}).get("kind") == "quickjs": declared.add("main.js")
     for p in sorted(root.rglob("*")):
@@ -783,7 +847,12 @@ def preview_project(root: Path):
     m=check_project(root)
     # This is a native renderer contract preview bundle, not an HTML lookalike.
     print(f"UI 与资源预检通过：{root.resolve()}（{m['id']}）")
-    print("实际视觉预览：将签名 ZIP 导入 ReMRSS 后，打开该 Mod 卡片的“本机预览”；它复用宿主 Compose/Miuix renderer，不申请背屏租约，也不执行业务 reducer。")
+    if (root / PANEL_PATH).is_file():
+        capabilities = m["capabilities"]["required"] + m["capabilities"]["optional"]
+        if not any(item["name"] == "rear.scene" for item in capabilities):
+            print("此 Mod 不提供背屏预览。将签名 ZIP 导入映桥并启用，在 Mod 详情查看其原生使用面板。")
+            return
+    print("实际视觉预览：将签名 ZIP 导入映桥，从 Mod 详情打开预览；它复用宿主 Compose/Miuix renderer，不申请背屏租约，也不执行业务 reducer。")
 
 def dev_reload_package(root: Path, key: Path, installed: Path, output: Path):
     installed_manifest, _ = verify_zip(installed)

@@ -83,6 +83,15 @@ class ModKitDeliveryTest(unittest.TestCase):
                 self.assertIn("assets/rear-wallpaper/six-apps.png", wallpaper.namelist())
                 self.assertNotIn("main.js", wallpaper.namelist())
 
+            example = kit / "examples/reading-log"
+            mod("check", example)
+            mod("test", example)
+            mod("pack", example, "--key", "author.pem", "--out", "reading-log.zip")
+            mod("check", "reading-log.zip")
+            with zipfile.ZipFile(root / "reading-log.zip") as signed_archive:
+                sample_manifest = json.loads(signed_archive.read("manifest.json"))
+                self.assertIn("panel.v1.json", {payload["path"] for payload in sample_manifest["payloads"]})
+
             def signed(name):
                 mod("pack", "example.rear-info", "--key", "author.pem", "--out", name)
                 mod("check", name)

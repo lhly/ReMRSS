@@ -31,7 +31,8 @@ data class VerifiedModPackage internal constructor(
     val reducerSource: ByteArray?,
     val publicKeyPem: ByteArray,
     val signedManifest: ByteArray,
-    val payloads: Map<String, ByteArray>
+    val payloads: Map<String, ByteArray>,
+    val panel: ModPanelContract? = null,
 ) {
     val publisherKey: String get() = authorFingerprint
     val installationIdentity: String get() = "$authorFingerprint:$id"

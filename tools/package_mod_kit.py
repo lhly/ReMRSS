@@ -13,7 +13,10 @@ KIT = Path("sdk/mod")
 KIT_FILES = {
     "README.md", "CHANGELOG.md", "package.json", "remrss_mod.py", "bin/remrss",
     "manifest.schema.json", "runtime.schema.json", "ui.schema.json",
-    "src/index.js", "src/index.d.ts", "docs/mod-sdk.md", "docs/rear-wallpaper-template.md",
+    "src/index.js", "src/index.d.ts", "docs/mod-sdk.md", "docs/rear-wallpaper-template.md", "docs/structured-panel.md",
+    "examples/reading-log/README.md", "examples/reading-log/manifest.json", "examples/reading-log/main.js",
+    "examples/reading-log/panel.v1.json", "examples/reading-log/settings.ui.json", "examples/reading-log/rear.ui.json",
+    "examples/reading-log/tests/cases.json",
     "examples/notification-mod.zip", "tests/cases.json", "tests/sdk.test.js", "tests/test_remrss.py",
 }
 TEMPLATE_FILES = {"README.md", "settings.ui.json", "rear.ui.json"}

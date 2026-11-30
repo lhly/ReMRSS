@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,6 +56,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,6 +84,7 @@ import top.zainzh.rearscreen.AppCard
 import top.zainzh.rearscreen.AppActionPair
 import top.zainzh.rearscreen.AppDialogDecisionContent
 import top.zainzh.rearscreen.AppDivider
+import top.zainzh.rearscreen.AppNavigationChevron
 import top.zainzh.rearscreen.AiRearModWallpaperRecovery
 import top.zainzh.rearscreen.AiRearWallpaperBinding
 import top.zainzh.rearscreen.AiRearWallpaperEditorActivity
@@ -98,6 +103,10 @@ import top.zainzh.rearscreen.MOD_DETAIL_ROUTE
 import top.zainzh.rearscreen.MOD_MANAGEMENT_ROUTE
 import top.zainzh.rearscreen.NavigationRoutePair
 import top.zainzh.rearscreen.RouteRowOrigin
+import top.zainzh.rearscreen.RouteRowSwitch
+import top.zainzh.rearscreen.isMovingDetailModSwitch
+import top.zainzh.rearscreen.isMovingListModSwitch
+import top.zainzh.rearscreen.relocatingDetailModSwitch
 import top.zainzh.rearscreen.relocatingDetailTitle
 import top.zainzh.rearscreen.titleBoundsInWindow
 import top.zainzh.rearscreen.isModDetailFromList
@@ -133,7 +142,7 @@ class ModSettingsActivity : ComponentActivity() {
         page = ModSettingsPage(this, savedInstanceState, intent.getStringExtra(EXTRA_FOCUS_MOD),
             navigateBack = ::finish, openDetail = { navigate(MOD_DETAIL_ROUTE) })
         motion = AppRouteMotion(this, route, page::detailRowOrigin) { if (it == MOD_DETAIL_ROUTE) MOD_MANAGEMENT_ROUTE else null }
-        if (route == MOD_DETAIL_ROUTE) page.reload()
+        page.setInventoryVisible(true)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackStarted(backEvent: BackEventCompat) {
                 if (route == MOD_DETAIL_ROUTE && page.canPreviewBack)
@@ -194,8 +203,9 @@ internal class ModSettingsPage(
     private val openDetail: () -> Unit,
     private val communityCatalog: ModCommunityCatalog = ModCommunityCatalog(activity),
     private val canConfigureWallpaper: () -> Boolean = { AiRearWallpaperEditorActivity.supportsThemes() },
-    private val openConfig: (String) -> Unit = {
-        activity.startActivity(Intent(activity, ModConfigActivity::class.java).putExtra("mod_id", it))
+    private val openConfig: (String, ModConfigTarget) -> Unit = { modId, target ->
+        activity.startActivity(Intent(activity, ModConfigActivity::class.java).putExtra("mod_id", modId)
+            .putExtra("mod_full_tool", target == ModConfigTarget.TOOL))
     },
     private val openPreview: (String) -> Unit = {
         activity.startActivity(Intent(activity, ModPreviewActivity::class.java).putExtra("mod_id", it))
@@ -251,6 +261,7 @@ internal class ModSettingsPage(
     private class ModRowLayout {
         var row: LayoutCoordinates? = null
         var title: LayoutCoordinates? = null
+        var enableSwitch: LayoutCoordinates? = null
         var summaryClipped = false
         var metadataClipped = false
     }
@@ -264,7 +275,12 @@ internal class ModSettingsPage(
         val visibleBounds = layout?.row?.takeIf { it.isAttached }?.boundsInWindow()?.takeUnless { it.isEmpty }
         val titleBounds = layout?.title?.takeIf { it.isAttached }?.titleBoundsInWindow()
             ?.takeIf { !it.isEmpty && visibleBounds?.contains(it.center) == true }
-        return RouteRowOrigin(id, visibleBounds, mod.name, titleBounds, titleMaxLines = 2)
+        val switch = layout?.enableSwitch?.takeIf { it.isAttached }?.let { coordinates ->
+            val full = coordinates.titleBoundsInWindow()
+            val visible = coordinates.boundsInWindow()
+            full.takeIf { !it.isEmpty && visible.width >= it.width - .5f && visible.height >= it.height - .5f }
+        }?.let { RouteRowSwitch(it, mod.enabled, enabled = !working && !inventoryRefreshing) }
+        return RouteRowOrigin(id, visibleBounds, mod.name, titleBounds, titleMaxLines = 2, enableSwitch = switch)
     }
 
     fun selectDetail(id: String, identityClipped: Boolean? = null) {
@@ -282,8 +298,17 @@ internal class ModSettingsPage(
         zipDetailId = null
         if (uri != null) inspectArchive(uri, origin)
     }
+    private var inventoryVisible = false
     private val visibility = object : DefaultLifecycleObserver {
         override fun onResume(owner: LifecycleOwner) = reload()
+    }
+
+    /** Navigation owns visibility for the whole inventory, not for each composable screen. */
+    fun setInventoryVisible(visible: Boolean) {
+        if (closed || inventoryVisible == visible) return
+        inventoryVisible = visible
+        if (visible) activity.lifecycle.addObserver(visibility)
+        else activity.lifecycle.removeObserver(visibility)
     }
 
     fun focus(modId: String) {
@@ -594,14 +619,22 @@ internal class ModSettingsPage(
                                     openDetail()
                                 })
                         }
+                        val switchMoving = isMovingListModSwitch(mod.id)
+                        val switch: @Composable (Modifier) -> Unit = { position ->
+                            ModEnableSwitch(mod, position,
+                                enabled = !working && !inventoryRefreshing,
+                                showLabel = stackSwitch, inFlight = switchMoving,
+                                switchModifier = Modifier.onGloballyPositioned { layout.enableSwitch = it }
+                                    .drawWithContent { if (!switchMoving) drawContent() },
+                            ) { changeEnabled(mod, it) }
+                        }
                         if (stackSwitch) {
                             titleRow(Modifier.fillMaxWidth())
-                            ModEnableSwitch(mod, location.align(Alignment.End).padding(end = 4.dp),
-                                enabled = !working && !inventoryRefreshing, showLabel = true) { changeEnabled(mod, it) }
+                            switch(location.align(Alignment.End).padding(end = 4.dp))
                         } else {
                             Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 titleRow(Modifier.weight(1f))
-                                ModEnableSwitch(mod, location, enabled = !working && !inventoryRefreshing) { changeEnabled(mod, it) }
+                                switch(location)
                             }
                         }
                         InstalledRecovery(mod)
@@ -617,15 +650,21 @@ internal class ModSettingsPage(
 
     @Composable
     private fun ModEnableSwitch(mod: InstalledMod, modifier: Modifier, enabled: Boolean,
-        showLabel: Boolean = false, onChange: (Boolean) -> Unit) {
+        showLabel: Boolean = false, inFlight: Boolean = false, switchModifier: Modifier = Modifier,
+        onChange: (Boolean) -> Unit) {
+        val interactive = enabled && !inFlight
         val description = getString(R.string.mod_list_enable, mod.name)
         Box(modifier.sizeIn(minWidth = 56.dp, minHeight = 48.dp)
-            .toggleable(mod.enabled, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(mod.enabled, enabled = interactive, role = Role.Switch, onValueChange = onChange)
             .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showLabel) Text(getString(R.string.mod_list_enabled_label), Modifier.clearAndSetSemantics { },
+                if (showLabel) Text(getString(R.string.mod_list_enabled_label),
+                    Modifier.drawWithContent { if (!inFlight) drawContent() }.clearAndSetSemantics { },
                     fontSize = 13.sp, color = AppPalette.secondary())
-                Switch(mod.enabled, onCheckedChange = null, enabled = enabled, modifier = Modifier.clearAndSetSemantics { })
+                // The outer toggle blocks input in flight. Keep the hidden native switch from
+                // animating toward the disabled palette just before the overlay hands off to it.
+                Switch(mod.enabled, onCheckedChange = null, enabled = enabled,
+                    modifier = switchModifier.clearAndSetSemantics { })
             }
         }
     }
@@ -662,6 +701,8 @@ internal class ModSettingsPage(
     fun Detail(active: Boolean, back: () -> Unit) {
         val mod = mods.firstOrNull { it.id == detailId }
         val id = detailId
+        val panelResult = if (mod?.hasPanelContract == true) loadPanel(mod) else null
+        val panel = panelResult?.getOrNull()
         DisposableEffect(active, id) {
             if (active) visibleDetailId = id
             onDispose {
@@ -693,9 +734,11 @@ internal class ModSettingsPage(
                 titleMaxLines = titleMaxLines,
                 onTitleTextLayout = { if (mod != null) detailTitleClipped = it.hasVisualOverflow },
                 action = {
-                    if (mod != null) ModEnableSwitch(mod, Modifier.testTag("mod_detail_enabled"), enabled = active && !working && !inventoryRefreshing) {
-                        changeEnabled(mod, it, fromDetail = true)
-                    }
+                    if (mod != null) ModEnableSwitch(mod, Modifier.testTag("mod_detail_enabled"),
+                        enabled = active && !working && !inventoryRefreshing,
+                        inFlight = isMovingDetailModSwitch(),
+                        switchModifier = Modifier.relocatingDetailModSwitch(),
+                    ) { changeEnabled(mod, it, fromDetail = true) }
                 })
         }) { modifier, inset ->
             // Don't let a temporary loading item clamp a restored LazyListState to index zero.
@@ -729,8 +772,24 @@ internal class ModSettingsPage(
                             FeedbackLine(feedback.message, Modifier.padding(horizontal = 4.dp), feedback.failed)
                         }
                     }
-                    item("actions") { ModActions(mod) }
-                    item("capabilities") { ModPermissions(mod) }
+                    if (panel != null) item("panel_summary") {
+                        Text(panel.summary, Modifier.padding(horizontal = 4.dp).testTag("mod_panel_summary"),
+                            fontSize = 14.sp, color = AppPalette.secondary())
+                    } else if (mod.hasPanelContract) item("panel_status") {
+                        if (panelResult?.isFailure == true) {
+                            SettingRecoveryLine(SettingRecovery(getString(R.string.mod_scene_package_unverified),
+                                getString(R.string.community_retry), Runnable { reloadPanel() }))
+                        }
+                    }
+                    val hasLaunchAction = mod.declaresRearScene() || (mod.wallpaperTheme != null && canConfigureWallpaper())
+                    if (hasLaunchAction) item("launch") { ModLaunchActions(mod, active) }
+                    if (panel?.useScene != null && mod.enabled) item("panel_use") {
+                        StructuredUsePanel(mod, active, highlightFirstAction = !hasLaunchAction)
+                    }
+                    item("actions") { ModWorkspace(mod, panel, active) }
+                    if (!mod.hasPanelContract || mod.requiredCapabilities.isNotEmpty() || mod.optionalCapabilities.isNotEmpty()) {
+                        item("capabilities") { ModPermissions(mod, active) }
+                    }
                     if (detailIdentityClipped || detailTitleClipped) item("identity") {
                         Text(getString(R.string.mod_review_install_identity, mod.authorName, mod.version),
                             Modifier.padding(horizontal = 4.dp).testTag("mod_detail_identity"),
@@ -758,69 +817,131 @@ internal class ModSettingsPage(
         Decisions(active)
     }
 
+    private var panelReload by mutableIntStateOf(0)
+
+    private fun reloadPanel() { panelReload++ }
+
     @Composable
-    private fun ModActions(mod: InstalledMod) {
-        AppSection(getString(R.string.mod_detail_actions))
-        AppCard {
-            AppRow(getString(R.string.mod_preview_title), null, Modifier.testTag("mod_preview_${mod.id}"),
-                action = { openPreview(mod.id) })
-            AppDivider()
-            AppRow(getString(R.string.mod_detail_settings), null, modifier = Modifier.testTag("mod_config_${mod.id}"), enabled = !working && !inventoryRefreshing,
-                action = { requireEnabled(mod) { openConfig(mod.id) } })
-            if (!mod.enabled && enableBlock(mod) == null) {
-                ModRecovery(getString(R.string.setting_mod_required), getString(R.string.setting_mod_enable)) {
-                    requireEnabled(mod)
+    private fun loadPanel(mod: InstalledMod): Result<ModPanelContract>? =
+        key(mod.id, mod.archiveName, panelReload) {
+            val result by produceState<Result<ModPanelContract>?>(null) {
+                value = withContext(Dispatchers.IO) {
+                    runCatching {
+                        requireNotNull(ModPackageStore.find(this@ModSettingsPage, mod.id)
+                            ?.takeIf { it.authorFingerprint == mod.authorFingerprint && it.versionCode == mod.versionCode }
+                            ?.panel)
+                    }
                 }
             }
-            if (mod.wallpaperTheme != null && canConfigureWallpaper()) {
+            result
+        }
+
+    @Composable
+    private fun StructuredUsePanel(mod: InstalledMod, active: Boolean, highlightFirstAction: Boolean) {
+        // The inline surface and the settings page share the broker, not their lifetimes or drafts.
+        val keys = arrayOf(mod.id, mod.archiveName, mod.grantedCapabilities)
+        var usePage by remember(*keys) { mutableStateOf<ModConfigPage?>(null) }
+        DisposableEffect(*keys) {
+            val page = ModConfigPage(activity, mod.id, null, ModConfigTarget.USE) {}
+            usePage = page
+            onDispose { page.close() }
+        }
+        val page = usePage
+        SideEffect { page?.setRouteActive(active) }
+        Column(Modifier.fillMaxWidth().testTag("mod_panel_use")) { page?.Content(highlightFirstAction) }
+    }
+
+    private fun InstalledMod.declaresRearScene(): Boolean =
+        (requiredCapabilities + optionalCapabilities).any { it.name == "rear.scene" }
+
+    @Composable
+    private fun ModLaunchActions(mod: InstalledMod, active: Boolean) {
+        val interactive = active && !working && !inventoryRefreshing
+        val isTheme = mod.wallpaperTheme != null && canConfigureWallpaper()
+        val optionalScene = mod.optionalCapabilities.firstOrNull { it.name == "rear.scene" }
+        AppCard {
+            if (isTheme) {
                 val needsEnable = mod.wallpaperTheme == ModWallpaperThemeKind.DRAWN_CONTROLS && !mod.enabled
-                AppDivider()
-                AppRow(getString(if (needsEnable) R.string.ai_rear_enable_configure_theme else R.string.ai_rear_configure_theme),
-                    wallpaperWorks[mod.id]?.takeIf { it.isNotEmpty() }
-                        ?.joinToString(" · ") ?: getString(R.string.ai_rear_theme_no_work),
-                    modifier = Modifier.testTag("mod_wallpaper_${mod.id}"), enabled = !working && !inventoryRefreshing,
-                    action = {
-                        if (needsEnable) requireEnabled(mod) { openWallpaper(mod.id) }
-                        else openWallpaper(mod.id)
-                    })
+                val label = getString(if (needsEnable) R.string.ai_rear_enable_configure_theme else R.string.ai_rear_configure_theme)
+                TextButton(label, {
+                    if (needsEnable) requireEnabled(mod) { openWallpaper(mod.id) }
+                    else openWallpaper(mod.id)
+                }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("mod_wallpaper_${mod.id}"),
+                    enabled = interactive, minHeight = 48.dp, colors = ButtonDefaults.textButtonColorsPrimary())
+                wallpaperWorks[mod.id]?.takeIf { it.isNotEmpty() }?.let { works ->
+                    Text(works.joinToString(" · "), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        fontSize = 13.sp, color = AppPalette.secondary())
+                }
             }
-            val optionalScene = mod.optionalCapabilities.firstOrNull { it.name == "rear.scene" }
-            if (optionalScene != null || mod.requiredCapabilities.any { it.name == "rear.scene" }) {
+            if (mod.declaresRearScene()) {
                 val sceneAllowed = "rear.scene" in mod.grantedCapabilities
                 val ready = sceneAllowed && mod.enabled
                 val showRear = { openRear(mod.id) }
                 val recover = {
                     when {
                         sceneAllowed -> requireEnabled(mod, showRear)
-                        optionalScene != null -> guideSceneGrant(mod, optionalScene, after = {
-                            val updated = mods.firstOrNull { it.id == mod.id }
-                            if (detailId == mod.id && updated != null) requireEnabled(updated, showRear)
-                        })
+                        optionalScene != null -> guideSceneGrant(mod, optionalScene)
                         else -> guideModReview(mod, getString(R.string.setting_mod_required_capability))
                     }
                 }
-                AppDivider()
-                AppRow(getString(R.string.mod_review_rear), null, Modifier.testTag("mod_show_rear_${mod.id}"),
-                    enabled = !working && !inventoryRefreshing, action = recover)
+                val label = getString(if (!sceneAllowed && optionalScene != null) R.string.mod_panel_grant_rear
+                    else R.string.mod_review_rear)
+                TextButton(label, recover,
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("mod_show_rear_${mod.id}"),
+                    enabled = interactive, minHeight = 48.dp,
+                    colors = if (!isTheme) ButtonDefaults.textButtonColorsPrimary()
+                        else ButtonDefaults.textButtonColors())
                 if (!sceneAllowed && optionalScene != null) {
-                    ModRecovery(getString(R.string.setting_mod_scene_missing), capabilityLabel("rear.scene")) {
-                        guideSceneGrant(mod, optionalScene)
-                    }
+                    val reason = getString(R.string.setting_mod_scene_missing)
+                    if (mod.hasPanelContract) Text(reason, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+                        color = AppPalette.secondary(), fontSize = 13.sp)
+                    else ModRecovery(reason, capabilityLabel("rear.scene")) { guideSceneGrant(mod, optionalScene) }
                 }
                 sceneFeedback?.takeIf { visibleDetailId == mod.id }?.let { feedback ->
                     Box(Modifier.testTag("mod_scene_feedback")) {
-                        if (feedback.retry) {
-                            ModRecovery(feedback.message, getString(R.string.community_retry), showRear)
-                        } else {
-                            FeedbackLine(feedback.message, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp), feedback.failed)
-                        }
+                        if (feedback.retry) ModRecovery(feedback.message, getString(R.string.community_retry), showRear)
+                        else FeedbackLine(feedback.message,
+                            Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp), feedback.failed)
                     }
                 }
-                if (ready) {
-                    Text(getString(R.string.mod_scene_cover_behavior_note),
-                        Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
-                        color = AppPalette.secondary(), fontSize = 13.sp)
-                }
+                if (ready) Text(getString(R.string.mod_scene_cover_behavior_note),
+                    Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+                    color = AppPalette.secondary(), fontSize = 13.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun ModWorkspace(mod: InstalledMod, panel: ModPanelContract?, active: Boolean) {
+        val interactive = active && !working && !inventoryRefreshing
+        val hasRear = mod.declaresRearScene()
+        val legacy = !mod.hasPanelContract
+        val showPreview = legacy || hasRear
+        val hasPreferences = legacy || panel?.settingsScene != null
+        if (!showPreview && !hasPreferences && panel?.tool == null) {
+            if (!mod.enabled && panel != null) Text(getString(R.string.mod_panel_enable_hint),
+                Modifier.padding(horizontal = 4.dp), fontSize = 13.sp, color = AppPalette.secondary())
+            return
+        }
+        AppCard {
+            if (showPreview) AppRow(getString(if (hasRear) R.string.mod_panel_preview_rear else R.string.mod_preview_title),
+                null, Modifier.testTag("mod_preview_${mod.id}"), enabled = interactive, action = { openPreview(mod.id) })
+            if (hasPreferences) {
+                val title = getString(if (legacy) R.string.mod_panel_open_legacy else R.string.mod_detail_settings)
+                AppRow(title, null, Modifier.testTag("mod_config_${mod.id}"), enabled = interactive,
+                    action = { requireEnabled(mod) { openConfig(mod.id, ModConfigTarget.SETTINGS) } })
+            }
+            panel?.tool?.let { title ->
+                AppRow(title, null, Modifier.testTag("mod_panel_tool_${mod.id}"), enabled = interactive,
+                    action = { requireEnabled(mod) { openConfig(mod.id, ModConfigTarget.TOOL) } })
+            }
+            if (!mod.enabled && enableBlock(mod) == null) {
+                // The original legacy recovery path remains available for installed v1 packages.
+                if (legacy) ModRecovery(getString(R.string.setting_mod_required), getString(R.string.setting_mod_enable)) {
+                    requireEnabled(mod)
+                } else Text(getString(R.string.mod_panel_enable_hint),
+                    Modifier.padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+                    color = AppPalette.secondary(), fontSize = 13.sp)
             }
         }
     }
@@ -832,17 +953,38 @@ internal class ModSettingsPage(
     }
 
     @Composable
-    private fun ModPermissions(mod: InstalledMod) {
-        AppSection(getString(R.string.mod_detail_permissions))
+    private fun ModPermissions(mod: InstalledMod, active: Boolean) {
+        var expanded by rememberSaveable(mod.id) { mutableStateOf(false) }
+        val state = getString(if (expanded) R.string.mod_panel_expanded else R.string.mod_panel_collapsed)
         AppCard {
-            val grants = mod.grantedCapabilities.sorted().joinToString(getString(R.string.mod_review_separator)) { capabilityLabel(it) }
-            Text(getString(R.string.mod_detail_granted, grants.ifEmpty { getString(R.string.mod_detail_granted_none) }),
-                Modifier.padding(18.dp), fontSize = 13.sp, color = AppPalette.secondary())
-            mod.optionalCapabilities.forEach { capability ->
-                AppDivider()
-                AppToggle(capabilityLabel(capability.name), getString(R.string.mod_detail_optional_grant),
-                    capability.name in mod.grantedCapabilities, enabled = !working && !inventoryRefreshing) { enabled ->
-                    changeGrant(mod, capability, enabled)
+            AppRow(getString(R.string.mod_detail_permissions), null,
+                Modifier.testTag("mod_permissions_fold").semantics { stateDescription = state },
+                enabled = active, action = { expanded = !expanded },
+                trailing = { AppNavigationChevron(Modifier.rotate(if (expanded) -90f else 90f)) })
+            AppSettingsReveal(expanded) {
+                val optionalNames = mod.optionalCapabilities.map { it.name }.toSet()
+                val requiredGrants = (mod.grantedCapabilities - optionalNames).sorted()
+                    .joinToString(getString(R.string.mod_review_separator)) { capabilityLabel(it) }
+                if (mod.optionalCapabilities.isEmpty() || requiredGrants.isNotEmpty()) {
+                    Text(getString(R.string.mod_detail_granted, requiredGrants.ifEmpty { getString(R.string.mod_detail_granted_none) }),
+                        Modifier.padding(18.dp), fontSize = 13.sp, color = AppPalette.secondary())
+                }
+                mod.optionalCapabilities.forEach { capability ->
+                    AppDivider()
+                    val granted = capability.name in mod.grantedCapabilities
+                    val title = capabilityLabel(capability.name)
+                    val action = getString(if (granted) R.string.mod_panel_revoke else R.string.mod_panel_grant)
+                    val description = getString(R.string.mod_panel_permission_action, action, title)
+                    AppRow(title, getString(if (granted) R.string.mod_panel_granted else R.string.mod_panel_not_granted),
+                        trailing = {
+                            TextButton(action, { changeGrant(mod, capability, !granted) },
+                                Modifier.sizeIn(minWidth = 64.dp).testTag("mod_permission_${capability.name}")
+                                    .semantics { contentDescription = description },
+                                enabled = active && expanded && !working && !inventoryRefreshing,
+                                minHeight = 48.dp,
+                                colors = ButtonDefaults.textButtonColors().copy(
+                                    color = AppPalette.accent().copy(alpha = .10f), textColor = AppPalette.accent()))
+                        })
                 }
             }
         }
@@ -851,10 +993,6 @@ internal class ModSettingsPage(
     @Composable
     private fun Decisions(active: Boolean) {
         if (!active) return
-        DisposableEffect(activity.lifecycle) {
-            activity.lifecycle.addObserver(visibility)
-            onDispose { activity.lifecycle.removeObserver(visibility) }
-        }
         val candidate = pending
         val old = candidate?.let { pkg -> mods.firstOrNull { it.id == pkg.id } }
         val title = candidate?.let {

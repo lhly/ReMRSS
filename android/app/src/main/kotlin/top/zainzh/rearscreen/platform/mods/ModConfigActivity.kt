@@ -28,6 +28,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.zainzh.rearscreen.AppPageContent
 import top.zainzh.rearscreen.AppPageWindow
 import top.zainzh.rearscreen.AppPalette
+import top.zainzh.rearscreen.R
 import top.zainzh.rearscreen.miuixContent
 import top.zainzh.rearscreen.platform.actions.RegisteredActionRef
 import top.zainzh.rearscreen.platform.actions.RegisteredActionsActivity
@@ -80,6 +81,8 @@ internal fun isModConfigSceneVisible(
     routeActive: Boolean = true,
 ): Boolean = routeActive && resumed && attached && shown && windowVisible && isModConfigMainDisplay(displayId) && !closing
 
+internal enum class ModConfigTarget { SETTINGS, TOOL, USE }
+
 /** External entry point. Main uses the same ModConfigPage without opening another window. */
 class ModConfigActivity : ComponentActivity() {
     private lateinit var page: ModConfigPage
@@ -87,7 +90,8 @@ class ModConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val modId = intent.getStringExtra("mod_id").orEmpty()
-        page = ModConfigPage(this, modId, savedInstanceState, ::finish)
+        val target = if (intent.getBooleanExtra("mod_full_tool", false)) ModConfigTarget.TOOL else ModConfigTarget.SETTINGS
+        page = ModConfigPage(this, modId, savedInstanceState, target, ::finish)
         page.setRouteActive(true)
         miuixContent { AppPageWindow { page.Content() } }
     }
@@ -108,6 +112,7 @@ internal class ModConfigPage(
     private val activity: ComponentActivity,
     val modId: String,
     savedState: Bundle?,
+    val target: ModConfigTarget = ModConfigTarget.SETTINGS,
     private val navigateBack: () -> Unit,
 ) : ContextWrapper(activity) {
     @Volatile private var closed = false
@@ -155,7 +160,8 @@ internal class ModConfigPage(
     private var deferredPickerResult: ActivityResult? = null
     private var castSource: ModCastActivationSource? = null
     private var castSourceRegistration: Closeable? = null
-    private val castState = ViewModelProvider(activity)[ModConfigCastState::class.java]
+    private val castState = if (target == ModConfigTarget.USE) ModConfigCastState()
+        else ViewModelProvider(activity)[ModConfigCastState::class.java]
     private val castConsumer = object : ModHostEffectRouter.Consumer {
         override fun request(mod: InstalledMod, eventId: String, effect: ModRearOpenEffect) {
             throw IllegalStateException("E_CAST_SOURCE_UNSUPPORTED_EFFECT")
@@ -178,7 +184,7 @@ internal class ModConfigPage(
             !closed && routeActive && source == castSource && castState.requestId == requestId && castState.completion != null &&
                 ModCastActivationSources.isRegistered(source, modId)
     }
-    private val actionPicker = activity.activityResultRegistry.register(
+    private val actionPicker = if (target == ModConfigTarget.USE) null else activity.activityResultRegistry.register(
         "mod_config_registered_action", ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         // The registry may return a result before a recreated page has loaded the signed package.
@@ -203,12 +209,21 @@ internal class ModConfigPage(
         } else if (result.resultCode == Activity.RESULT_OK) error = "动作选择已取消或设置场景已变化"
     }
     private val brokerListener = object : ModBrokerListener {
-        override fun onReady(modId: String, model: ModPersistedModel) { this@ModConfigPage.model = model }
-        override fun onModelCommitted(modId: String, eventId: String?, model: ModPersistedModel) { this@ModConfigPage.model = model }
+        override fun onReady(modId: String, model: ModPersistedModel) {
+            if (!closed && !packageUnavailable) this@ModConfigPage.model = model
+        }
+        override fun onModelCommitted(modId: String, eventId: String?, model: ModPersistedModel) {
+            if (!closed && !packageUnavailable) this@ModConfigPage.model = model
+        }
         override fun onError(modId: String, code: String, message: String) {
+            if (closed) return
             if (code in setOf("E_PACKAGE_REPLACED", "E_MOD_REVOKED", "E_MOD_UNINSTALLED")) {
                 packageUnavailable = true
-                if (routeActive) navigateBack()
+                if (target == ModConfigTarget.USE) {
+                    publishSceneVisibility(false)
+                    model = null
+                    error = getString(R.string.mod_scene_package_unverified)
+                } else if (routeActive) navigateBack()
             } else error = "$code：$message"
         }
         override fun onEffectRequested(modId: String, eventId: String) = Unit
@@ -259,7 +274,8 @@ internal class ModConfigPage(
     private fun activateScene() {
         if (!routeActive || closed) return
         if (packageUnavailable) {
-            navigateBack()
+            if (target == ModConfigTarget.USE) error = getString(R.string.mod_scene_package_unverified)
+            else navigateBack()
             return
         }
         if (packageInfo == null) return
@@ -281,16 +297,32 @@ internal class ModConfigPage(
     }
 
     @Composable
-    fun Content() {
+    fun Content(highlightFirstAction: Boolean = false) {
         val active = packageInfo
         val current = model
-        if (active == null || current == null) {
-            AppPageContent("Mod 设置", navigateBack, "mod_back_$modId") { modifier, _ ->
-                Text(error.ifBlank { "正在加载设置…" }, modifier.padding(24.dp), color = AppPalette.secondary())
+        val panel = active?.panel
+        val scene = when (target) {
+            ModConfigTarget.SETTINGS -> if (panel == null) active?.settingsScene else panel.settingsScene
+            ModConfigTarget.TOOL -> active?.settingsScene?.takeIf { panel?.tool != null }
+            ModConfigTarget.USE -> panel?.useScene
+        }
+        if (active == null || current == null || scene == null) {
+            if (target == ModConfigTarget.USE) {
+                if (error.isNotBlank()) Text(error, color = AppPalette.secondary())
+                return
+            }
+            val fallback = if (active != null && scene == null) getString(R.string.mod_panel_no_scene) else getString(R.string.mod_panel_loading_settings)
+            AppPageContent(getString(R.string.mod_detail_settings), navigateBack, "mod_back_$modId") { modifier, _ ->
+                Text(error.ifBlank { fallback }, modifier.padding(24.dp), color = AppPalette.secondary())
             }
         } else {
             val bindings = withModRearInfo(this, active, hostData, sceneVisible)
-            ModNativeScene(active, active.settingsScene, current.state, current.config, bindings, false,
+            val title = when (target) {
+                ModConfigTarget.TOOL -> panel?.tool ?: active.name
+                ModConfigTarget.SETTINGS -> if (panel == null) active.name else getString(R.string.mod_detail_settings)
+                ModConfigTarget.USE -> active.name
+            }
+            ModNativeScene(active, scene, current.state, current.config, bindings, false,
                 onBack = navigateBack,
                 onEvent = {
                     if (!sceneVisible || closing ||
@@ -307,12 +339,20 @@ internal class ModConfigPage(
                 onSaveConfig = { config, done ->
                     if (!sceneVisible || closing) done(false, "设置页不可见")
                     else broker.saveConfig(active.id, config, mainExecutor) { saved, reason ->
-                        if (saved) model = ModPackageStore.model(activity, active.id)
+                        if (saved) {
+                            model = ModPackageStore.model(activity, active.id)
+                            if (panel != null && target == ModConfigTarget.SETTINGS) error = getString(R.string.mod_panel_saved)
+                        }
                         done(saved, reason)
                     }
                 },
                 notice = error.ifBlank { null },
-                standaloneWindow = false)
+                standaloneWindow = false,
+                embedded = target == ModConfigTarget.USE,
+                pageTitle = title,
+                structuredForm = target == ModConfigTarget.SETTINGS && panel != null,
+                primaryActionPath = panel?.firstActionPath?.takeIf { target == ModConfigTarget.USE && highlightFirstAction },
+                backHost = activity)
         }
     }
 
@@ -328,7 +368,7 @@ internal class ModConfigPage(
                 windowVisible = decor.windowVisibility == View.VISIBLE,
                 displayId = decor.display?.displayId,
                 closing = closing,
-                routeActive = routeActive && packageInfo != null,
+                routeActive = routeActive && packageInfo != null && !packageUnavailable,
             ),
         )
     }
@@ -357,7 +397,7 @@ internal class ModConfigPage(
         if (castSource != null) broker.closeObserver(modId, brokerListener)
         castSourceRegistration?.close()
         castSourceRegistration = null
-        actionPicker.unregister()
+        actionPicker?.unregister()
         if (!activity.isChangingConfigurations && castState.source?.modId == modId &&
             (castSource == null || castSource == castState.source)) {
             invalidateCastRequest()
@@ -446,7 +486,7 @@ internal class ModConfigPage(
         val owner = core.modDataOwner(modId) ?: run { error = "此 Mod 当前不可用"; return }
         pendingActionBinding = binding
         pendingActionModId = modId
-        runCatching { actionPicker.launch(RegisteredActionsActivity.createIntent(this, owner, selectAction = true)) }
+        runCatching { requireNotNull(actionPicker).launch(RegisteredActionsActivity.createIntent(this, owner, selectAction = true)) }
             .onFailure { pendingActionBinding = null; pendingActionModId = null; error = it.message ?: "无法打开已登记动作选择器" }
     }
 

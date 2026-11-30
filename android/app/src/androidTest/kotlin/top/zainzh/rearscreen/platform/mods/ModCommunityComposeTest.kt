@@ -403,6 +403,7 @@ class ModCommunityComposeTest {
         compose.activityRule.scenario.onActivity { context ->
             page = ModSettingsPage(context, null, null, navigateBack = {}, openDetail = {},
                 communityCatalog = catalog)
+            page.setInventoryVisible(true)
             context.miuixContent {
                 AppPageWindow {
                     if (width == null) {
