@@ -6,7 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from release_notes import extract_release_notes, format_release_notes, validate_release_notes, write_extraction
+from release_notes import (extract_release_notes, extract_release_history, format_release_notes,
+                           validate_release_history, validate_release_notes, write_extraction)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,25 @@ class ReleaseNotesChecks(unittest.TestCase):
         self.assertTrue(any('小米17 Pro Max' in item for item in notes['added']))
         self.assertTrue(any('物理直投' in item for item in notes['added']))
         self.assertFalse(any('小米18 Pro' in item for group in notes.values() for item in group))
+
+    def test_stable_history_covers_all_current_package_releases_and_preserves_latest(self):
+        changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+        latest = extract_release_notes(changelog, 'v3.6.2')
+        history = extract_release_history(changelog, 'v3.6.2', latest)
+        self.assertEqual([entry['tag'] for entry in history],
+                         ['v3.3.3', 'v3.3.4', 'v3.4.0', 'v3.5.0', 'v3.6.0', 'v3.6.1', 'v3.6.2'])
+        self.assertEqual(history[-1]['releaseNotes'], latest)
+        self.assertTrue(any('启动超时' in item for item in history[-2]['releaseNotes']['fixed']))
+        self.assertIsNone(extract_release_history(changelog, 'v4.0.0-rc.4',
+                                                  extract_release_notes(changelog, 'v4.0.0-rc.4')))
+        for malformed in (history[1:], history[:-1], history + history[-1:], list(reversed(history))):
+            with self.assertRaises(ValueError):
+                validate_release_history(malformed, 'v3.6.2', latest)
+        with tempfile.TemporaryDirectory() as directory:
+            write_extraction('v3.6.2', ROOT / 'CHANGELOG.md', directory)
+            payload = json.loads((Path(directory) / 'release-notes.json').read_text())
+            self.assertEqual(payload['releaseHistory'], history)
+            self.assertEqual((Path(directory) / 'release-notes.md').read_text(), format_release_notes(latest))
 
     def test_unreleased_cannot_leak_into_a_tag_selection(self):
         notes = extract_release_notes((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), 'v3.6.2')

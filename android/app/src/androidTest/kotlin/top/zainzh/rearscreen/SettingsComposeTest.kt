@@ -599,6 +599,83 @@ class SettingsComposeTest {
             FileOutputStream(file).use { screenshot!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } finally { compose.runOnIdle { ui.destroy() } }
     }
+    @Test fun cumulativeUpdateNotesKeepActionsVisibleInLightAndDarkLargeLandscape() {
+        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command)
+        ).bufferedReader().use { it.readText().trim() }
+        val locales = compose.activity.getSystemService(LocaleManager::class.java)
+        val oldLocales = locales.applicationLocales
+        val night = shell("cmd uimode night").substringAfterLast(' ')
+        val font = shell("settings get system font_scale")
+        val auto = shell("settings get system accelerometer_rotation")
+        val rotation = shell("settings get system user_rotation").toIntOrNull() ?: 0
+        val version = BuildConfig.SOURCE_TAG.removePrefix("v").substringBefore('-').split('.').map(String::toInt)
+        val intermediateTag = "v${version[0]}.${version[1]}.${version[2] + 1}"
+        val latestTag = "v${version[0] + 1}.0.0"
+        fun notes(added: List<String>, improved: List<String> = emptyList(), fixed: List<String> = emptyList()) =
+            org.json.JSONObject().put("added", org.json.JSONArray(added))
+                .put("improved", org.json.JSONArray(improved)).put("fixed", org.json.JSONArray(fixed))
+        fun entry(tag: String, notes: org.json.JSONObject) = org.json.JSONObject().put("tag", tag).put("releaseNotes", notes)
+        val latest = notes((1..7).map { "新版新增功能 $it：支持独立配置并保留原有操作习惯。" },
+            listOf("新版优化通知与背屏显示"), listOf("新版修复状态恢复"))
+        val history = org.json.JSONArray().put(entry("v3.3.3", notes(listOf("已安装的旧功能"))))
+        if (!BuildConfig.SOURCE_TAG.contains('-') && BuildConfig.SOURCE_TAG != "v3.3.3") {
+            history.put(entry(BuildConfig.SOURCE_TAG, notes(listOf("当前版本已有功能"))))
+        }
+        history.put(entry(intermediateTag, notes((1..7).map { "中间版本新增功能 $it：改善跨屏的使用体验。" },
+            listOf("中间版本优化密度兼容"), listOf("中间版本修复投放退出"))))
+        history.put(entry(latestTag, latest))
+        val body = org.json.JSONObject(ReleaseUpdateCheckerTest.release(latestTag))
+            .put("releaseNotes", latest).put("releaseHistory", history).toString()
+        val attempts = AtomicInteger()
+        try {
+            locales.applicationLocales = LocaleList.forLanguageTags("zh-CN")
+            shell("cmd uimode night no")
+            shell("settings put system font_scale 1.0")
+            shell("wm user-rotation -d 0 lock 0")
+            compose.waitUntil(10_000) {
+                val config = compose.activity.resources.configuration
+                config.orientation == Configuration.ORIENTATION_PORTRAIT && config.fontScale == 1f &&
+                    config.locales[0].language == "zh" &&
+                    config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_NO
+            }
+            checker(automatic = true) { attempts.incrementAndGet(); ReleaseUpdateChecker.Response(200, body) }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("update_release_notes_scope").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("update_release_notes_scope").assertTextEquals("包含 2 个正式版本的更新说明")
+            compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
+            compose.onNodeWithText("已安装的旧功能", substring = true).assertDoesNotExist()
+            compose.onNodeWithText("当前版本已有功能", substring = true).assertDoesNotExist()
+            compose.onNodeWithTag("update_dialog_action_1").assertIsDisplayed()
+            capturePagePolish("cumulative-light-home")
+            compose.onNodeWithText("中间版本修复投放退出", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
+            capturePagePolish("cumulative-light-end")
+            shell("cmd uimode night yes")
+            shell("settings put system font_scale 1.6")
+            shell("wm user-rotation -d 0 lock 1")
+            compose.waitUntil(15_000) {
+                val config = compose.activity.resources.configuration
+                config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.fontScale == 1.6f &&
+                    config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("update_release_notes_scope").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("update_release_notes_scope").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
+            capturePagePolish("cumulative-dark-landscape")
+            compose.onNodeWithText("中间版本修复投放退出", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
+            capturePagePolish("cumulative-dark-end")
+            assertEquals("configuration changes must retain the previous result", 1, attempts.get())
+            compose.onNodeWithText(s(R.string.ui_cancel)).performClick()
+            compose.onNodeWithTag("update_release_notes_scope").assertDoesNotExist()
+        } finally {
+            locales.applicationLocales = oldLocales
+            shell("cmd uimode night $night")
+            shell(if (font == "null") "settings delete system font_scale" else "settings put system font_scale $font")
+            shell(if (auto == "1") "wm user-rotation -d 0 free" else "wm user-rotation -d 0 lock $rotation")
+        }
+    }
+
     @Test fun automaticCheckIsRetainedAcrossActivityRecreation() {
         val release = CountDownLatch(1)
         val attempts = AtomicInteger()

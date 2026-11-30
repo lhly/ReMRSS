@@ -84,6 +84,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.0.12077973'
 
+      - name: Test cumulative release notes in the Android client
+        run: ./android/gradlew -p android :app:testDebugUnitTest --tests 'top.zainzh.rearscreen.ReleaseHistoryTest' --console=plain
+
       - name: Restore and validate signing key
         env:
           KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}

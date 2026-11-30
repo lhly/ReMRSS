@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from ci_release import LEGACY_REPOSITORY, PACKAGE_ID, REPOSITORY, release_metadata
-from release_notes import validate_release_notes
+from release_notes import HISTORY_START, stable_version, validate_release_history, validate_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 BRANCH = 'main'  # Must match ProjectInfo.VERSION_MANIFEST in the Android client.
@@ -93,6 +93,8 @@ def published_manifest(metadata, tag, release, repository, manifest):
         notes = validate_release_notes(manifest.get('releaseNotes'))
     except (TypeError, ValueError):
         raise ValueError('Verified artifact is missing valid categorized release notes.') from None
+    if 'releaseHistory' in manifest:
+        validate_release_history(manifest['releaseHistory'], tag, notes)
     if metadata['prerelease'] != 'false' or not isinstance(release, dict) or any((
             release.get('tag_name') != tag,
             release.get('draft') is not False,
@@ -118,6 +120,36 @@ def published_manifest(metadata, tag, release, repository, manifest):
     return manifest
 
 
+def verify_published_history(api, repository, candidate):
+    """Reject missing or unpublished tags, including gaps not detectable from SemVer alone."""
+    history = candidate.get('releaseHistory')
+    if history is None:
+        return  # Legacy artifacts have no history.
+    target = stable_version(candidate['tag'])
+    published = set()
+    page = 1
+    while True:
+        releases = api('GET', f'/repos/{repository}/releases?per_page=30&page={page}')
+        if not isinstance(releases, list):
+            raise ValueError('Unexpected release history response.')
+        for release in releases:
+            if not isinstance(release, dict):
+                raise ValueError('Unexpected release history entry.')
+            version = stable_version(release.get('tag_name'))
+            if (version is not None and HISTORY_START <= version <= target
+                    and release.get('draft') is False and release.get('prerelease') is False
+                    and release.get('published_at')):
+                published.add(release['tag_name'])
+        if len(releases) < 30:
+            break
+        page += 1
+    recorded = {entry['tag'] for entry in history}
+    if recorded != published:
+        missing = ', '.join(sorted(published - recorded)) or '-'
+        extra = ', '.join(sorted(recorded - published)) or '-'
+        raise ValueError(f'Stable release history does not match published tags (missing: {missing}; unpublished: {extra}).')
+
+
 def should_update(current, candidate):
     old_version, new_version = validate_manifest(current), validate_manifest(candidate)
     if new_version < old_version:
@@ -130,17 +162,29 @@ def should_update(current, candidate):
         if current['apk'] != candidate['apk']:
             raise ValueError('An existing release tag cannot change its APK metadata.')
         current_notes = current.get('releaseNotes')
-        if current_notes is None:
-            return 'releaseNotes' in candidate  # Controlled notes-only completion; APK identity stays byte-for-byte equal.
-        try:
-            normalized_current = validate_release_notes(current_notes)
-        except (TypeError, ValueError):
-            raise ValueError('Existing release notes are malformed; refusing same-tag metadata change.') from None
-        if normalized_current != candidate.get('releaseNotes'):
-            raise ValueError('An existing release tag cannot change its release notes.')
-        return False  # Idempotent reruns do not create another commit.
+        if current_notes is not None:
+            try:
+                normalized_current = validate_release_notes(current_notes)
+            except (TypeError, ValueError):
+                raise ValueError('Existing release notes are malformed; refusing same-tag metadata change.') from None
+            if normalized_current != candidate.get('releaseNotes'):
+                raise ValueError('An existing release tag cannot change its release notes.')
+        if 'releaseHistory' in current:
+            if current['releaseHistory'] != candidate.get('releaseHistory'):
+                raise ValueError('An existing release tag cannot change its release history.')
+        return ((current_notes is None and 'releaseNotes' in candidate)
+                or ('releaseHistory' not in current and 'releaseHistory' in candidate))
     if candidate['versionCode'] <= current['versionCode']:
         raise ValueError('New stable releases must increase versionCode.')
+    if 'releaseHistory' in candidate:
+        history = {entry['tag'] for entry in candidate['releaseHistory']}
+        if old_version >= HISTORY_START and current['tag'] not in history:
+            raise ValueError('New stable history must include the previous published release.')
+        # Historical notes may be edited for readability, but published tags cannot disappear.
+        if any(entry['tag'] not in history for entry in current.get('releaseHistory', [])):
+            raise ValueError('New stable history must retain prior published tags.')
+    elif 'releaseHistory' in current:
+        raise ValueError('New stable releases must retain release history.')
     return True
 
 
@@ -152,6 +196,7 @@ def publish(api, repository, tag, metadata, artifact):
                        'versionCode': int(metadata['build_number']), 'tag': tag})
     release = api('GET', f'/repos/{repository}/releases/tags/{tag}')
     candidate = published_manifest(metadata, tag, release, repository, artifact)
+    verify_published_history(api, repository, candidate)
     if repository == REPOSITORY:
         # Installed clients before the repository rename require this exact download prefix.
         # Rewrite only the feed URL, after validating the canonical published attachment.

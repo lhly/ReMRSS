@@ -422,6 +422,15 @@ final class UpdateDialogController {
         labels.add(activity.getString(busy ? R.string.ui_cancel_download : R.string.ui_cancel)); actions.add(this::cancel);
         ReleaseNotes notes = result.notes.forDisplay(activity.getString(R.string.app_name),
                 activity.getString(R.string.ui_view_release));
+        String notesScope = "";
+        if (available && !notes.isEmpty()) {
+            if (result.notesVersionCount > 1) {
+                notesScope = activity.getResources().getQuantityString(R.plurals.ui_release_notes_scope,
+                        result.notesVersionCount, result.notesVersionCount);
+            } else if (result.notesVersionCount == 0) {
+                notesScope = activity.getString(R.string.ui_release_notes_latest_only);
+            }
+        }
         ui.update(available ? summary(activity, result) : activity.getString(R.string.ui_check_updates),
                 activity.getString(R.string.ui_current_version).replace("{0}", BuildConfig.VERSION_NAME), status, details,
                 available,
@@ -429,7 +438,7 @@ final class UpdateDialogController {
                 notes.getAdded(), notes.getImproved(), notes.getFixed(),
                 activity.getString(R.string.ui_release_notes_added), activity.getString(R.string.ui_release_notes_improved),
                 activity.getString(R.string.ui_release_notes_fixed), activity.getString(R.string.ui_release_notes_empty),
-                labels.toArray(new String[0]), actions.toArray(new Runnable[0]));
+                labels.toArray(new String[0]), actions.toArray(new Runnable[0]), notesScope);
         if (available && session.task != null && session.task.state().phase == UpdateDownloadTask.Phase.READY
                 && resumed && !session.installerOpened && !session.installerError && activity.canInstallUpdates()) openInstaller();
     }

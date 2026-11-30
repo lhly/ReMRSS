@@ -14,7 +14,7 @@ import subprocess
 import sys
 import zipfile
 
-from release_notes import format_release_notes, validate_release_notes
+from release_notes import HISTORY_START, format_release_notes, stable_version, validate_release_history, validate_release_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ID = 'top.zainzh.rearscreen'
@@ -115,6 +115,10 @@ def verify_apk(apk, metadata, dist, project=ROOT):
         if not isinstance(extracted, dict) or extracted.get('tag') != tag:
             raise ValueError('Extracted release notes do not match the release tag.')
         release_notes = validate_release_notes(extracted.get('releaseNotes'))
+        release_history = None
+        stable = stable_version(tag)
+        if stable is not None and stable >= HISTORY_START:
+            release_history = validate_release_history(extracted.get('releaseHistory'), tag, release_notes)
         if (dist / 'release-notes.md').read_text(encoding='utf-8') != format_release_notes(release_notes):
             raise ValueError('Release body differs from the structured notes artifact.')
     except (OSError, UnicodeError, json.JSONDecodeError, TypeError) as error:
@@ -163,6 +167,8 @@ def verify_apk(apk, metadata, dist, project=ROOT):
                 'apk': {'url': f'https://github.com/{repository}/releases/download/{tag}/{target.name}',
                         'sha256': hashlib.sha256(target.read_bytes()).hexdigest(), 'size': target.stat().st_size,
                         'packageName': PACKAGE_ID}, 'releaseNotes': release_notes}
+    if release_history is not None:
+        manifest['releaseHistory'] = release_history
     (dist / 'version-artifact.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
     print(f'Verified {target.name}: {PACKAGE_ID}, certificate {fingerprint}')
 

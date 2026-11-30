@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 
 from ci_release import LEGACY_REPOSITORY, release_metadata
 from release_notes import format_release_notes
-from update_version_manifest import ApiError, FEED_PATH, GitHubApi, publish, validate_manifest
+from update_version_manifest import ApiError, FEED_PATH, GitHubApi, publish, should_update, validate_manifest, verify_published_history
 
 REPO = 'lhly/ReMRSS'
 TAG = 'v3.3.2'
@@ -48,6 +48,7 @@ def contents(manifest, sha='original-sha'):
 class FakeApi:
     def __init__(self):
         self.release = release()
+        self.release_pages = {}
         self.file = contents(CURRENT)
         self.calls = []
         self.conflict_file = None
@@ -59,6 +60,8 @@ class FakeApi:
             raise ApiError(self.fail)
         if '/releases/tags/' in path:
             return self.release
+        if '/releases?' in path:
+            return self.release_pages.get(path.split('page=')[-1], [])
         if method == 'GET':
             if self.file is None:
                 raise ApiError(404)
@@ -276,6 +279,66 @@ class ManifestChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'cannot change its release notes'):
             publish(api, REPO, TAG, METADATA, CANDIDATE)
         self.assertEqual(api.writes, [])
+
+    def test_verified_history_is_written_with_the_same_apk_identity(self):
+        api = FakeApi()
+        tag = 'v3.3.3'
+        metadata = release_metadata('versionName=3.3.3\nversionCode=2015\n', tag)
+        artifact = copy.deepcopy(CANDIDATE)
+        artifact.update(tag=tag, versionName='3.3.3', versionCode=2015)
+        artifact['apk']['url'] = artifact['apk']['url'].replace(TAG, tag)
+        artifact['releaseHistory'] = [{'tag': tag, 'releaseNotes': artifact['releaseNotes']}]
+        api.release.update(tag_name=tag, html_url=f'https://github.com/{REPO}/releases/tag/{tag}')
+        for asset in api.release['assets']:
+            asset['name'] = asset['name'].replace(TAG, tag)
+            asset['browser_download_url'] = asset['browser_download_url'].replace(TAG, tag)
+        api.release_pages['1'] = [api.release]
+        self.assertTrue(publish(api, REPO, tag, metadata, artifact))
+        payload = json.loads(base64.b64decode(api.writes[0][2]['content']))
+        self.assertEqual(payload['releaseHistory'], artifact['releaseHistory'])
+        self.assertEqual(payload['releaseNotes'], artifact['releaseNotes'])
+        self.assertEqual(payload['apk'], dict(artifact['apk'], url=artifact['apk']['url'].replace(REPO, LEGACY_REPOSITORY)))
+        self.assertFalse(publish(api, REPO, tag, metadata, artifact))
+        self.assertEqual(len(api.writes), 1)
+
+    def test_history_must_match_published_stable_tags_across_pages(self):
+        api = FakeApi()
+        def published(tag, **fields):
+            return dict({'tag_name': tag, 'draft': False, 'prerelease': False,
+                         'published_at': '2026-10-16T00:00:00Z'}, **fields)
+        api.release_pages['1'] = [published('v4.0.0-rc.1', prerelease=True)] * 29 + [published('v3.6.1')]
+        api.release_pages['2'] = [published('v3.6.0'), published('v3.5.0', draft=True),
+                                  published('v3.3.3'), published('v3.3.2')]
+        candidate = dict(CANDIDATE, tag='v3.6.1', releaseHistory=[
+            {'tag': tag, 'releaseNotes': CANDIDATE['releaseNotes']} for tag in ('v3.3.3', 'v3.6.0', 'v3.6.1')])
+        verify_published_history(api, REPO, candidate)
+        with self.assertRaisesRegex(ValueError, 'missing: v3.6.0'):
+            verify_published_history(api, REPO, dict(candidate, releaseHistory=candidate['releaseHistory'][::2]))
+        with self.assertRaisesRegex(ValueError, 'unpublished: v3.5.0'):
+            verify_published_history(api, REPO, dict(candidate, releaseHistory=candidate['releaseHistory'] +
+                                                     [{'tag': 'v3.5.0', 'releaseNotes': CANDIDATE['releaseNotes']}]))
+
+    def test_history_only_completion_and_monotonic_history(self):
+        first = dict(FEED_CANDIDATE, tag='v3.3.3', versionName='3.3.3', versionCode=2015,
+                     apk=dict(FEED_CANDIDATE['apk'], url=FEED_CANDIDATE['apk']['url'].replace('v3.3.2', 'v3.3.3')))
+        first_history = dict(first, releaseHistory=[{'tag': first['tag'], 'releaseNotes': first['releaseNotes']}])
+        self.assertTrue(should_update(first, first_history))
+        self.assertFalse(should_update(first_history, first_history))
+        with self.assertRaisesRegex(ValueError, 'cannot change its release history'):
+            should_update(first_history, first)
+        second = dict(first, tag='v3.3.4', versionName='3.3.4', versionCode=2016,
+                      apk=dict(first['apk'], url=first['apk']['url'].replace('v3.3.3', 'v3.3.4')))
+        second_history = dict(second, releaseHistory=first_history['releaseHistory'] +
+                              [{'tag': second['tag'], 'releaseNotes': second['releaseNotes']}])
+        self.assertTrue(should_update(first_history, second_history))
+        with self.assertRaisesRegex(ValueError, 'retain release history'):
+            should_update(first_history, second)
+        third = dict(second, tag='v3.4.0', versionName='3.4.0', versionCode=2017,
+                     apk=dict(second['apk'], url=second['apk']['url'].replace('v3.3.4', 'v3.4.0')),
+                     releaseHistory=first_history['releaseHistory'] +
+                     [{'tag': 'v3.4.0', 'releaseNotes': second['releaseNotes']}])
+        with self.assertRaisesRegex(ValueError, 'previous published release'):
+            should_update(second_history, third)
 
     def test_malformed_optional_notes_do_not_invalidate_apk_manifest(self):
         malformed = copy.deepcopy(CANDIDATE)

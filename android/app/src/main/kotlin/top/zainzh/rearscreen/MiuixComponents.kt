@@ -257,7 +257,7 @@ class MiuixDialogUi(private val activity: ComponentActivity) {
 /** A stable Miuix window while transfer/verification state changes. */
 class UpdateDialogUi(activity: ComponentActivity, private val cancel: Runnable) {
     private data class Model(val title: String, val current: String, val status: String, val details: String,
-        val showReleaseNotes: Boolean,
+        val showReleaseNotes: Boolean, val notesScope: String,
         val notesAdded: List<String>, val notesImproved: List<String>, val notesFixed: List<String>,
         val notesAddedTitle: String, val notesImprovedTitle: String, val notesFixedTitle: String, val notesEmpty: String,
         val progress: Int, val indeterminate: Boolean, val labels: List<String>, val actions: List<Runnable>)
@@ -286,14 +286,25 @@ class UpdateDialogUi(activity: ComponentActivity, private val cancel: Runnable) 
                             Text(current.current, fontSize = 14.sp, color = AppPalette.secondary(), modifier = Modifier.testTag("update_dialog_current"))
                             if (current.status.isNotEmpty()) Text(current.status, color = AppPalette.text(), modifier = Modifier.testTag("update_dialog_status").semantics { liveRegion = LiveRegionMode.Polite })
                             if (current.progress >= 0) LinearProgressIndicator(progress = if (current.indeterminate) null else current.progress / 100f, modifier = Modifier.fillMaxWidth())
-                            Text(current.details, fontSize = 14.sp, color = AppPalette.secondary())
-                            for (index in 1 until current.labels.lastIndex) key(renderGeneration, index) {
-                                TextButton(current.labels[index], { runAction(index) },
-                                    Modifier.fillMaxWidth().testTag("update_dialog_action_$index"), minHeight = 48.dp, cornerRadius = 16.dp,
-                                    enabled = showing, colors = ButtonDefaults.textButtonColors().copy(
-                                        color = Color.Transparent, textColor = AppPalette.accent()))
+                            // Keep the initial APK size and release-page link together so more notes fit in short windows.
+                            if (current.showReleaseNotes && current.status.isEmpty() && current.labels.size == 3) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(current.details, fontSize = 14.sp, color = AppPalette.secondary(),
+                                        modifier = Modifier.weight(1f))
+                                    UpdateReleaseLink(current, 1, renderGeneration, Modifier.weight(1f), { runAction(1) })
+                                }
+                            } else {
+                                Text(current.details, fontSize = 14.sp, color = AppPalette.secondary())
+                                for (index in 1 until current.labels.lastIndex) {
+                                    UpdateReleaseLink(current, index, renderGeneration, Modifier.fillMaxWidth(), { runAction(index) })
+                                }
                             }
                             if (current.showReleaseNotes) {
+                                if (current.notesScope.isNotEmpty()) {
+                                    Text(current.notesScope, fontSize = 14.sp, color = AppPalette.secondary(),
+                                        modifier = Modifier.testTag("update_release_notes_scope"))
+                                }
                                 val hasNotes = current.notesAdded.isNotEmpty() || current.notesImproved.isNotEmpty() || current.notesFixed.isNotEmpty()
                                 if (hasNotes) {
                                     ReleaseNoteGroup(current.notesAddedTitle, current.notesAdded)
@@ -321,13 +332,23 @@ class UpdateDialogUi(activity: ComponentActivity, private val cancel: Runnable) 
             }
         }
     }
+    @Composable
+    private fun UpdateReleaseLink(current: Model, index: Int, renderGeneration: Long, modifier: Modifier, onClick: () -> Unit) {
+        key(renderGeneration, index) {
+            TextButton(current.labels[index], onClick, modifier.testTag("update_dialog_action_$index"),
+                minHeight = 48.dp, cornerRadius = 16.dp, insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                enabled = showing, colors = ButtonDefaults.textButtonColors().copy(
+                    color = Color.Transparent, textColor = AppPalette.accent()))
+        }
+    }
+
     fun update(title: String, current: String, status: String, details: String, showReleaseNotes: Boolean,
         progress: Int, indeterminate: Boolean,
         notesAdded: Array<String>, notesImproved: Array<String>, notesFixed: Array<String>,
         notesAddedTitle: String, notesImprovedTitle: String, notesFixedTitle: String, notesEmpty: String,
-        labels: Array<String>, actions: Array<Runnable>) {
+        labels: Array<String>, actions: Array<Runnable>, notesScope: String = "") {
         if (!showing) generation++
-        model = Model(title, current, status, details, showReleaseNotes, notesAdded.toList(), notesImproved.toList(), notesFixed.toList(),
+        model = Model(title, current, status, details, showReleaseNotes, notesScope, notesAdded.toList(), notesImproved.toList(), notesFixed.toList(),
             notesAddedTitle, notesImprovedTitle, notesFixedTitle, notesEmpty, progress, indeterminate,
             labels.toList(), actions.toList())
         showing = true

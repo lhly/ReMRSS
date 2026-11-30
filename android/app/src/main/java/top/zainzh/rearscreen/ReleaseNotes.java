@@ -2,6 +2,8 @@ package top.zainzh.rearscreen;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Collections;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -32,6 +34,25 @@ final class ReleaseNotes {
     String[] getImproved() { return improved.clone(); }
     String[] getFixed() { return fixed.clone(); }
     boolean isEmpty() { return added.length == 0 && improved.length == 0 && fixed.length == 0; }
+
+    /** A cumulative display model, not a single-version manifest field. */
+    static ReleaseNotes combine(List<ReleaseNotes> versions) {
+        LinkedHashSet<String> added = new LinkedHashSet<>();
+        LinkedHashSet<String> improved = new LinkedHashSet<>();
+        LinkedHashSet<String> fixed = new LinkedHashSet<>();
+        for (ReleaseNotes version : versions) {
+            Collections.addAll(added, version.added);
+            Collections.addAll(improved, version.improved);
+            Collections.addAll(fixed, version.fixed);
+        }
+        return new ReleaseNotes(added.toArray(new String[0]), improved.toArray(new String[0]), fixed.toArray(new String[0]));
+    }
+
+    boolean sameContent(ReleaseNotes other) {
+        return java.util.Arrays.equals(added, other.added)
+                && java.util.Arrays.equals(improved, other.improved)
+                && java.util.Arrays.equals(fixed, other.fixed);
+    }
 
     ReleaseNotes forDisplay(String appName, String releasePage) {
         return new ReleaseNotes(displayGroup(added, appName, releasePage),

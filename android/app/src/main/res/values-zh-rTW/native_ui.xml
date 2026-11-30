@@ -134,6 +134,11 @@
     <string name="ui_release_notes_improved" formatted="false">改進</string>
     <string name="ui_release_notes_fixed" formatted="false">修正</string>
     <string name="ui_release_notes_empty" formatted="false">此版本暫無詳細更新說明。</string>
+    <string name="ui_release_notes_latest_only">僅顯示最新版本的更新說明。</string>
+    <plurals name="ui_release_notes_scope">
+        <item quantity="one">包含 %d 個正式版本的更新說明</item>
+        <item quantity="other">包含 %d 個正式版本的更新說明</item>
+    </plurals>
     <string name="ui_view_release" formatted="false">查看更新</string>
     <string name="ui_view_releases" formatted="false">發布紀錄</string>
     <string name="ui_retry" formatted="false">重試</string>

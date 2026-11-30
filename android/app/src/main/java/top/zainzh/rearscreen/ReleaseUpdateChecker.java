@@ -27,18 +27,31 @@ final class ReleaseUpdateChecker implements AutoCloseable {
         final String tag;
         final UpdatePackage apk;
         final ReleaseNotes notes;
+        final int notesVersionCount;
+        private final ReleaseNotes latestNotes;
+        private final ReleaseHistory history;
         Result(Status status, String tag) { this(status, tag, null, ReleaseNotes.EMPTY); }
         Result(Status status, String tag, UpdatePackage apk) { this(status, tag, apk, ReleaseNotes.EMPTY); }
         Result(Status status, String tag, UpdatePackage apk, ReleaseNotes notes) {
+            this(status, tag, apk, notes, null, null);
+        }
+        Result(Status status, String tag, UpdatePackage apk, ReleaseNotes latestNotes,
+               ReleaseHistory history, Version installed) {
             this.status = status; this.tag = tag; this.apk = apk;
-            this.notes = notes == null ? ReleaseNotes.EMPTY : notes;
+            this.latestNotes = latestNotes == null ? ReleaseNotes.EMPTY : latestNotes;
+            this.history = history;
+            ReleaseHistory.Selection selection = history == null
+                    ? new ReleaseHistory.Selection(this.latestNotes, 0) : history.select(installed, this.latestNotes);
+            this.notes = selection.notes;
+            this.notesVersionCount = selection.count;
         }
         /** Complete untrusted network metadata for lifecycle restoration; APK fields are revalidated on evaluate. */
         String toManifestJson() {
             if (apk == null) return "";
             try {
                 JSONObject manifest = new JSONObject(apk.toJson());
-                manifest.put("releaseNotes", notes.toJson());
+                manifest.put("releaseNotes", latestNotes.toJson());
+                if (history != null) manifest.put("releaseHistory", history.toJson());
                 return manifest.toString();
             } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
         }
@@ -122,7 +135,10 @@ final class ReleaseUpdateChecker implements AutoCloseable {
             ReleaseNotes notes = ReleaseNotes.parseOptional(manifest);
             if (order < 0 || remoteCode < installedCode) return new Result(Status.LOCAL_NEWER, tag);
             if (order > 0 && remoteCode == installedCode) return new Result(Status.INVALID_RESPONSE, "");
-            return new Result(remoteCode > installedCode ? Status.AVAILABLE : Status.CURRENT, tag, apk, notes);
+            Status status = remoteCode > installedCode ? Status.AVAILABLE : Status.CURRENT;
+            ReleaseHistory history = status == Status.AVAILABLE
+                    ? ReleaseHistory.parseOptional(manifest, tag, notes) : null;
+            return new Result(status, tag, apk, notes, history, installed);
         } catch (JSONException failure) {
             return new Result(Status.INVALID_RESPONSE, "");
         }
@@ -148,6 +164,7 @@ final class ReleaseUpdateChecker implements AutoCloseable {
             }
             return version;
         }
+        boolean isPrerelease() { return prerelease.length != 0; }
         @Override public int compareTo(Version other) {
             for (int i = 0; i < numbers.length; i++) {
                 int order = numbers[i].compareTo(other.numbers[i]);

@@ -78,7 +78,8 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('remrss-platform-sdk-0.1.0.zip: OK', checked.stdout)
 
     def check_legal_assets(self, license_content=b'complete GPL text', notice_content=b'upstream and maintainer credits', signature=None,
-                           package_name='top.zainzh.rearscreen', notes_tag='v3.3.2', notes_markdown=None):
+                           package_name='top.zainzh.rearscreen', notes_tag='v3.3.2', notes_markdown=None,
+                           target_tag='v3.3.2', history=None):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             (project / 'LICENSE').write_bytes(b'complete GPL text')
@@ -89,15 +90,19 @@ class ReleaseChecks(unittest.TestCase):
                 if license_content is not None:
                     archive.writestr('assets/LICENSE', license_content)
                 archive.writestr('assets/NOTICE', notice_content)
-            metadata = release_metadata('versionName=3.3.2\nversionCode=2014\n', 'v3.3.2')
+            version = target_tag[1:]
+            metadata = release_metadata(f'versionName={version}\nversionCode=2014\n', target_tag)
             def inspect(command, **kwargs):
                 output = ((signature or 'Signer #1 certificate SHA-256 digest: ' + '1' * 64) if 'apksigner' in command[0]
-                          else f"package: name='{package_name}' versionCode='2014' versionName='3.3.2'")
+                          else f"package: name='{package_name}' versionCode='2014' versionName='{version}'")
                 return subprocess.CompletedProcess(command, 0, stdout=output)
             dist = project / 'dist'
             notes = {'added': ['Test feature'], 'improved': [], 'fixed': []}
             dist.mkdir()
-            (dist / 'release-notes.json').write_text(json.dumps({'tag': notes_tag, 'releaseNotes': notes}), encoding='utf-8')
+            extracted = {'tag': notes_tag, 'releaseNotes': notes}
+            if history is not None:
+                extracted['releaseHistory'] = history
+            (dist / 'release-notes.json').write_text(json.dumps(extracted), encoding='utf-8')
             (dist / 'release-notes.md').write_text(format_release_notes(notes) if notes_markdown is None else notes_markdown, encoding='utf-8')
             with patch.dict(os.environ, {'RELEASE_CERT_SHA256': '1' * 64, 'ANDROID_HOME': directory}, clear=True), patch('ci_release.subprocess.run', side_effect=inspect):
                 try:
@@ -109,11 +114,13 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual((dist / 'LICENSE').read_bytes(), (project / 'LICENSE').read_bytes())
             self.assertEqual((dist / 'NOTICE').read_bytes(), (project / 'NOTICE').read_bytes())
             manifest = json.loads((dist / 'version-artifact.json').read_text())
-            self.assertEqual(manifest['apk']['url'], 'https://github.com/lhly/ReMRSS/releases/download/v3.3.2/ReMRSS-v3.3.2.apk')
+            self.assertEqual(manifest['apk']['url'], f'https://github.com/lhly/ReMRSS/releases/download/{target_tag}/ReMRSS-{target_tag}.apk')
             self.assertEqual(manifest['apk']['sha256'], hashlib.sha256((dist / metadata['apk_name']).read_bytes()).hexdigest())
             self.assertEqual(manifest['apk']['size'], (dist / metadata['apk_name']).stat().st_size)
             self.assertEqual(manifest['apk']['packageName'], 'top.zainzh.rearscreen')
             self.assertEqual(notes, manifest['releaseNotes'])
+            if history is not None:
+                self.assertEqual(history, manifest['releaseHistory'])
             lines = (dist / 'SHA256SUMS').read_text().splitlines()
             self.assertEqual(len(lines), 3)
             for line in lines:
@@ -122,6 +129,15 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_bundled_legal_texts_are_staged_with_verified_checksums(self):
         self.check_legal_assets()
+
+    def test_stable_apk_artifact_requires_and_preserves_release_history(self):
+        history = [{'tag': 'v3.3.3', 'releaseNotes': {'added': ['Test feature'], 'improved': [], 'fixed': []}}]
+        self.check_legal_assets(notes_tag='v3.3.3', target_tag='v3.3.3', history=history)
+        with self.assertRaisesRegex(ValueError, 'releaseHistory'):
+            self.check_legal_assets(notes_tag='v3.3.3', target_tag='v3.3.3')
+        broken = [{'tag': 'v3.3.3', 'releaseNotes': {'added': ['Wrong'], 'improved': [], 'fixed': []}}]
+        with self.assertRaisesRegex(ValueError, 'latest notes differ'):
+            self.check_legal_assets(notes_tag='v3.3.3', target_tag='v3.3.3', history=broken)
 
     def test_missing_apk_license_prevents_release(self):
         with self.assertRaisesRegex(ValueError, 'complete current LICENSE'):

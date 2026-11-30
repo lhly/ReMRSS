@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract one tag's categorized, user-facing notes from CHANGELOG.md."""
+"""Extract categorized release notes and the stable release history from CHANGELOG.md."""
 
 import argparse
 import json
@@ -12,6 +12,9 @@ GROUP_KEYS = {key for _, key in GROUPS}
 MAX_ITEMS_PER_GROUP = 12
 MAX_ITEM_LENGTH = 500
 MAX_TOTAL_LENGTH = 6000
+# First release of the current application package; older packages use a different feed.
+HISTORY_START = (3, 3, 3)
+MAX_HISTORY_BYTES = 192 * 1024  # Leave room for the APK metadata inside the 256 KiB client limit.
 TAG_PATTERN = re.compile(r'^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$')
 VERSION_HEADING = re.compile(r'^##\s+V?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)(?=\s|[（(]|$)', re.IGNORECASE)
 GROUP_HEADING = {title: key for title, key in GROUPS}
@@ -86,6 +89,53 @@ def extract_release_notes(changelog, tag):
     return validate_release_notes(result)
 
 
+def stable_version(tag):
+    if not isinstance(tag, str) or not TAG_PATTERN.fullmatch(tag) or '-' in tag:
+        return None
+    return tuple(map(int, tag[1:].split('.')))
+
+
+def validate_release_history(history, tag, latest_notes):
+    """Validate a complete, oldest-first stable history ending at the candidate tag."""
+    target = stable_version(tag)
+    if target is None or not isinstance(history, list) or not history:
+        raise ValueError('releaseHistory must be a nonempty stable release list.')
+    result = []
+    previous = None
+    for entry in history:
+        if not isinstance(entry, dict) or set(entry) != {'tag', 'releaseNotes'}:
+            raise ValueError('Invalid releaseHistory entry.')
+        version = stable_version(entry['tag'])
+        if version is None or version < HISTORY_START or version > target or (previous is not None and version <= previous):
+            raise ValueError('releaseHistory tags must be unique ascending stable versions within the supported range.')
+        previous = version
+        result.append({'tag': entry['tag'], 'releaseNotes': validate_release_notes(entry['releaseNotes'])})
+    if stable_version(result[0]['tag']) != HISTORY_START or result[-1]['tag'] != tag:
+        raise ValueError('releaseHistory must cover the stable history through the candidate.')
+    if result[-1]['releaseNotes'] != validate_release_notes(latest_notes):
+        raise ValueError('releaseHistory latest notes differ from releaseNotes.')
+    if len(json.dumps(result, ensure_ascii=False, indent=2).encode('utf-8')) > MAX_HISTORY_BYTES:
+        raise ValueError('releaseHistory exceeds the update manifest size budget.')
+    return result
+
+
+def extract_release_history(changelog, tag, latest_notes):
+    target = stable_version(tag)
+    if target is None or target < HISTORY_START:
+        return None  # Preview releases and legacy package tags do not advance the stable feed.
+    tags = []
+    for line in changelog.splitlines():
+        match = VERSION_HEADING.match(line)
+        if match:
+            candidate = 'v' + match.group(1)
+            version = stable_version(candidate)
+            if version is not None and HISTORY_START <= version <= target:
+                tags.append(candidate)
+    history = [{'tag': candidate, 'releaseNotes': extract_release_notes(changelog, candidate)}
+               for candidate in sorted(tags, key=stable_version)]
+    return validate_release_history(history, tag, latest_notes)
+
+
 def format_release_notes(notes):
     notes = validate_release_notes(notes)
     sections = []
@@ -96,12 +146,17 @@ def format_release_notes(notes):
 
 
 def write_extraction(tag, changelog_path, output_dir):
-    notes = extract_release_notes(Path(changelog_path).read_text(encoding='utf-8'), tag)
+    changelog = Path(changelog_path).read_text(encoding='utf-8')
+    notes = extract_release_notes(changelog, tag)
+    history = extract_release_history(changelog, tag, notes)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / 'release-notes.md').write_text(format_release_notes(notes), encoding='utf-8')
+    payload = {'tag': tag, 'releaseNotes': notes}
+    if history is not None:
+        payload['releaseHistory'] = history
     (output_dir / 'release-notes.json').write_text(
-        json.dumps({'tag': tag, 'releaseNotes': notes}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return notes
 
 
