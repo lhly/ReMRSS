@@ -1,4 +1,4 @@
-# ReMRSS
+# 映桥（ReMRSS）
 
 <img src="pic_res/app-icon.png" alt="映桥图标" width="96" height="96">
 
@@ -8,7 +8,7 @@
 
 基于 [MRSS](https://github.com/AntiOblivionis/MiRearScreenSwitcher) 继续开发，由本仓库独立维护。
 
-后续版本的应用名为 **映桥**（Yingqiao）；GitHub 仓库仍为 ReMRSS。
+应用名为 **映桥**（Yingqiao），GitHub 仓库仍为 ReMRSS。
 
 ## 功能
 
@@ -28,7 +28,7 @@
 ## 快速上手
 
 1. 在支持背屏的设备上安装 ReMRSS，安装并启动 [Shizuku](https://shizuku.rikka.app/)。
-2. 打开 ReMRSS，完成 Shizuku 授权，等待控制服务连接。
+2. 打开映桥，完成 Shizuku 授权，等待控制服务连接。
 3. 在“使用教程”中添加“切换至背屏”“获取背屏截图”和“背屏录屏”三个磁贴，也可手动编辑控制中心快捷开关。
 4. 在主屏打开目标应用，点击“切换至背屏”磁贴；通知、充电动画等功能在应用内按需开启。
 
@@ -46,6 +46,21 @@
 - [源码构建](BUILDING.md)：环境准备、调试构建与自行签名。
 - [文档索引](docs/README.md)：功能设置、兼容与排障、迁移和更新。
 - [提交问题](https://github.com/lhly/ReMRSS/issues)：请附上机型、系统版本、复现步骤和诊断信息。
+
+## 支持映桥
+
+如果映桥让你的小米背屏更好用，欢迎自愿赞赏，支持项目继续开发和适配。是否赞赏不影响功能使用。
+
+<details>
+<summary>展开支付宝与微信收款码</summary>
+
+| 支付宝 | 微信支付 |
+| :---: | :---: |
+| <a href="android/app/src/main/res/drawable-nodpi/appreciation_alipay_qr.png"><img src="android/app/src/main/res/drawable-nodpi/appreciation_alipay_qr.png" alt="支付宝赞赏二维码" width="144" height="144"></a> | <a href="android/app/src/main/res/drawable-nodpi/appreciation_wechat_qr.png"><img src="android/app/src/main/res/drawable-nodpi/appreciation_wechat_qr.png" alt="微信赞赏二维码" width="144" height="144"></a> |
+
+打开对应 App 的「扫一扫」，或点击图片查看大图。
+
+</details>
 
 ## 许可证与致谢
 
