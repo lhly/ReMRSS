@@ -1,6 +1,6 @@
 ## ReMRSS Mod SDK kit 1.3.0
 
-**RC6 作者入口**：解压 `remrss-mod-kit-1.3.0.zip`，在解压目录运行以下命令（无需宿主源码或 Android 构建环境），在本机创建、检查、预览并打包 Mod；然后在 ReMRSS 导入 ZIP、审核作者与能力授权，再从 Mod 详情打开「预览」或启用。Mod 用 JSON 声明原生场景；只有需要自定义业务规则时才附带 `main.js`。无脚本包不会启动 JavaScript runtime。下面的命令就是从空模板到可导入 ZIP 的完整起点。
+**Mod 作者入口**：解压 `remrss-mod-kit-1.3.0.zip`，在解压目录运行以下命令（无需宿主源码或 Android 构建环境），在本机创建、检查、预览并打包 Mod；然后在 ReMRSS 导入 ZIP、审核作者与能力授权，再从 Mod 详情打开「预览」或启用。Mod 用 JSON 声明原生场景；只有需要自定义业务规则时才附带 `main.js`。无脚本包不会启动 JavaScript runtime。下面的命令就是从空模板到可导入 ZIP 的完整起点。
 
 ## 快速开始
 
