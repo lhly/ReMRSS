@@ -133,12 +133,13 @@ def published_manifest(metadata, tag, release, repository, manifest, allow_previ
 
 
 def verify_published_history(api, repository, candidate):
-    """Reject missing or unpublished tags, including gaps not detectable from SemVer alone."""
+    """Check history after the current candidate has passed published_manifest()."""
     history = candidate.get('releaseHistory')
     if history is None:
         return  # Legacy artifacts have no history.
     target = release_version(candidate['tag'])
-    published = set()
+    # The tag endpoint already confirmed this release and APK. The collection may lag publication.
+    published = {candidate['tag']}
     newest_published = target
     page = 1
     while True:
@@ -266,13 +267,14 @@ def publish(api, repository, tag, metadata, artifact, channel='stable'):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifact', type=Path, default=Path('dist/version-artifact.json'))
+    parser.add_argument('--version-properties', type=Path, default=ROOT / 'version.properties')
     parser.add_argument('--channel', choices=('stable', 'preview'), default='stable')
     args = parser.parse_args()
     try:
         if os.environ.get('GITHUB_ACTIONS') != 'true':
             raise ValueError('This publishing command may only run in GitHub Actions.')
         tag = os.environ.get('RELEASE_TAG', '')
-        metadata = release_metadata((ROOT / 'version.properties').read_text(), tag)
+        metadata = release_metadata(args.version_properties.read_text(), tag)
         updated = publish(GitHubApi(os.environ.get('GH_TOKEN', '')),
                           os.environ.get('GITHUB_REPOSITORY', ''), tag, metadata, json.loads(args.artifact.read_text()), args.channel)
         print(f'{args.channel} manifest updated.' if updated else f'{args.channel} manifest is already current or newer; unchanged.')

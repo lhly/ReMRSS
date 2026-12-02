@@ -280,7 +280,7 @@ class ManifestChecks(unittest.TestCase):
             publish(api, REPO, TAG, METADATA, CANDIDATE)
         self.assertEqual(api.writes, [])
 
-    def test_verified_history_is_written_with_the_same_apk_identity(self):
+    def test_verified_history_uses_direct_release_when_the_listing_is_stale(self):
         api = FakeApi()
         tag = 'v3.3.3'
         metadata = release_metadata('versionName=3.3.3\nversionCode=2015\n', tag)
@@ -292,7 +292,7 @@ class ManifestChecks(unittest.TestCase):
         for asset in api.release['assets']:
             asset['name'] = asset['name'].replace(TAG, tag)
             asset['browser_download_url'] = asset['browser_download_url'].replace(TAG, tag)
-        api.release_pages['1'] = [api.release]
+        # The direct tag endpoint is current before GitHub's release listing catches up.
         self.assertTrue(publish(api, REPO, tag, metadata, artifact))
         payload = json.loads(base64.b64decode(api.writes[0][2]['content']))
         self.assertEqual(payload['releaseHistory'], artifact['releaseHistory'])
