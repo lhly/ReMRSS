@@ -425,7 +425,7 @@ class MiuixSettingsUi(
     @Composable private fun SecondaryPane(route: Int, active: Boolean, motion: Modifier) {
         AppRoutePane(active, motion, contentInsets = pageInsets()) {
             when (route) {
-                in WALLPAPER_STUDIO_ROUTE..WALLPAPER_SHORTCUT_ADD_ROUTE,
+                in WALLPAPER_STUDIO_ROUTE..WALLPAPER_HIDDEN_APPS_ROUTE,
                 in MOD_MANAGEMENT_ROUTE..MOD_DETAIL_ROUTE -> wallpaperMods.Content(route, active)
                 in 10..12 -> BackSubpage(route)
                 SCREENSHOT_SETTINGS_ROUTE -> screenshotSettings.Content({ actions.navigate(0) }, active)

@@ -100,7 +100,7 @@ internal object AiRearAppPickerView {
                 }
             } else {
                 val result = withContext(Dispatchers.IO) {
-                    runCatching { Content(RearCastGeometry.decode(remote.rearCastViewport), AiRearAppCatalog.list(host)) }
+                    runCatching { Content(RearCastGeometry.decode(remote.rearCastViewport), AiRearAppCatalog.forRearShelf(host)) }
                 }
                 content = result.getOrNull()
                 loadFailed = result.isFailure

@@ -124,4 +124,6 @@
     <string name="ai_rear_move_earlier">Move earlier</string>
     <string name="ai_rear_move_later">Move later</string>
     <string name="ai_rear_picker_no_match">No matching apps.</string>
+    <string name="ai_rear_hidden_apps">Hidden apps</string>
+    <string name="ai_rear_hidden_apps_scope">Only affects All apps on the rear screen. Shortcuts stay unchanged.</string>
 </resources>

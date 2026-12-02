@@ -124,4 +124,6 @@
     <string name="ai_rear_move_earlier">前移</string>
     <string name="ai_rear_move_later">后移</string>
     <string name="ai_rear_picker_no_match">没有匹配的应用。</string>
+    <string name="ai_rear_hidden_apps">不显示的应用</string>
+    <string name="ai_rear_hidden_apps_scope">仅影响背屏「全部应用」，不改变快捷位。</string>
 </resources>

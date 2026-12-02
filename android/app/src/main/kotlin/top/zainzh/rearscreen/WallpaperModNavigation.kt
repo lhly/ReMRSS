@@ -258,7 +258,7 @@ internal class WallpaperModNavigation(
     @Composable
     fun Content(route: Int, active: Boolean) {
         when (route) {
-        in WALLPAPER_STUDIO_ROUTE..WALLPAPER_SHORTCUT_ADD_ROUTE -> wallpaper?.Content(route, active)
+        in WALLPAPER_STUDIO_ROUTE..WALLPAPER_HIDDEN_APPS_ROUTE -> wallpaper?.Content(route, active)
         MOD_MANAGEMENT_ROUTE -> modManagement?.Content(active)
         MOD_DETAIL_ROUTE -> modManagement?.Detail(active) { navigate(managementListRoute()) }
         MOD_CONFIG_ROUTE -> modConfig?.Content()

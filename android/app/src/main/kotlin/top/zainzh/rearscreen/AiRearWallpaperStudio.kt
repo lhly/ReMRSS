@@ -98,6 +98,7 @@ internal data class AiRearPreviewShortcuts(
     val draft: AiRearShortcutDraft,
     val add: () -> Unit,
     val editSlot: (Int) -> Unit,
+    val manageHidden: () -> Unit,
     val update: (AiRearShortcutDraft) -> Unit,
 )
 
@@ -226,6 +227,10 @@ internal data class AiRearStudioModel(
             modifier = Modifier.testTag("ai_rear_preview_all_apps")) {
             shortcuts.update(draft.withAllApps(it, preserveSlots = true))
         }
+        AppDivider()
+        AppRow(stringResource(R.string.ai_rear_hidden_apps), stringResource(R.string.ai_rear_hidden_apps_scope),
+            Modifier.testTag("ai_rear_hidden_entry"), enabled = !model.busy, action = shortcuts.manageHidden,
+            trailing = { AppNavigationChevron() })
         if (draft.allApps) {
             draft.entryAtSlot(AiRearShortcutDraft.LIMIT - 1)?.let { entry ->
                 AppDivider()

@@ -13,10 +13,31 @@ internal data class AiRearApp(
     val label: String,
     val canCast: Boolean,
     val isSystem: Boolean = false,
-)
+) {
+    val packageName: String get() = component.substringBefore('/')
+}
 
 internal object AiRearAppCatalog {
     private fun launcher() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+    private const val HIDDEN_PACKAGES = "all_apps_hidden_packages"
+
+    fun hiddenPackages(context: Context): Set<String> =
+        context.getSharedPreferences(AiRearWallpaperBinding.PREFS, Context.MODE_PRIVATE)
+            .getStringSet(HIDDEN_PACKAGES, emptySet()).orEmpty()
+
+    fun setHidden(context: Context, pkg: String, hidden: Boolean): Set<String> {
+        val before = hiddenPackages(context)
+        val after = if (hidden) before + pkg else before - pkg
+        context.getSharedPreferences(AiRearWallpaperBinding.PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(HIDDEN_PACKAGES, after).apply()
+        return after
+    }
+
+    fun forRearShelf(context: Context): List<AiRearApp> {
+        val hidden = hiddenPackages(context)
+        return list(context).filterNot { it.packageName in hidden }
+    }
 
     fun list(context: Context): List<AiRearApp> {
         val manager = context.packageManager

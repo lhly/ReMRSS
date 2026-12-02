@@ -863,6 +863,94 @@ class AiRearWallpaperStudioUiTest {
         editingImage = false, allowUnlocked = false, message = "",
     )
 
+    @Test fun hiddenPackagesManageAndFilterTheRearShelf() {
+        val context = instrument.targetContext
+        val prefs = context.getSharedPreferences(AiRearWallpaperBinding.PREFS, android.content.Context.MODE_PRIVATE)
+        val catalog = AiRearAppCatalog.list(context)
+        val groups = appLetterGroups(catalog, { it.label }, { it.component })
+        val group = groups.first { it.apps.map { app -> app.packageName }.distinct().size == 1 && it.apps.first().canCast }
+        val app = group.apps.first()
+        val previousSlot = prefs.getString("app_0", null)
+        val wasHidden = app.packageName in AiRearAppCatalog.hiddenPackages(context)
+        val rowTag = "ai_rear_hidden_" + app.packageName
+        val search = compose.onNodeWithTag("ai_rear_hidden_search")
+
+        fun editor(change: Boolean) {
+            ActivityScenario.launch(FixtureWallpaperEditorActivity::class.java).use { scene ->
+                compose.onNodeWithTag("ai_rear_hidden_entry").performScrollTo().performClick()
+                search.performTextReplacement(app.packageName)
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag(rowTag).fetchSemanticsNodes().isNotEmpty() }
+                val row = compose.onNodeWithTag(rowTag)
+                if (change) row.assertIsOff() else row.assertIsOn()
+                row.performClick()
+                scene.recreate()
+                compose.onNodeWithTag("ai_rear_hidden_list").performScrollToKey(app.packageName)
+                if (change) {
+                    row.assertIsOn()
+                    capture("hidden-light")
+                } else row.assertIsOff()
+                compose.onNodeWithTag("ai_rear_hidden_back").performClick()
+                compose.onNodeWithTag("ai_rear_hidden_entry").performScrollTo().assertIsDisplayed()
+                assertEquals(app.component, prefs.getString("app_0", null))
+            }
+        }
+
+        fun shelf(hidden: Boolean) {
+            val apps = AiRearAppCatalog.forRearShelf(context)
+            assertEquals(catalog.filterNot { hidden && it.packageName == app.packageName }, apps)
+            ActivityScenario.launch(ComposeTestHostActivity::class.java).use { scene ->
+                scene.onActivity { activity ->
+                    val remote = object : ITaskService.Default() {
+                        override fun getRearCastViewport() =
+                            RearCastGeometry.encode(RearCastViewport.safe(976, 596, 0, 450, 0, 0, 0, 0))
+                    }
+                    activity.setContentView(AiRearAppPickerView.create(activity, remote, true, false, {}, { true }))
+                }
+                val grid = compose.onNodeWithTag("ai_rear_shelf_grid")
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag("ai_rear_shelf_grid").fetchSemanticsNodes().isNotEmpty() }
+                val target = compose.onNodeWithTag("ai_rear_shelf_" + app.component)
+                if (hidden) {
+                    target.assertDoesNotExist()
+                    grid.performTouchInput { swipeUp() }
+                    target.assertDoesNotExist()
+                }
+                compose.onNodeWithTag("app_alphabet_open").performClick()
+                val letter = compose.onNodeWithTag("app_alphabet_jump_" + group.letter)
+                if (hidden) letter.assertDoesNotExist() else {
+                    compose.onNodeWithTag("app_alphabet_choices").performScrollToKey(group.letter)
+                    letter.performClick()
+                    target.assertIsDisplayed()
+                }
+            }
+        }
+
+        try {
+            AiRearAppCatalog.setHidden(context, app.packageName, false)
+            prefs.edit().putString("app_0", app.component).apply()
+            editor(true)
+            shelf(true)
+            ActivityScenario.launch(ComposeTestHostActivity::class.java).use { scene ->
+                scene.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                compose.waitUntil(10_000) {
+                    var landscape = false
+                    scene.onActivity { landscape = it.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE }
+                    landscape
+                }
+                scene.onActivity { activity ->
+                    present(activity, dark = true, font = 1.5f) { AiRearHiddenAppsPage(catalog, false, {}, {}) }
+                }
+                compose.onNodeWithTag("ai_rear_hidden_list").performScrollToKey(app.packageName)
+                compose.onNodeWithTag(rowTag).assertIsOn().assertIsDisplayed()
+                capture("hidden-dark-landscape")
+            }
+            editor(false)
+            shelf(false)
+        } finally {
+            AiRearAppCatalog.setHidden(context, app.packageName, wasHidden)
+            prefs.edit().putString("app_0", previousSlot).apply()
+        }
+    }
+
     private fun demoApps(): List<AiRearApp> {
         val context = instrument.targetContext
         val locale = Configuration(context.resources.configuration).apply {

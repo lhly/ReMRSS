@@ -363,6 +363,8 @@ internal class AiRearWallpaperEditor(
                     builtInDraft, apps, loadingApps, { back(route) },
                     onAdd = { component -> saveShortcuts(builtInDraft.add(component)) },
                 )
+                WALLPAPER_HIDDEN_APPS_ROUTE -> AiRearHiddenAppsPage(appDirectory?.apps, loadingApps,
+                    { back(route) }, ::refreshShortcutApps)
                 WALLPAPER_THEMES_ROUTE -> ThemeChooser()
                 WALLPAPER_WORKS_ROUTE -> Works(workScroll)
             }
@@ -819,6 +821,7 @@ internal class AiRearWallpaperEditor(
                     shortcutSlot = slot
                     shortcutOverlay = ShortcutOverlay.TILE
                 },
+                manageHidden = { navigate(WALLPAPER_HIDDEN_APPS_ROUTE) },
                 update = ::saveShortcuts,
             ) else null,
             thumbnail = { modifier -> WorkThumbnail(work, modifier) })
