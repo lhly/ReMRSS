@@ -8,7 +8,11 @@ JAVA = r'''package top.zainzh.rearscreen;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+final class BuildConfig {
+ static final String APPLICATION_ID="com.host.app";
+}
 public final class FreezeStateTest {
+ static final String HOST=BuildConfig.APPLICATION_ID;
  static final String APP="com.anxcye.anx_reader";
  static class Store implements RearFreezeState.Store {
   String value; boolean failWrite; int writes;
@@ -70,14 +74,24 @@ public final class FreezeStateTest {
    check(s.writes==0);
   }});
   test("com.host.app",(s,f)->{try(RearFreezeState g=new RearFreezeState(s,f)){
-   g.ensureAll(new String[]{"com.host.app",APP});s.value+=", com.user.new";g.restore();check("com.host.app, com.user.new".equals(s.value));
+   g.ensureAll(new String[]{HOST,APP});s.value+=", com.user.new";g.restore();check("com.host.app, com.user.new".equals(s.value));
   }});
   test(null,(s,f)->{
-   try(RearFreezeState g=new RearFreezeState(s,f)){g.ensureAll(new String[]{"com.host.app",APP});}
+   try(RearFreezeState g=new RearFreezeState(s,f)){g.ensureAll(new String[]{HOST,APP});}
    try(RearFreezeState g=new RearFreezeState(s,f)){g.restore();check(s.value==null);}
   });
   test("com.original.one",(s,f)->{try(RearFreezeState g=new RearFreezeState(s,f)){
-   g.ensureAll(new String[]{"com.host.app",APP});s.value="com.new.policy, com.host.app";g.ensureAll(new String[]{"com.host.app",APP});g.restore();check("com.new.policy".equals(s.value));
+   g.ensureAll(new String[]{HOST,APP});s.value="com.new.policy, com.host.app";g.ensureAll(new String[]{HOST,APP});g.restore();check("com.new.policy".equals(s.value));
+  }});
+  test(null,(s,f)->{try(RearFreezeState g=new RearFreezeState(s,f)){
+   String outgoing="com.guest.outgoing", incoming="com.guest.incoming";
+   g.ensureAll(new String[]{HOST,outgoing,incoming});
+   check(RearFreezeState.contains(s.value,HOST));
+   check(RearFreezeState.contains(s.value,outgoing));
+   check(RearFreezeState.contains(s.value,incoming));
+   try{g.ensureAll(new String[]{APP,outgoing,incoming});throw new AssertionError();}
+   catch(IllegalArgumentException expected){}
+   check(s.writes==1);g.restore();check(s.value==null);
   }});
   System.out.println("PASS "+passed+" freeze recovery cases: exact baseline, missing value, existing entry, crash, concurrent edits, policy rebuild, failed writes and exclusive ownership");
  }
