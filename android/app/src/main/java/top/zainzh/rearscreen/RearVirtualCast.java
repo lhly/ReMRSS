@@ -157,7 +157,11 @@ final class RearVirtualCast {
             throw new IllegalStateException("replacement_busy_or_stale");
         }
         try {
-            if (!b.ownsFreezeGuard) b.freezeGuard.includePackage(b.packageName);
+            if (!b.ownsFreezeGuard) {
+                Set<String> protectedPackages = new LinkedHashSet<>(Arrays.asList(a.freezePackages()));
+                Collections.addAll(protectedPackages, b.freezePackages());
+                b.freezeGuard.setPackages(protectedPackages.toArray(new String[0]));
+            }
             synchronized (this) {
                 if (replacement != transaction || current != a || a.closed || transaction.cancelled)
                     throw new IllegalStateException("replacement_cancelled_during_guard_prepare");
@@ -175,7 +179,7 @@ final class RearVirtualCast {
             b.close("replacement_prepare_failed: " + root(failure), false);
             synchronized (this) { if (replacement == transaction) replacement = null; }
             if (!b.ownsFreezeGuard && current == a && !a.closed && a.freezeGuard != null) {
-                try { a.freezeGuard.setPackages(new String[]{a.packageName}); }
+                try { a.freezeGuard.setPackages(a.freezePackages()); }
                 catch (Exception rollback) { CompatibilityDiagnostics.record("freeze_guard_package_rollback_failed", rollback.toString()); }
             }
             throw failure;
@@ -281,7 +285,7 @@ final class RearVirtualCast {
         }
         tx.previous.close("replaced", false);
         if (tx.next.freezeGuard != null) {
-            try { tx.next.freezeGuard.setPackages(new String[]{tx.next.packageName}); }
+            try { tx.next.freezeGuard.setPackages(tx.next.freezePackages()); }
             catch (Exception transferFailure) { CompatibilityDiagnostics.record("freeze_guard_package_finalize_failed", transferFailure.toString()); }
         }
         android.util.Log.i("RearVirtualCast", "replacement_committed previous=" + tx.previous.id
@@ -303,7 +307,7 @@ final class RearVirtualCast {
         tx.next.close("replacement_aborted", false);
         synchronized (this) { if (replacement == tx) replacement = null; }
         if (restored && current == tx.previous && !tx.previous.closed && tx.previous.freezeGuard != null) {
-            try { tx.previous.freezeGuard.setPackages(new String[]{tx.previous.packageName}); }
+            try { tx.previous.freezeGuard.setPackages(tx.previous.freezePackages()); }
             catch (Exception rollback) { CompatibilityDiagnostics.record("freeze_guard_package_rollback_failed", rollback.toString()); }
         }
         if (!restored) CompatibilityDiagnostics.record("virtual_candidate_abort",
@@ -1134,6 +1138,12 @@ final class RearVirtualCast {
             return component != null && component.startsWith(packageName + "/");
         }
 
+        private String[] freezePackages() {
+            return lockedNotification() && notificationTarget.homeOnly
+                    ? new String[]{packageName, BuildConfig.APPLICATION_ID}
+                    : new String[]{packageName};
+        }
+
         private void launchLockedNotificationTarget(String displayName) throws Exception {
             boolean sourceHasTask = snapshotBeforeNotificationLaunch();
             requireCurrentLockedNotification();
@@ -1157,9 +1167,9 @@ final class RearVirtualCast {
             }
             requireCurrentLockedNotification();
             if (notificationTarget.homeOnly) {
-                // Keep the approved app responsive while its independent task runs under keyguard.
-                // The session releases this package lease on exit or failed startup.
-                if (freezeGuard == null) freezeGuard = RearAppFreezeGuard.start(packageName);
+                // HyperOS may freeze the host when the guest takes focus under keyguard.
+                // Protect both exact packages until this session exits or aborts.
+                if (freezeGuard == null) freezeGuard = RearAppFreezeGuard.startAll(freezePackages());
                 requireCurrentLockedNotification();
                 // Establish a local input target before the first app window can request IME
                 // visibility. The empty helper window lives only on this approved, disposable VD.

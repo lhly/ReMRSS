@@ -6,6 +6,13 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public final class AiRearWallpaperLaunchPolicyTest {
+    @Test public void onlyShellAndRootCanHostThePrivilegedFeatures() {
+        assertTrue(AiRearWallpaperSupport.supportedServiceUid(2000));
+        assertTrue(AiRearWallpaperSupport.supportedServiceUid(0));
+        assertFalse(AiRearWallpaperSupport.supportedServiceUid(1000));
+        assertFalse(AiRearWallpaperSupport.supportedServiceUid(10123));
+    }
+
     @Test public void lockedShortcutDoesNotDependOnUnlockedOptIn() {
         assertTrue(AiRearWallpaperSupport.allowsShortcut(true, false));
         assertTrue(AiRearWallpaperSupport.allowsShortcut(true, true));

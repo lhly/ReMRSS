@@ -175,6 +175,25 @@ public class ConnectionRegressionTest {
  public static void main(String[] args) throws Exception {
   String scenario=args[0]; Owner a=new Owner(),b=new Owner(); TaskService service=new TaskService();
   switch(scenario){
+   case "authorized_service_consequence":
+    check(!TaskServiceManager.hasAuthorizedService(context)&&Shizuku.binds.isEmpty(),
+      "availability query acquired a service");
+    acquire(a);
+    check(!TaskServiceManager.hasAuthorizedService(context),"pending Shizuku bind reported ready");
+    Shizuku.ready(0,service);
+    check(TaskServiceManager.hasAuthorizedService(context),"authorized Shizuku binding not recognized");
+    Shizuku.permission=-1;
+    check(!TaskServiceManager.hasAuthorizedService(context),"stale Shizuku binder overrode a revoked grant");
+    RootBackend.cached=true;
+    java.util.concurrent.atomic.AtomicReference<String> paritySwitch=new java.util.concurrent.atomic.AtomicReference<>("pending");
+    TaskServiceManager.switchMode(context,PrivilegeMode.ROOT,paritySwitch::set);
+    await(()->!"pending".equals(paritySwitch.get()));
+    check(paritySwitch.get()==null&&RootBackend.binds.size()==1,"could not bind selected Root backend");
+    check(!TaskServiceManager.hasAuthorizedService(context),"Root reported ready before binding");
+    RootBackend.ready(0,new TaskService());
+    check(TaskServiceManager.hasAuthorizedService(context),"Root depended on Shizuku authorization");
+    TaskServiceManager.release(a);
+    check(!TaskServiceManager.hasAuthorizedService(context),"released Binder still reported ready");break;
    case "switch_timeout_cancel":
     CountDownLatch enteredSwitch=new CountDownLatch(1),resumeSwitch=new CountDownLatch(1),returnedSwitch=new CountDownLatch(1);
     acquire(a);Shizuku.ready(0,new TaskService(){public String getForegroundAppOnDisplay(int d){enteredSwitch.countDown();try{resumeSwitch.await(3,TimeUnit.SECONDS);}catch(InterruptedException e){throw new RuntimeException(e);}returnedSwitch.countDown();return null;}});
@@ -386,7 +405,7 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS ' + name, result.stdout)
 
-for scenario in ['rear_inventory_peek', 'switch_timeout_cancel', 'switch_old_callbacks', 'switch_active_command', 'switch_active_session', 'root_retry_limit', 'root_history_not_a_grant', 'root_denied_no_loop', 'root_authorization_wait', 'root_cancel_authorization', 'root_shared_release', 'shared_release', 'callback_release', 'release_pending', 'bind_timeout', 'server_restart',
+for scenario in ['authorized_service_consequence', 'rear_inventory_peek', 'switch_timeout_cancel', 'switch_old_callbacks', 'switch_active_command', 'switch_active_session', 'root_retry_limit', 'root_history_not_a_grant', 'root_denied_no_loop', 'root_authorization_wait', 'root_cancel_authorization', 'root_shared_release', 'shared_release', 'callback_release', 'release_pending', 'bind_timeout', 'server_restart',
                  'permission_granted', 'release_after_death', 'dead_on_connect',
                  'tile_delayed_ready', 'tile_duplicate_click', 'tile_close_pending',
                  'tile_timeout', 'tile_other_owner', 'tile_destroy_pending',

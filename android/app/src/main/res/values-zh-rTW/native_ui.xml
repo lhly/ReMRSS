@@ -21,7 +21,7 @@
     <string name="ui_notification_click_target_in_use">來源應用程式已有開啟的工作，未切換目前投放。</string>
     <string name="ui_notification_click_paused_service">暫不生效：背屏通知已關閉。</string>
     <string name="ui_notification_locked_home">鎖定時開啟應用程式</string>
-    <string name="ui_notification_locked_home_shizuku_required">請先連線並授權 Shizuku，再允許此應用程式在鎖屏時開啟。</string>
+    <string name="ui_notification_locked_home_connection_required">請先連線所選的控制服務，再允許此應用程式在鎖屏時開啟。</string>
     <string name="ui_notification_disable_source_revokes_home">關閉這些應用程式的背屏通知，也會撤回它們已有的鎖屏開啟授權。</string>
     <string name="ui_notification_disable_source_confirm">關閉並撤銷授權</string>
     <string name="ui_notification_locked_home_warning">點按背屏通知可直接開啟應用程式，不會進入通知詳細資訊。拿到手機的人也可能看到應用程式內容。</string>

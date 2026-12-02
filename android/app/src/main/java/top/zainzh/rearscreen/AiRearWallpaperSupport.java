@@ -2,9 +2,7 @@ package top.zainzh.rearscreen;
 
 import android.app.KeyguardManager;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.os.Build;
-import rikka.shizuku.Shizuku;
 
 /** The official AI carrier and touch handoff have been verified only on this device family. */
 final class AiRearWallpaperSupport {
@@ -16,14 +14,12 @@ final class AiRearWallpaperSupport {
         return "popsicle".equals(Build.DEVICE);
     }
 
-    static boolean shellReady(Context context) {
-        if (!supported() || TaskServiceManager.isRoot(context)) return false;
-        try {
-            return Shizuku.pingBinder() && Shizuku.getUid() == 2000
-                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
-        } catch (RuntimeException disconnected) {
-            return false;
-        }
+    static boolean ready(Context context) {
+        return supported() && TaskServiceManager.hasAuthorizedService(context);
+    }
+
+    static boolean supportedServiceUid(int uid) {
+        return uid == 2000 || uid == 0;
     }
 
     static boolean unlockedLaunchEnabled(Context context) {

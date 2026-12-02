@@ -124,7 +124,7 @@ final class RearNotificationCastRequest {
     }
 
     private static boolean lockedHomeAuthorized(Context context, String packageName) {
-        if (!AiRearWallpaperSupport.shellReady(context)) return false;
+        if (!AiRearWallpaperSupport.ready(context)) return false;
         var settings = context.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE);
         return settings.getStringSet("notification_selected_apps", java.util.Collections.emptySet()).contains(packageName)
                 && settings.getStringSet(HOME_APPS_PREF, java.util.Collections.emptySet()).contains(packageName);

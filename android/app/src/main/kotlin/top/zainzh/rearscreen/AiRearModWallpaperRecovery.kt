@@ -16,10 +16,8 @@ internal object AiRearModWallpaperRecovery {
     suspend fun restoreBeforeUninstall(context: Context, modId: String): Int {
         val installations = AiRearWallpaperInstallations.forApp(context)
         if (withContext(Dispatchers.IO) { installations.forMod(modId).isEmpty() }) return 0
-        fun checkShell() = check(AiRearWallpaperSupport.shellReady(context)) {
-            context.getString(R.string.ai_rear_uninstall_connect)
-        }
-        checkShell()
+        fun connectionRequired() = context.getString(R.string.ai_rear_uninstall_connect)
+        check(AiRearWallpaperSupport.supported() && TaskServiceManager.canConnect(context), ::connectionRequired)
         var consumer: ServiceConnection? = null
         return try {
             val remote = withTimeoutOrNull(6_000L) {
@@ -37,11 +35,13 @@ internal object AiRearModWallpaperRecovery {
 
             val (count, keepStandby) = withContext(Dispatchers.IO) {
                 synchronized(AiRearWallpaperInstallations.writeLock) {
-                    checkShell()
                     val prefs = context.getSharedPreferences(AiRearWallpaperBinding.PREFS, Context.MODE_PRIVATE)
-                    val restored = installations.restoreMod(modId, AiRearWallpaperConnection(remote)) {
-                        // Journal was detached only after reading back the original payload.
-                        prefs.edit().remove(it.bindingKey).remove(it.titleKey).apply()
+                    val connection = AiRearWallpaperConnection(remote)
+                    val restored = connection.withMutation(context) {
+                        installations.restoreMod(modId, connection) {
+                            // Journal was detached only after reading back the original payload.
+                            prefs.edit().remove(it.bindingKey).remove(it.titleKey).apply()
+                        }
                     }
                     restored to runCatching {
                         installations.hasLiveBinding { ModPackageStore.usableWallpaperTheme(context, it) != null }

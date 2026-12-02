@@ -35,8 +35,7 @@ final class RearAppFreezeGuard implements AutoCloseable {
         return startAll(new String[]{pkg});
     }
     static RearAppFreezeGuard startAll(String[] packages) throws Exception {
-        if (packages.length < 1 || packages.length > 2) throw new IllegalArgumentException("Invalid freeze package count");
-        for (String pkg : packages) RearFreezeState.validatePackage(pkg);
+        RearFreezeState.validatePackages(packages);
         if (!required()) return new RearAppFreezeGuard(null, "not_needed", packages);
         RearFreezeDirectory.prepareShellOwner(RearFreezeGuardProcess.DIRECTORY);
         ProcessBuilder builder = shellProcess(String.join(",", packages));
@@ -84,19 +83,10 @@ final class RearAppFreezeGuard implements AutoCloseable {
         if (!watchdog.isAlive()) throw new IOException("Freeze protection process exited");
         lease.write('\n'); lease.flush();
     }
-    /** Add the next exact cast package to the same watchdog before its task enters the VD. */
-    synchronized void includePackage(String pkg) throws Exception {
-        RearFreezeState.validatePackage(pkg);
-        if (closed) throw new IOException("Freeze protection ended");
-        for (String current : packages) if (current.equals(pkg)) return;
-        if (packages.length >= 2) throw new IOException("Freeze guard already protects two exact packages");
-        String[] next = new String[]{packages[0], pkg};
-        setPackages(next);
-    }
+    /** Apply the exact packages covered before or after a handoff. */
     synchronized void setPackages(String[] next) throws Exception {
         if (closed) throw new IOException("Freeze protection ended");
-        if (next == null || next.length < 1 || next.length > 2) throw new IllegalArgumentException("Invalid package owner set");
-        for (String pkg : next) RearFreezeState.validatePackage(pkg);
+        RearFreezeState.validatePackages(next);
         if (java.util.Arrays.equals(packages, next)) return;
         if (watchdog == null) { packages = next; return; }
         if (!watchdog.isAlive()) throw new IOException("Freeze protection process exited");

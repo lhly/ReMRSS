@@ -47,7 +47,7 @@ class AppPickerModel @JvmOverloads constructor(
     private val modal: MiuixDialogUi? = null,
     private val openPermissions: Runnable? = null,
     private val lockedHomeSupported: Boolean = AiRearWallpaperSupport.supported(),
-    private val canUseLockedHome: () -> Boolean = { AiRearWallpaperSupport.shellReady(activity) },
+    private val canUseLockedHome: () -> Boolean = { AiRearWallpaperSupport.ready(activity) },
 ) {
     internal data class App(val info: ApplicationInfo, val name: String, val system: Boolean)
     private val preferences = activity.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE)
@@ -173,7 +173,7 @@ class AppPickerModel @JvmOverloads constructor(
         if (pkg !in lockEligible || pkg !in preferences.getStringSet(selectedKey, emptySet()).orEmpty()) return false
         if (canUseLockedHome()) return true
         modal?.show(activity.getString(R.string.ui_notification_locked_home),
-            activity.getString(R.string.ui_notification_locked_home_shizuku_required),
+            activity.getString(R.string.ui_notification_locked_home_connection_required),
             arrayOf(activity.getString(R.string.ui_go_to_settings), activity.getString(R.string.ui_cancel)),
             arrayOf(openPermissions, null))
         return false

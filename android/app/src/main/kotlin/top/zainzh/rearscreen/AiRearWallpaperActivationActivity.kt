@@ -46,12 +46,11 @@ class AiRearWallpaperActivationActivity : Activity() {
             showFeedback(R.string.ai_rear_theme_paused_short)
             return
         }
-        if (!AiRearWallpaperSupport.shellReady(this)) {
-            showFeedback(R.string.ai_rear_shortcuts_connect)
-            return
-        }
-        val remote = TaskServiceManager.peekConnectedServiceForWallpaper() ?: run {
-            showFeedback(R.string.ai_rear_shortcuts_not_prepared)
+        val remote = TaskServiceManager.peekConnectedServiceForWallpaper()
+        if (remote == null || !AiRearWallpaperSupport.ready(this)) {
+            val feedback = if (TaskServiceManager.canConnect(this)) R.string.ai_rear_shortcuts_not_prepared
+                else R.string.ai_rear_shortcuts_connect
+            showFeedback(feedback)
             return
         }
         val stillBound = java.util.function.BooleanSupplier {

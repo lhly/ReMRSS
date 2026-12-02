@@ -21,7 +21,7 @@
     <string name="ui_notification_click_target_in_use">The source app is already running. The current cast was not changed.</string>
     <string name="ui_notification_click_paused_service">Paused: rear notifications are off.</string>
     <string name="ui_notification_locked_home">Open apps from the lock screen</string>
-    <string name="ui_notification_locked_home_shizuku_required">Connect and authorize Shizuku before allowing this app to open while locked.</string>
+    <string name="ui_notification_locked_home_connection_required">Connect the selected control service before allowing this app to open while locked.</string>
     <string name="ui_notification_disable_source_revokes_home">Turning off notifications for these apps also removes their permission to open while locked.</string>
     <string name="ui_notification_disable_source_confirm">Turn off and revoke</string>
     <string name="ui_notification_locked_home_warning">Tapping a rear-screen notification opens the app, not the notification details. Anyone holding the locked phone may see the app’s contents.</string>

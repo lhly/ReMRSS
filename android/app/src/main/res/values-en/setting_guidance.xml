@@ -16,8 +16,6 @@
     <string name="setting_setup_shizuku_help">Install or open Shizuku and allow ReMRSS to connect.</string>
     <string name="setting_edit_shortcuts">Edit shortcuts</string>
     <string name="setting_view_mod">View Mod</string>
-    <string name="setting_switch_to_shizuku_help">Switch to Shizuku in ADB mode to prepare the launcher.</string>
-    <string name="setting_switch_to_shizuku">Switch to Shizuku</string>
     <string name="setting_screenshot_original_paused">The original is saved separately only when a frame is added.</string>
     <string name="setting_mod_import_update">Import update</string>
     <string name="setting_mod_required">This action requires the Mod to be enabled.</string>

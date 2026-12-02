@@ -25,15 +25,15 @@ import java.io.InputStreamReader;
 import org.json.JSONObject;
 
 /**
- * 运行在Shizuku进程中的服务，具有shell权限
+ * 由 Shizuku 或独立 Root 后端托管的特权服务。
  */
 public class TaskService extends ITaskService.Stub {
     private static final String TAG = "TaskService";
     private static final java.util.regex.Pattern NOTIFICATION_LAUNCH = PrivilegedShellArguments.notificationLaunchPrefix(
             BuildConfig.APPLICATION_ID + "/" + RearScreenNotificationActivity.class.getName());
-    // Replace the resident backend so an in-place update uses the new locked-home IME routing.
-    static final int USER_SERVICE_CONTRACT_VERSION = 115;
-    static final int RUNTIME_USER_SERVICE_VERSION = BuildConfig.DEBUG ? 119 : USER_SERVICE_CONTRACT_VERSION;
+    // Rebind the resident Shizuku service on upgrade so it uses the same privilege checks as the app.
+    static final int USER_SERVICE_CONTRACT_VERSION = 116;
+    static final int RUNTIME_USER_SERVICE_VERSION = BuildConfig.DEBUG ? 121 : USER_SERVICE_CONTRACT_VERSION;
     private final Object mainTaskFocusLock = new Object();
     @Override public String getRearDisplayState() { return RearDisplay.state(); }
     @Override public String getCompatibilityDiagnostics() {
@@ -66,10 +66,16 @@ public class TaskService extends ITaskService.Stub {
 
     private void requireAiWallpaperCaller() {
         // The path above is for the primary user only. Never let a profile write another user's files.
-        if (!AiRearWallpaperSupport.supported() || ownerUid >= 0 || android.os.Process.myUid() != 2000 || !isHostApplicationCaller()
+        if (!isSupportedRearFeatureCaller()
                 || !android.os.UserHandle.getUserHandleForUid(android.os.Binder.getCallingUid())
-                        .equals(android.os.UserHandle.getUserHandleForUid(2000)))
-            throw new SecurityException("AI rear wallpaper requires Shizuku shell and the primary host user");
+                        .equals(android.os.UserHandle.getUserHandleForUid(0)))
+            throw new SecurityException("AI rear wallpaper requires the primary host user and a supported backend");
+    }
+
+    private boolean isSupportedRearFeatureCaller() {
+        return AiRearWallpaperSupport.supported()
+                && AiRearWallpaperSupport.supportedServiceUid(android.os.Process.myUid())
+                && isHostApplicationCaller();
     }
 
     @Override public String listAiRearWallpapers(String languageTag) {
@@ -167,8 +173,8 @@ public class TaskService extends ITaskService.Stub {
     @Override public String startLockedRearNotificationHomeCast(android.view.Surface surface, String path,
             int host, int density, String packageName, android.os.IBinder owner, IRearGestureListener gestures,
             String viewport, boolean compatibility, int rotation, boolean full, IRearNotificationTarget target) {
-        if (!isHostApplicationCaller() || android.os.Process.myUid() != 2000 || !AiRearWallpaperSupport.supported())
-            throw new SecurityException("Locked notification home requires the supported Shizuku backend");
+        if (!isSupportedRearFeatureCaller())
+            throw new SecurityException("Locked notification home requires the authorized host and a supported backend");
         try {
             return virtualCast.startNotification(surface, path, host, density, packageName, owner, gestures,
                     viewport, compatibility, rotation, full, target, true, true);
@@ -180,8 +186,7 @@ public class TaskService extends ITaskService.Stub {
             android.os.IBinder owner, IRearGestureListener gestures, String viewport, boolean compatibility,
             int rotation, boolean full, IRearNotificationTarget target, boolean locked, boolean homeOnly,
             ISceneTaskActionGate ownerGate) {
-        if (!isHostApplicationCaller() || (homeOnly && (!AiRearWallpaperSupport.supported()
-                || android.os.Process.myUid() != 2000)))
+        if (homeOnly ? !isSupportedRearFeatureCaller() : !isHostApplicationCaller())
             throw new SecurityException("Invalid notification replacement caller");
         try {
             return virtualCast.prepareNotificationReplacement(previousId, previousGeneration, surface, readerPath,

@@ -16,8 +16,6 @@
     <string name="setting_setup_shizuku_help">開啟或安裝 Shizuku，並允許 ReMRSS 連線。</string>
     <string name="setting_edit_shortcuts">編輯捷徑</string>
     <string name="setting_view_mod">查看 Mod</string>
-    <string name="setting_switch_to_shizuku_help">準備快捷啟動需要連接以 ADB 模式執行的 Shizuku。</string>
-    <string name="setting_switch_to_shizuku">切換至 Shizuku</string>
     <string name="setting_screenshot_original_paused">開啟手機殼後才會同時儲存原圖。</string>
     <string name="setting_mod_import_update">匯入更新</string>
     <string name="setting_mod_required">啟用此 Mod 後可用。</string>

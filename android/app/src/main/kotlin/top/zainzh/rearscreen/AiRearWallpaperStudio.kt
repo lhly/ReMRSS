@@ -330,7 +330,7 @@ internal data class AiRearStudioModel(
     val recovery = when {
         model.busy || model.message.isNotBlank() -> null
         id == R.string.ai_rear_theme_paused -> R.string.setting_view_mod to AiRearStudioAction.VIEW_THEME
-        id == R.string.ai_rear_connect -> R.string.setting_setup_shizuku to AiRearStudioAction.RECOVER_CONNECTION
+        id == R.string.ai_rear_connect -> R.string.setting_connect to AiRearStudioAction.RECOVER_CONNECTION
         id == R.string.ai_rear_virtual_required -> R.string.setting_enable_virtual to AiRearStudioAction.RECOVER_VIRTUAL
         id == R.string.ai_rear_minimum_shortcut || id == R.string.ai_rear_theme_bindings ||
             id == R.string.ai_rear_complete_grid || id == R.string.ai_rear_unavailable_shortcuts ->

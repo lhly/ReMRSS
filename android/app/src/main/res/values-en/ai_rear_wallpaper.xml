@@ -9,7 +9,7 @@
     <string name="ai_rear_empty_slot">Unassigned</string>
     <string name="ai_rear_pick_wallpaper">Wallpaper to replace</string>
     <string name="ai_rear_pick_hint">Choose an AI wallpaper. The original will be backed up first.</string>
-    <string name="ai_rear_connect">Connect Shizuku on the rear screen tab to view local AI wallpapers.</string>
+    <string name="ai_rear_connect">Connect the control service to view local AI wallpapers.</string>
     <string name="ai_rear_loading">Reading local AI wallpapers…</string>
     <string name="ai_rear_no_wallpapers">No readable AI wallpapers on this device.</string>
     <string name="ai_rear_refresh">Reload wallpapers</string>
@@ -17,7 +17,7 @@
     <string name="ai_rear_identity">Local file: %1$s · %2$s</string>
     <string name="ai_rear_selected">Selected</string>
     <string name="ai_rear_unavailable">Unavailable</string>
-    <string name="ai_rear_read_error">Could not read the wallpapers. Check Shizuku or reload the list.</string>
+    <string name="ai_rear_read_error">Could not read the wallpapers. Check the control service and try again.</string>
     <string name="ai_rear_image_error">Could not save the image. The previous background was kept.</string>
 
     <string name="ai_rear_restore">Restore original wallpaper</string>
@@ -28,7 +28,7 @@
     <string name="ai_rear_allow_unlocked">Open with main screen unlocked</string>
     <string name="ai_rear_allow_unlocked_hint">Applies to all rear-screen shortcuts. When off, shortcuts only work while the main screen is locked.</string>
     <string name="ai_rear_unlocked_blocked">Lock main screen</string>
-    <string name="ai_rear_shortcuts_connect">Connect Shizuku</string>
+    <string name="ai_rear_shortcuts_connect">Connect the control service</string>
     <string name="ai_rear_shortcuts_not_prepared">Set up shortcuts</string>
     <string name="ai_rear_shortcuts_rear_busy">Rear screen busy</string>
     <string name="ai_rear_shortcuts_preparing">Setting up shortcuts</string>
@@ -108,7 +108,7 @@
     <string name="ai_rear_enable_configure_theme">Enable and configure rear wallpaper theme</string>
     <string name="ai_rear_theme_no_work">No AI wallpaper configured</string>
     <string name="ai_rear_uninstall_work_list">These wallpapers will be restored before uninstalling: %1$s.</string>
-    <string name="ai_rear_uninstall_connect">Mod kept. Connect Shizuku to restore the original wallpaper and uninstall.</string>
+    <string name="ai_rear_uninstall_connect">Mod kept. Connect the control service to restore the original wallpaper and uninstall.</string>
     <string name="ai_rear_uninstall_restore_first">Mod kept: could not verify wallpaper restoration. Check its backups in Rear screen launcher.</string>
     <string name="ai_rear_mod_uninstalled">Uninstalled %1$s and restored the original wallpaper. Reapply it in Xiaomi rear screen settings.</string>
     <string name="ai_rear_written_work">Backed up and replaced “%1$s”. Reapply this work in Xiaomi rear screen settings.</string>

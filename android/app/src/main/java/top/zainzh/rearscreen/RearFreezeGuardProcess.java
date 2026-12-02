@@ -64,8 +64,7 @@ public final class RearFreezeGuardProcess {
         if (args.length != 1) throw new IllegalArgumentException("A cast package is required");
         if ("--recover".equals(args[0])) { recover(); return; }
         String[] packages = args[0].split(",");
-        if (packages.length < 1 || packages.length > 2) throw new IllegalArgumentException("Invalid freeze package count");
-        for (String pkg : packages) RearFreezeState.validatePackage(pkg);
+        RearFreezeState.validatePackages(packages);
         heartbeat = SystemClock.elapsedRealtime();
         Thread reader = new Thread(() -> {
             try (BufferedReader input = new BufferedReader(new InputStreamReader(System.in))) {
@@ -94,8 +93,6 @@ public final class RearFreezeGuardProcess {
                     if (update != null) {
                         try {
                             String[] next = update.split(",", -1);
-                            if (next.length < 1 || next.length > 2) throw new IllegalArgumentException("Invalid package update");
-                            for (String pkg : next) RearFreezeState.validatePackage(pkg);
                             state.ensureAll(next);
                             packages = next;
                             System.out.println("UPDATED:" + String.join(",", packages)); System.out.flush();

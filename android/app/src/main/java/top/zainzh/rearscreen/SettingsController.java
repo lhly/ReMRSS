@@ -52,7 +52,6 @@ final class SettingsController {
     private AppPickerModel picker;
     private Bundle pickerState;
     private Runnable listenerContinuation, connectionContinuation;
-    private boolean resumeRequiresShizukuShell;
     private long connectionDeadline;
     private final Runnable statusTick = new Runnable() {
         @Override public void run() {
@@ -446,14 +445,13 @@ final class SettingsController {
     private void guideConnection(String title, Runnable continuation) {
         modal.showGuide(title, activity.getString(R.string.ui_notification_connection_missing),
                 activity.getString(R.string.setting_connect), () -> {
-                    waitForConnection(continuation, false);
+                    waitForConnection(continuation);
                     connect();
                 });
     }
 
-    private void waitForConnection(Runnable continuation, boolean needsShizukuShell) {
+    private void waitForConnection(Runnable continuation) {
         connectionContinuation = continuation;
-        resumeRequiresShizukuShell = needsShizukuShell;
         connectionDeadline = android.os.SystemClock.uptimeMillis() + 30_000;
     }
 
@@ -463,8 +461,7 @@ final class SettingsController {
             connectionContinuation = null;
             return;
         }
-        if (!ready || !resumed || modal.isVisible()
-                || resumeRequiresShizukuShell && !AiRearWallpaperSupport.shellReady(activity)) return;
+        if (!ready || !resumed || modal.isVisible()) return;
         Runnable next = connectionContinuation;
         connectionContinuation = null;
         next.run();
@@ -846,31 +843,11 @@ final class SettingsController {
         if (locked && !AiRearWallpaperSupport.supported()) return null;
         if (!listenerGranted()) return new SettingRecovery(activity.getString(R.string.ui_notification_listener_missing),
                 activity.getString(R.string.ui_notification_open_listener), () -> requestNotificationAccess(after));
-        if (locked && TaskServiceManager.isRoot(activity)) {
-            return new SettingRecovery(activity.getString(R.string.ui_notification_locked_home_shizuku_required),
-                    activity.getString(R.string.setting_switch_to_shizuku), after == null ? () -> {
-                        modal.showGuide(activity.getString(R.string.privilege_source),
-                                activity.getString(R.string.ui_notification_locked_home_shizuku_required),
-                                activity.getString(R.string.setting_switch_to_shizuku),
-                                () -> selectPrivilege(PrivilegeMode.SHIZUKU, this::connect));
-                    } : () -> {
-                        waitForConnection(after, true);
-                        selectPrivilege(PrivilegeMode.SHIZUKU, this::connect);
-                    });
-        }
-        if (!activity.isTaskServiceReady()) return new SettingRecovery(activity.getString(R.string.ui_notification_connection_missing),
-                activity.getString(R.string.setting_connect), () -> {
-                    waitForConnection(after, locked);
-                    connect();
-                });
-        if (locked && !AiRearWallpaperSupport.shellReady(activity))
-            return new SettingRecovery(activity.getString(R.string.ui_notification_locked_home_shizuku_required),
-                    activity.getString(R.string.setting_setup_shizuku), () -> {
-                        waitForConnection(after, true);
-                        if (!PermissionChecks.openSettings(activity, PermissionChecks.Item.SHIZUKU)) {
-                            connectionContinuation = null;
-                            toast(activity.getString(R.string.ui_permission_settings_unavailable));
-                        }
+        if (!activity.isTaskServiceReady() || (locked && !AiRearWallpaperSupport.ready(activity)))
+            return new SettingRecovery(activity.getString(R.string.ui_notification_connection_missing),
+                    activity.getString(R.string.setting_connect), () -> {
+                        waitForConnection(after);
+                        connect();
                     });
         if (!preferences.getBoolean("notification_service_enabled"))
             return new SettingRecovery(s("notification_click_paused_service"), activity.getString(R.string.setting_enable_service),

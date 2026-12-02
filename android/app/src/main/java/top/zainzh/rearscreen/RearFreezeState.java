@@ -5,7 +5,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.util.*;
 
-/** Owns only the package entry added by this cast, never the user's battery policy. */
+/** Owns only the exact package entries added by this cast. */
 final class RearFreezeState implements AutoCloseable {
     interface Store {
         String read() throws Exception;
@@ -47,6 +47,17 @@ final class RearFreezeState implements AutoCloseable {
         if (value != null) for (String member : value.split(",")) if (pkg.equals(member.trim())) return true;
         return false;
     }
+    static void validatePackages(String[] packages) {
+        if (packages.length < 1 || packages.length > 3)
+            throw new IllegalArgumentException("Invalid freeze guard package count");
+        int guests = 0;
+        for (String pkg : packages) {
+            validatePackage(pkg);
+            if (!BuildConfig.APPLICATION_ID.equals(pkg)) guests++;
+        }
+        // The fixed host can accompany both guests during a handoff.
+        if (guests > 2) throw new IllegalArgumentException("Freeze guard supports at most two guests");
+    }
     static String without(String value, String pkg) {
         List<String> remaining = new ArrayList<>();
         if (value != null) for (String member : value.split(",")) {
@@ -57,17 +68,15 @@ final class RearFreezeState implements AutoCloseable {
     void ensure(String pkg) throws Exception { ensureAll(new String[]{pkg}); }
     private static List<String> members(Properties p, String key) {
         String value = p.getProperty(key, p.getProperty("package", ""));
+        if (value.isEmpty()) return List.of();
         List<String> result = new ArrayList<>();
         for (String pkg : value.split(",")) { validatePackage(pkg); result.add(pkg); }
         return result;
     }
     void ensureAll(String[] packages) throws Exception {
-        if (packages.length < 1 || packages.length > 2) throw new IllegalArgumentException("Invalid freeze package count");
-        LinkedHashSet<String> desired = new LinkedHashSet<>();
-        for (String pkg : packages) { validatePackage(pkg); desired.add(pkg); }
+        validatePackages(packages);
+        LinkedHashSet<String> desired = new LinkedHashSet<>(Arrays.asList(packages));
         List<String> previousAdded = saved == null ? List.of() : members(saved, "added");
-        LinkedHashSet<String> allowed = new LinkedHashSet<>(desired);
-        if (allowed.size() > 2) throw new IOException("Freeze guard package transfer exceeds two exact owners");
 
         String current = store.read();
         boolean journalApplied = saved != null && Objects.equals(current, saved.getProperty("applied"));
@@ -91,7 +100,7 @@ final class RearFreezeState implements AutoCloseable {
 
         Properties next = new Properties(); next.setProperty("package", packages[0]);
         next.setProperty("packages", String.join(",", desired));
-        next.setProperty("allowed", String.join(",", allowed));
+        next.setProperty("allowed", String.join(",", desired));
         next.setProperty("added", String.join(",", added));
         if (original != null) next.setProperty("original", original);
         next.setProperty("applied", applied);

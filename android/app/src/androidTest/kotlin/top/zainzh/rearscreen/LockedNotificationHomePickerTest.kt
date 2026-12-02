@@ -97,7 +97,7 @@ class LockedNotificationHomePickerTest {
             assertEquals(emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
 
             lockedSwitch().performTouchInput { click() }
-            compose.onNodeWithText(activity.getString(R.string.ui_notification_locked_home_shizuku_required)).assertIsDisplayed()
+            compose.onNodeWithText(activity.getString(R.string.ui_notification_locked_home_connection_required)).assertIsDisplayed()
             compose.onNodeWithText(activity.getString(R.string.ui_cancel)).performClick()
             lockedSwitch().assertIsOff()
             assertEquals(emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))

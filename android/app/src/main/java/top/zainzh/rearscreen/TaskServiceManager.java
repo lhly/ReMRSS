@@ -89,6 +89,12 @@ public final class TaskServiceManager {
         return peekConnectedService();
     }
 
+    /** Check the selected backend's live binding and authorization without acquiring a service. */
+    static boolean hasAuthorizedService(Context context) {
+        // READY alone can mean the backend could bind, not that it is currently bound.
+        return peekConnectedService() != null && state(context) == PrivilegeBackend.State.READY;
+    }
+
     /** Read the existing privileged display inventory without acquiring a service or a lease. */
     public static String readConnectedRearDisplayState() {
         ITaskService service = peekConnectedService();
