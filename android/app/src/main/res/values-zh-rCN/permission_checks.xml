@@ -20,7 +20,7 @@
     <string name="ui_permission_autostart">自启动</string>
     <string name="ui_permission_autostart_help">长期使用后台功能时建议允许自启动。系统未提供可靠的状态查询接口。此权限不等于开机自动恢复服务。</string>
     <string name="ui_permissions_background_note">无需在最近任务中锁定 映桥。重启后若 Shizuku 未运行，请先启动它，再打开 映桥。</string>
-    <string name="ui_permissions_root_background_note">无需在最近任务中锁定 映桥。若 Root 会话已结束，请在首页点「授权并连接」。</string>
+    <string name="ui_permissions_root_background_note">无需在最近任务中锁定映桥。若 Root 会话已结束，请回首页点「连接 Root」。</string>
     <string name="ui_permission_granted">已授权</string>
     <string name="ui_permission_denied">未授权</string>
     <string name="ui_permission_not_running">Shizuku 未运行或未连接</string>

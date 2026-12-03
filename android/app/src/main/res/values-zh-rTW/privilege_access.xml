@@ -5,19 +5,19 @@
     <string name="privilege_source_help">選擇背螢幕控制使用的權限。切換前請結束投放、關閉錄影控制，並等待擷取畫面等操作完成。</string>
     <string name="privilege_root_ready">Root 已就緒</string>
     <string name="privilege_root_waiting">等待 Root 連線</string>
-    <string name="privilege_root_authorizing">正在申請 Root 權限…</string>
+    <string name="privilege_root_authorizing">正在連線至 Root…</string>
     <string name="privilege_root_denied">未取得 Root 權限</string>
     <string name="privilege_root_unavailable">Root 暫時無法使用</string>
     <string name="privilege_root_failed">Root 連線失敗</string>
-    <string name="privilege_root_connect">授權並連線</string>
-    <string name="privilege_root_help">需要手機已取得 root，並在 root 管理器中允許此應用程式。授權後可直接控制背螢幕。</string>
+    <string name="privilege_root_connect">連線至 Root</string>
+    <string name="privilege_root_help">手機須已 Root。如果出現授權提示，請點選「允許」；如果沒有提示且連線失敗，請在 Root 管理器中允許目前安裝的映橋，再試一次。</string>
     <string name="privilege_root_ok_help">獨立 Root 控制服務已連線。</string>
     <string name="privilege_switching">正在切換權限來源…</string>
     <string name="privilege_switch_busy">請先結束背螢幕投放、關閉錄影控制，並等待目前操作完成後再切換。</string>
     <string name="privilege_switch_failed">舊控制服務尚未完成清理，暫時無法切換。請稍後重試。</string>
     <string name="privilege_service_unavailable">控制服務尚未就緒，請開啟 映橋 檢查目前權限來源並連線。</string>
     <string name="privilege_not_connected">控制服務未連線</string>
-    <string name="privilege_permission_help">選擇 Root 後，背螢幕切換、截圖、錄影、通知和充電動畫都使用 Root。需要連線時，在 Root 管理器中允許 映橋。</string>
-    <string name="privilege_tutorial_root">也可以使用 Root 模式：在首頁連線狀態卡選擇「權限來源 → Root」，點選「授權並連線」，並在 root 管理器中允許目前安裝的 映橋。正式版與偵錯版需要分別授權。Root 無法使用時可手動切回 Shizuku；進行中的投放、錄影或擷取畫面結束後才能切換。</string>
+    <string name="privilege_permission_help">選擇 Root 後，背螢幕切換、截圖、錄影、通知和充電動畫都使用 Root。如果出現授權提示，請點選「允許」；如果沒有提示且連線失敗，請在 Root 管理器中允許目前安裝的映橋，再試一次。</string>
+    <string name="privilege_tutorial_root">手機已 Root 時，在首頁連線狀態卡選擇「權限來源 → Root」，再點選「連線至 Root」。如果出現授權提示，請點選「允許」。如果沒有提示且連線失敗，或 Root 管理器要求預先授權，請先在管理器中允許目前安裝的映橋，再返回重試。正式版與偵錯版須分別授權。切換前請結束投放、錄影和畫面擷取；Root 無法使用時可手動切回 Shizuku。</string>
     <string name="privilege_root_permission">Root 權限</string>
 </resources>
