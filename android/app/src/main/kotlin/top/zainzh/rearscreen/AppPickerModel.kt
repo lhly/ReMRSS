@@ -53,8 +53,15 @@ class AppPickerModel @JvmOverloads constructor(
     private val preferences = activity.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE)
     private val selectedKey = "notification_selected_apps"
     private var lockedHomeRequest: java.util.function.Consumer<String>? = null
+    private var lockedHomeConfirmation: java.util.function.BiConsumer<String, Runnable>? = null
+    private var lockedHomeConfirmationGeneration = 0L
 
     fun setLockedHomeGuidance(request: java.util.function.Consumer<String>) { lockedHomeRequest = request }
+    fun setLockedHomeConfirmation(request: java.util.function.BiConsumer<String, Runnable>) {
+        lockedHomeConfirmation = request
+    }
+
+    fun invalidateLockedHomeConfirmations() { lockedHomeConfirmationGeneration++ }
 
     fun isLockedHomeCandidate(pkg: String): Boolean =
         !destroyed && pkg in selected && lockedHomeSupported && pkg in lockEligible
@@ -163,14 +170,28 @@ class AppPickerModel @JvmOverloads constructor(
     fun confirmLockedHome(pkg: String) {
         if (destroyed || !validateLockedHomeGrant(pkg)) return
         val name = apps.firstOrNull { it.info.packageName == pkg }?.name ?: pkg
+        val confirmationGeneration = lockedHomeConfirmationGeneration
         modal?.showGuide(activity.getString(R.string.app_catalog_allow_locked_title, name),
             activity.getString(R.string.ui_notification_locked_home_warning),
             activity.getString(R.string.app_catalog_allow_locked),
-            Runnable { if (!destroyed && validateLockedHomeGrant(pkg)) saveLockedHome(pkg, true) })
+            Runnable {
+                if (destroyed || confirmationGeneration != lockedHomeConfirmationGeneration ||
+                    !hasLockedHomeCandidate(pkg)) return@Runnable
+                val confirm = lockedHomeConfirmation
+                if (confirm == null) {
+                    if (validateLockedHomeGrant(pkg)) saveLockedHome(pkg, true)
+                } else {
+                    confirm.accept(pkg, Runnable {
+                        if (!destroyed && confirmationGeneration == lockedHomeConfirmationGeneration &&
+                            hasLockedHomeCandidate(pkg))
+                            saveLockedHome(pkg, true)
+                    })
+                }
+            })
     }
 
     private fun validateLockedHomeGrant(pkg: String): Boolean {
-        if (pkg !in lockEligible || pkg !in preferences.getStringSet(selectedKey, emptySet()).orEmpty()) return false
+        if (!hasLockedHomeCandidate(pkg)) return false
         if (canUseLockedHome()) return true
         modal?.show(activity.getString(R.string.ui_notification_locked_home),
             activity.getString(R.string.ui_notification_locked_home_connection_required),
@@ -178,6 +199,9 @@ class AppPickerModel @JvmOverloads constructor(
             arrayOf(openPermissions, null))
         return false
     }
+
+    private fun hasLockedHomeCandidate(pkg: String): Boolean =
+        pkg in lockEligible && pkg in preferences.getStringSet(selectedKey, emptySet()).orEmpty()
 
     private fun saveLockedHome(pkg: String, enabled: Boolean) {
         val prior = retainedLockedHomes()

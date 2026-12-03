@@ -30,19 +30,24 @@ import rikka.shizuku.Shizuku;
 
 /** Settings actions and lifecycle. All visual rendering belongs to Compose + Miuix. */
 final class SettingsController {
+    interface NotificationGateSignals {
+        boolean listenerGranted();
+        boolean taskServiceReady();
+        boolean lockedHomeSupported();
+        boolean lockedHomeReady();
+    }
+
     private final MainActivity activity;
+    private final NotificationGateSignals notificationGate;
     final NativePreferences preferences;
     private final FrameLayout root;
     private final MiuixSettingsUi composeUi;
     private final MiuixDialogUi modal;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final UpdateDialogController updateDialog;
-    private final boolean automaticChecksEnabled;
     private final UriConflictMonitor uriConflicts;
-    private boolean checkingUpdates;
     private boolean diagnosticsLoading;
     private String diagnosticsReport;
-    private ReleaseUpdateChecker.Result updateResult;
     private int page;
     private boolean destroyed, resumed, restoringServices;
     private boolean checkingDisplay, displayRead, remoteBusy;
@@ -52,7 +57,10 @@ final class SettingsController {
     private AppPickerModel picker;
     private Bundle pickerState;
     private Runnable listenerContinuation, connectionContinuation;
+    private int listenerContinuationPage = -1, connectionContinuationPage = -1;
+    private boolean connectionRequiresLockedHome;
     private long connectionDeadline;
+    private long notificationPageGeneration;
     private final Runnable statusTick = new Runnable() {
         @Override public void run() {
             if (!resumed || destroyed) return;
@@ -79,12 +87,22 @@ final class SettingsController {
         this(activity, state, updateChecker, automaticChecksEnabled, true);
     }
 
+    SettingsController(MainActivity activity, Bundle state, ReleaseUpdateChecker updateChecker,
+            boolean automaticChecksEnabled, NotificationGateSignals notificationGate) {
+        this(activity, state, updateChecker, automaticChecksEnabled, true, notificationGate);
+    }
+
     private SettingsController(MainActivity activity, Bundle state, ReleaseUpdateChecker updateChecker,
             boolean automaticChecksEnabled, boolean injectedChecker) {
+        this(activity, state, updateChecker, automaticChecksEnabled, injectedChecker, null);
+    }
+
+    private SettingsController(MainActivity activity, Bundle state, ReleaseUpdateChecker updateChecker,
+            boolean automaticChecksEnabled, boolean injectedChecker, NotificationGateSignals notificationGate) {
         this.activity = activity;
-        this.automaticChecksEnabled = automaticChecksEnabled;
+        this.notificationGate = notificationGate == null ? liveNotificationGate(activity) : notificationGate;
         updateDialog = new UpdateDialogController(activity, state, updateChecker, automaticChecksEnabled, injectedChecker,
-                this::onUpdateCheckCompleted, this::automaticOfferAllowed, this::checkForUpdates);
+                this::updateHome, this::automaticOfferAllowed);
         modal = new MiuixDialogUi(activity);
         preferences = new NativePreferences(activity);
         uriConflicts = new UriConflictMonitor(activity, this::updateUriConflicts);
@@ -137,7 +155,7 @@ final class SettingsController {
             @Override public void updates() { checkForUpdates(); }
             @Override public void updateChannel() { chooseUpdateChannel(); }
             @Override public void showInRecents(boolean shown) { updateRecentsVisibility(shown); }
-            @Override public void proxy(boolean enabled) { UpdateNetwork.setProxyEnabled(activity, enabled); updateResult = null; updateHome(); }
+            @Override public void proxy(boolean enabled) { updateDialog.setProxyEnabled(enabled); }
             @Override public void permissions() { navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE); }
         });
         root.addView(composeUi.getView(), new FrameLayout.LayoutParams(-1, -1));
@@ -176,6 +194,15 @@ final class SettingsController {
     String s(String key) { return NativeStrings.get(activity, key); }
     String count(String key, Object value) { return s(key).replace("{0}", String.valueOf(value)); }
 
+    private static NotificationGateSignals liveNotificationGate(MainActivity activity) {
+        return new NotificationGateSignals() {
+            @Override public boolean listenerGranted() { return PermissionChecks.listenerGranted(activity); }
+            @Override public boolean taskServiceReady() { return activity.isTaskServiceReady(); }
+            @Override public boolean lockedHomeSupported() { return AiRearWallpaperSupport.supported(); }
+            @Override public boolean lockedHomeReady() { return AiRearWallpaperSupport.ready(activity); }
+        };
+    }
+
     private void configureWindow() {
         Window window = activity.getWindow();
         View decor = window.getDecorView();
@@ -199,17 +226,15 @@ final class SettingsController {
         displayRead = false;
         uriConflicts.start();
         updateDialog.onResume(page == 3);
-        updateDialog.resumeInterruptedCheck();
-        if (automaticChecksEnabled) updateDialog.startAutomaticCheck();
-        updateDialog.offerAutomaticResultIfReady();
         handler.removeCallbacks(statusTick);
         handler.post(statusTick);
         if (picker != null) picker.onResume();
         updateHome();
         Runnable next = listenerContinuation;
+        int origin = listenerContinuationPage;
         listenerContinuation = null;
-        int origin = page;
-        if (next != null && listenerGranted()) handler.post(() -> {
+        listenerContinuationPage = -1;
+        if (next != null && origin == page && listenerGranted()) handler.post(() -> {
             if (resumed && !destroyed && page == origin && !modal.isVisible()) next.run();
         });
     }
@@ -278,7 +303,14 @@ final class SettingsController {
         if (destroyed) return;
         target = normalizePage(target);
         int previous = page;
-        if (previous != target) { listenerContinuation = null; connectionContinuation = null; }
+        if (previous != target) {
+            notificationPageGeneration++;
+            if (previous == 100 && picker != null) picker.invalidateLockedHomeConfirmations();
+            listenerContinuation = null;
+            listenerContinuationPage = -1;
+            connectionContinuation = null;
+            connectionContinuationPage = -1;
+        }
         page = target;
         if (page == 1 || page == 100) prepareNotificationPicker();
         updateDialog.setManualFeedbackVisible(page == 3);
@@ -297,9 +329,11 @@ final class SettingsController {
     private void prepareNotificationPicker() {
         if (picker != null) return;
         picker = new AppPickerModel(activity, pickerState, this::closePicker,
-                modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE));
+                modal, () -> navigate(NavigationMotionKt.PERMISSION_SETTINGS_ROUTE),
+                notificationGate.lockedHomeSupported(), notificationGate::lockedHomeReady);
         pickerState = null;
         picker.setLockedHomeGuidance(this::guideLockedHome);
+        picker.setLockedHomeConfirmation(this::confirmLockedHomeSelection);
         composeUi.showPicker(picker);
     }
 
@@ -317,7 +351,9 @@ final class SettingsController {
     private void onPageSettled(int target) {
         if (destroyed || page >= 10 || page == 100 || page == target) return;
         listenerContinuation = null;
+        listenerContinuationPage = -1;
         connectionContinuation = null;
+        connectionContinuationPage = -1;
         page = target;
         if (page == 1) prepareNotificationPicker();
         updateDialog.setManualFeedbackVisible(page == 3);
@@ -325,45 +361,21 @@ final class SettingsController {
         refreshStatus();
     }
 
-    private String updateSummaryText() {
-        if (checkingUpdates || updateDialog.isChecking()) return s("checking_updates");
-        if (updateResult == null) return s("updates_help");
-        return UpdateDialogController.summary(activity, updateResult);
-    }
-
-
     private void chooseUpdateChannel() {
         if (!updateDialog.canSwitchChannel()) return;
         UpdateChannel selected = UpdateChannel.read(activity);
         modal.showGuideChoices(activity.getString(R.string.ui_update_channel),
                 activity.getString(R.string.ui_update_channel_help),
                 new String[]{activity.getString(UpdateChannel.STABLE.label), activity.getString(UpdateChannel.PREVIEW.label)},
-                new Runnable[]{() -> changeUpdateChannel(UpdateChannel.STABLE), () -> changeUpdateChannel(UpdateChannel.PREVIEW)},
+                new Runnable[]{() -> updateDialog.switchChannel(UpdateChannel.STABLE), () -> updateDialog.switchChannel(UpdateChannel.PREVIEW)},
                 selected.ordinal());
     }
 
-    private void changeUpdateChannel(UpdateChannel channel) {
-        if (!updateDialog.switchChannel(channel)) return;
-        updateResult = null;
-        checkForUpdates();
-    }
-
     void checkForUpdates() {
-        if (destroyed) return;
-        checkingUpdates = true;
-        updateHome();
-        updateDialog.checkManually();
+        if (!destroyed) updateDialog.checkManually();
     }
 
     boolean isCheckingUpdates() { return updateDialog.isChecking(); }
-
-    private void onUpdateCheckCompleted(ReleaseUpdateChecker.Result result, boolean manual) {
-        if (destroyed) return;
-        checkingUpdates = false;
-        updateResult = result;
-        updateHome();
-        updateDialog.handleCheckCompleted(result, manual);
-    }
 
     private boolean automaticOfferAllowed() {
         return !destroyed && page >= 0 && page <= 3 && (modal == null || !modal.isVisible())
@@ -383,11 +395,11 @@ final class SettingsController {
         int selected = activity.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE)
                 .getStringSet("notification_selected_apps", Collections.emptySet()).size();
         NotificationTapAction clickAction = preferences.notificationClickAction();
-        composeUi.updateSettings(selected, listenerGranted(), preferences.getDuration(), updateSummaryText(), checkingUpdates, UpdateNetwork.proxyEnabled(activity),
+        composeUi.updateSettings(selected, listenerGranted(), preferences.getDuration(), updateDialog.summaryText(), updateDialog.isManualCheckInProgress(), UpdateNetwork.proxyEnabled(activity),
                 preferences.isNotificationNeverAutoClose(), clickAction.usesRear(), preferences.showInRecents(),
                 activity.getString(RearNotificationExitMode.read(activity).label), activity.getString(clickAction.label),
                 notificationClickRecovery(false), notificationClickRecovery(true),
-                activity.getString(UpdateChannel.read(activity).label), !checkingUpdates && updateDialog.canSwitchChannel());
+                activity.getString(UpdateChannel.read(activity).label), updateDialog.canSwitchChannel());
     }
 
     private void updateRecentsVisibility(boolean shown) {
@@ -402,6 +414,7 @@ final class SettingsController {
     private void toggle(String key, String method, boolean enabled) {
         // A new explicit intent supersedes any pending connection retry.
         connectionContinuation = null;
+        connectionContinuationPage = -1;
         if (key.equals("charging_always_on_enabled") && enabled
                 && !preferences.getBoolean("charging_animation_enabled")) {
             openChargingPrerequisite(true);
@@ -431,8 +444,10 @@ final class SettingsController {
 
     private void requestNotificationAccess(Runnable continuation) {
         listenerContinuation = continuation;
+        listenerContinuationPage = continuation == null ? -1 : page;
         if (!PermissionChecks.openSettings(activity, PermissionChecks.Item.LISTENER)) {
             listenerContinuation = null;
+            listenerContinuationPage = -1;
             toast(activity.getString(R.string.ui_permission_settings_unavailable));
         }
     }
@@ -445,13 +460,15 @@ final class SettingsController {
     private void guideConnection(String title, Runnable continuation) {
         modal.showGuide(title, activity.getString(R.string.ui_notification_connection_missing),
                 activity.getString(R.string.setting_connect), () -> {
-                    waitForConnection(continuation);
+                    waitForConnection(continuation, false);
                     connect();
                 });
     }
 
-    private void waitForConnection(Runnable continuation) {
+    private void waitForConnection(Runnable continuation, boolean requiresLockedHome) {
         connectionContinuation = continuation;
+        connectionContinuationPage = continuation == null ? -1 : page;
+        connectionRequiresLockedHome = requiresLockedHome;
         connectionDeadline = android.os.SystemClock.uptimeMillis() + 30_000;
     }
 
@@ -459,11 +476,14 @@ final class SettingsController {
         if (connectionContinuation == null) return;
         if (android.os.SystemClock.uptimeMillis() > connectionDeadline) {
             connectionContinuation = null;
+            connectionContinuationPage = -1;
             return;
         }
-        if (!ready || !resumed || modal.isVisible()) return;
+        if (connectionContinuationPage != page || !ready || !resumed || modal.isVisible()
+                || (connectionRequiresLockedHome && !notificationGate.lockedHomeReady())) return;
         Runnable next = connectionContinuation;
         connectionContinuation = null;
+        connectionContinuationPage = -1;
         next.run();
     }
 
@@ -516,7 +536,7 @@ final class SettingsController {
     }
 
     boolean listenerGranted() {
-        return PermissionChecks.listenerGranted(activity);
+        return notificationGate.listenerGranted();
     }
 
     private static boolean needsPrivilegeToEnable(String method) {
@@ -617,6 +637,7 @@ final class SettingsController {
             if (destroyed) return;
             if (error != null) {
                 connectionContinuation = null;
+                connectionContinuationPage = -1;
                 toast(activity.getString("busy".equals(error) ? R.string.privilege_switch_busy : R.string.privilege_switch_failed));
             } else {
                 displayRead = false;
@@ -808,22 +829,24 @@ final class SettingsController {
         if (mode == NotificationTapAction.DISMISS) { save.run(); return; }
         Runnable retry = () -> setNotificationClickAction(mode, after);
         String title = activity.getString(R.string.setting_notification_action);
-        if (!listenerGranted()) {
-            guideNotificationAccess(title, retry);
-        } else if (!activity.isTaskServiceReady()) {
-            guideConnection(title, retry);
-        } else if (!preferences.getBoolean("notification_service_enabled")) {
-            modal.showGuideToggle(title, activity.getString(R.string.setting_enable_notifications_with_choice,
-                    activity.getString(mode.label)), s("notification_service"), false,
-                    () -> applyToggle("notification_service_enabled", "toggleNotificationService", true, save));
-        } else save.run();
+        SettingRecovery recovery = notificationClickRecovery(false, retry,
+                activity.getString(R.string.setting_enable_notifications_with_choice, activity.getString(mode.label)));
+        if (recovery == null) {
+            save.run();
+        } else if (recovery.getAction() != null) {
+            if (recovery.getOpensControl()) recovery.getAction().run();
+            else modal.showGuide(title, recovery.getReason(), recovery.getLabel(), recovery.getAction());
+        }
     }
 
 
     private void guideLockedHome(String pkg) {
         AppPickerModel current = picker;
         if (page != 100 || current == null || !current.isLockedHomeCandidate(pkg)) return;
-        Runnable next = () -> { if (picker == current) guideLockedHome(pkg); };
+        long origin = notificationPageGeneration;
+        Runnable next = () -> {
+            if (page == 100 && picker == current && notificationPageGeneration == origin) guideLockedHome(pkg);
+        };
         SettingRecovery recovery = notificationClickRecovery(true, next);
         if (recovery == null) {
             current.confirmLockedHome(pkg);
@@ -836,22 +859,46 @@ final class SettingsController {
         }
     }
 
+    private void confirmLockedHomeSelection(String pkg, Runnable commit) {
+        AppPickerModel current = picker;
+        if (page != 100 || current == null || !current.isLockedHomeCandidate(pkg)
+                || !notificationGate.lockedHomeSupported()) return;
+        long origin = notificationPageGeneration;
+        Runnable retry = () -> {
+            if (page == 100 && picker == current && notificationPageGeneration == origin) guideLockedHome(pkg);
+        };
+        SettingRecovery recovery = notificationClickRecovery(true, retry);
+        if (recovery == null) {
+            if (page == 100 && picker == current && notificationPageGeneration == origin
+                    && current.isLockedHomeCandidate(pkg)) commit.run();
+        } else if (recovery.getAction() != null) {
+            if (recovery.getOpensControl()) recovery.getAction().run();
+            else modal.showGuide(s("notification_apps"), recovery.getReason(), recovery.getLabel(), recovery.getAction());
+        }
+    }
+
     private SettingRecovery notificationClickRecovery(boolean locked) { return notificationClickRecovery(locked, null); }
 
     private SettingRecovery notificationClickRecovery(boolean locked, Runnable after) {
+        return notificationClickRecovery(locked, after, null);
+    }
+
+    private SettingRecovery notificationClickRecovery(boolean locked, Runnable after, String pausedServiceReason) {
         final String title = activity.getString(R.string.setting_notification_action);
-        if (locked && !AiRearWallpaperSupport.supported()) return null;
+        if (locked && !notificationGate.lockedHomeSupported()) return null;
         if (!listenerGranted()) return new SettingRecovery(activity.getString(R.string.ui_notification_listener_missing),
                 activity.getString(R.string.ui_notification_open_listener), () -> requestNotificationAccess(after));
-        if (!activity.isTaskServiceReady() || (locked && !AiRearWallpaperSupport.ready(activity)))
+        if (!notificationGate.taskServiceReady() || (locked && !notificationGate.lockedHomeReady()))
             return new SettingRecovery(activity.getString(R.string.ui_notification_connection_missing),
                     activity.getString(R.string.setting_connect), () -> {
-                        waitForConnection(after);
+                        waitForConnection(after, locked);
                         connect();
                     });
-        if (!preferences.getBoolean("notification_service_enabled"))
-            return new SettingRecovery(s("notification_click_paused_service"), activity.getString(R.string.setting_enable_service),
-                    () -> showNotificationServicePrerequisite(title, after), true);
+        if (!preferences.getBoolean("notification_service_enabled")) {
+            String reason = pausedServiceReason == null ? s("notification_click_paused_service") : pausedServiceReason;
+            return new SettingRecovery(reason, activity.getString(R.string.setting_enable_service),
+                    () -> showNotificationServicePrerequisite(title, reason, after), true);
+        }
         if (locked && !preferences.notificationClickAction().usesRear())
             return new SettingRecovery(activity.getString(R.string.setting_locked_needs_rear), activity.getString(R.string.setting_change_notification_action),
                     () -> showNotificationClickAction(true, after), true);
@@ -859,7 +906,11 @@ final class SettingsController {
     }
 
     private void showNotificationServicePrerequisite(String title, Runnable after) {
-        modal.showGuideToggle(title, activity.getString(R.string.ui_notification_click_paused_service),
+        showNotificationServicePrerequisite(title, activity.getString(R.string.ui_notification_click_paused_service), after);
+    }
+
+    private void showNotificationServicePrerequisite(String title, String reason, Runnable after) {
+        modal.showGuideToggle(title, reason,
                 s("notification_service"), preferences.getBoolean("notification_service_enabled"),
                 () -> applyToggle("notification_service_enabled", "toggleNotificationService", true, after));
     }

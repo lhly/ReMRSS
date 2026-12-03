@@ -16,12 +16,17 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
@@ -126,6 +131,149 @@ class LockedNotificationHomePickerTest {
         } finally {
             compose.runOnUiThread { model?.destroy() }
             prefs.edit().putStringSet(sourceKey, oldSources).putStringSet(homeKey, oldHomes).commit()
+        }
+    }
+
+    @Test fun productionPickerResumesLockedHomeChoiceOnlyOnItsOriginalPageAndStillConfirms() {
+        val activity = compose.activity
+        val prefs = activity.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE)
+        val sourceKey = "notification_selected_apps"
+        val homeKey = RearNotificationCastRequest.HOME_APPS_PREF
+        val fixture = instrumentation.context.packageName
+        val oldSources = prefs.getStringSet(sourceKey, emptySet()).orEmpty().toSet()
+        val oldHomes = prefs.getStringSet(homeKey, emptySet()).orEmpty().toSet()
+        val oldAction = prefs.getString(NotificationTapAction.PREF, null)
+        val oldServiceEnabled = prefs.getBoolean("notification_service_enabled", false)
+        val listener = java.util.concurrent.atomic.AtomicBoolean(false)
+        val backendReady = java.util.concurrent.atomic.AtomicBoolean(true)
+        class Signals : SettingsController.NotificationGateSignals {
+            override fun listenerGranted() = listener.get()
+            override fun taskServiceReady() = true
+            override fun lockedHomeSupported() = true
+            override fun lockedHomeReady() = backendReady.get()
+        }
+        var controller: SettingsController? = null
+        try {
+            prefs.edit().putStringSet(sourceKey, setOf(fixture)).putStringSet(homeKey, emptySet())
+                .putBoolean("notification_service_enabled", true)
+                .putString(NotificationTapAction.PREF, NotificationTapAction.REAR.value).commit()
+            compose.runOnUiThread {
+                val field = MainActivity::class.java.getDeclaredField("nativeUi").apply { isAccessible = true }
+                (field.get(activity) as SettingsController).destroy()
+                val state = Bundle().apply { putInt("native_page", 0); putInt("native_route_version", 2) }
+                controller = SettingsController(activity, state, ReleaseUpdateChecker(), false, Signals())
+                field.set(activity, controller)
+                activity.setContentView(controller!!.view)
+                controller!!.onResume()
+            }
+
+            fun openPicker() {
+                compose.onNodeWithContentDescription(NativeStrings.get(activity, "notifications_title")).performClick()
+                compose.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notification_apps_entry"))
+                compose.onNodeWithTag("notification_apps_entry").performClick()
+            }
+            fun lockedSwitch() = compose.onNodeWithTag("picker_locked_$fixture")
+            fun startListenerRecovery() {
+                openPicker()
+                compose.waitUntil(8_000) {
+                    compose.onAllNodes(hasTestTag("picker_locked_$fixture")).fetchSemanticsNodes().isNotEmpty()
+                }
+                lockedSwitch().assertIsOff().performTouchInput { click() }
+                compose.onNodeWithTag("modal_message").assertTextContains(
+                    activity.getString(R.string.ui_notification_listener_missing))
+                compose.onNodeWithTag("modal_action_0").performClick()
+                compose.waitUntil(8_000) {
+                    instrumentation.uiAutomation.rootInActiveWindow?.packageName == "com.android.settings"
+                }
+            }
+
+            startListenerRecovery()
+            listener.set(true)
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithText(activity.getString(R.string.ui_notification_locked_home_warning))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("modal_message").assertTextContains(
+                activity.getString(R.string.ui_notification_locked_home_warning))
+            assertEquals("returning through the host must still require explicit confirmation",
+                emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+
+            listener.set(false)
+            compose.onNodeWithText(activity.getString(R.string.app_catalog_allow_locked)).performClick()
+            compose.onNodeWithTag("modal_message").assertTextContains(
+                activity.getString(R.string.ui_notification_listener_missing))
+            assertEquals("a revoked prerequisite must block a stale confirmation",
+                emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+            compose.onNodeWithTag("modal_action_0").performClick()
+            compose.waitUntil(8_000) {
+                instrumentation.uiAutomation.rootInActiveWindow?.packageName == "com.android.settings"
+            }
+            listener.set(true)
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.waitUntil(8_000) {
+                compose.onAllNodesWithText(activity.getString(R.string.ui_notification_locked_home_warning))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("modal_message").assertTextContains(
+                activity.getString(R.string.ui_notification_locked_home_warning))
+            assertEquals("restoring access returns to a fresh final confirmation",
+                emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+            backendReady.set(false)
+            compose.onNodeWithText(activity.getString(R.string.app_catalog_allow_locked)).performClick()
+            compose.onNodeWithTag("modal_message").assertTextContains(
+                activity.getString(R.string.ui_notification_connection_missing))
+            assertEquals("loss of backend readiness also blocks a stale confirmation",
+                emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+            compose.onNodeWithText(activity.getString(R.string.ui_cancel)).performClick()
+            backendReady.set(true)
+            lockedSwitch().assertIsOff().performTouchInput { click() }
+            compose.onNodeWithText(activity.getString(R.string.app_catalog_allow_locked)).performClick()
+            lockedSwitch().assertIsOn()
+            assertEquals(setOf(fixture), prefs.getStringSet(homeKey, emptySet()))
+
+            lockedSwitch().performTouchInput { click() }
+            assertEquals(emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+            compose.onNodeWithTag("app_picker_back").performClick()
+            listener.set(false)
+            startListenerRecovery()
+            compose.activityRule.scenario.onActivity { resumedActivity ->
+                val field = MainActivity::class.java.getDeclaredField("nativeUi").apply { isAccessible = true }
+                (field.get(resumedActivity) as SettingsController).openNavigationTarget(0)
+            }
+            listener.set(true)
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("home_list").assertIsDisplayed()
+            compose.onAllNodesWithText(activity.getString(R.string.ui_notification_locked_home_warning))
+                .assertCountEquals(0)
+            assertEquals("leaving the package-selection page cancels the pending locked-home choice",
+                emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+
+            listener.set(true)
+            openPicker()
+            compose.waitUntil(8_000) {
+                compose.onAllNodes(hasTestTag("picker_locked_$fixture")).fetchSemanticsNodes().isNotEmpty()
+            }
+            lockedSwitch().assertIsOff().performTouchInput { click() }
+            compose.onNodeWithTag("modal_message").assertTextContains(
+                activity.getString(R.string.ui_notification_locked_home_warning))
+            compose.activityRule.scenario.onActivity { resumedActivity ->
+                val field = MainActivity::class.java.getDeclaredField("nativeUi").apply { isAccessible = true }
+                (field.get(resumedActivity) as SettingsController).openNavigationTarget(0)
+            }
+            compose.onNodeWithTag("modal_message").assertTextContains(
+                activity.getString(R.string.ui_notification_locked_home_warning))
+            compose.onNodeWithText(activity.getString(R.string.app_catalog_allow_locked)).assertIsDisplayed().performClick()
+            compose.onNodeWithTag("home_list").assertIsDisplayed()
+            assertEquals("a confirmation left open across navigation cannot grant the package",
+                emptySet<String>(), prefs.getStringSet(homeKey, emptySet()))
+        } finally {
+            controller?.let { compose.runOnUiThread { it.destroy() } }
+            val edit = prefs.edit().putStringSet(sourceKey, oldSources).putStringSet(homeKey, oldHomes)
+                .putBoolean("notification_service_enabled", oldServiceEnabled)
+            if (oldAction == null) edit.remove(NotificationTapAction.PREF)
+            else edit.putString(NotificationTapAction.PREF, oldAction)
+            edit.commit()
         }
     }
 

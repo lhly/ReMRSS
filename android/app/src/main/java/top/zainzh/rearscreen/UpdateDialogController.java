@@ -15,10 +15,6 @@ import java.util.function.BooleanSupplier;
 
 /** One update dialog and one retained, lifecycle-safe check session. */
 final class UpdateDialogController {
-    interface CheckListener {
-        void onCheckCompleted(ReleaseUpdateChecker.Result result, boolean manual);
-    }
-
     // The checker is application-context-only. The listener is detached with its Activity.
     public static final class Session extends ViewModel {
         ReleaseUpdateChecker checker;
@@ -26,7 +22,8 @@ final class UpdateDialogController {
         ReleaseUpdateChecker.Result result;
         ReleaseUpdateChecker.Result pendingAutomaticResult;
         UpdateDownloadTask task;
-        CheckListener listener;
+        Runnable listener;
+        ReleaseUpdateChecker.Result lastCheck;
         boolean initialized;
         boolean checking;
         boolean automaticCheckClaimed;
@@ -46,13 +43,13 @@ final class UpdateDialogController {
             boolean manual = manualRequested;
             manualRequested = false;
             currentCheckAutomatic = false;
-            if (!manual && completed.status == ReleaseUpdateChecker.Status.AVAILABLE) {
+            lastCheck = completed;
+            if (manual) pendingManualResult = completed;
+            else if (completed.status == ReleaseUpdateChecker.Status.AVAILABLE) {
                 pendingAutomaticResult = completed;
                 pendingAutomaticOffer = true;
             }
-            CheckListener current = listener;
-            if (current != null) current.onCheckCompleted(completed, manual);
-            else if (manual) pendingManualResult = completed;
+            if (listener != null) listener.run();
         }
 
         synchronized void clearDialog() {
@@ -77,6 +74,7 @@ final class UpdateDialogController {
             if (checker != null && checker != replacement) checker.close();
             clearDialog();
             checker = replacement;
+            lastCheck = null;
             checking = false;
             automaticCheckClaimed = !automaticChecksEnabled;
             currentCheckAutomatic = false;
@@ -111,23 +109,24 @@ final class UpdateDialogController {
     private final MainActivity activity;
     private final UpdateDialogUi ui;
     private final Session session;
-    private final Runnable retryCheck;
-    private final CheckListener checkListener;
+    private final boolean automaticChecksEnabled;
+    private final Runnable statusChanged;
+    private final Runnable checkListener = this::onCheckCompleted;
     private final BooleanSupplier automaticOfferAllowed;
     private boolean resumed;
     private boolean manualFeedbackVisible;
 
     UpdateDialogController(MainActivity activity, Bundle saved, ReleaseUpdateChecker checker,
-            boolean automaticChecksEnabled, boolean injectedChecker, CheckListener listener,
-            BooleanSupplier automaticOfferAllowed, Runnable retryCheck) {
+            boolean automaticChecksEnabled, boolean injectedChecker, Runnable statusChanged,
+            BooleanSupplier automaticOfferAllowed) {
         this.activity = activity;
-        this.retryCheck = retryCheck;
-        this.checkListener = listener;
+        this.automaticChecksEnabled = automaticChecksEnabled;
+        this.statusChanged = statusChanged;
         this.automaticOfferAllowed = automaticOfferAllowed;
         ui = new UpdateDialogUi(activity, this::cancel);
         session = new ViewModelProvider(activity, new ViewModelProvider.NewInstanceFactory()).get(Session.class);
-        session.listener = checkListener;
         synchronized (session) {
+            session.listener = checkListener;
             UpdateChannel selected = UpdateChannel.read(activity);
             if (session.channel != null && session.channel != selected) {
                 session.replaceWithInjectedChecker(checker, automaticChecksEnabled);
@@ -138,12 +137,12 @@ final class UpdateDialogController {
             } else {
                 if (session.checker == null) session.checker = checker;
                 else if (checker != session.checker) checker.close();
-                if (!session.initialized) restoreSession(saved, true);
+                if (!session.initialized) restoreSession(saved);
             }
         }
     }
 
-    private void restoreSession(Bundle saved, boolean automaticChecksEnabled) {
+    private void restoreSession(Bundle saved) {
         session.initialized = true;
         if (saved == null || (saved.containsKey(KEY_CHANNEL)
                 && !session.channel.value.equals(saved.getString(KEY_CHANNEL)))) return;
@@ -172,7 +171,6 @@ final class UpdateDialogController {
                 if (session.dialogAutomatic) session.automaticOfferConsumed = true;
             }
         }
-        if (!automaticChecksEnabled) session.automaticCheckClaimed = true;
     }
 
     static String summary(Context context, ReleaseUpdateChecker.Result result) {
@@ -230,13 +228,28 @@ final class UpdateDialogController {
 
     boolean isChecking() { synchronized (session) { return session.checking; } }
 
+    boolean isManualCheckInProgress() {
+        return session.checking && session.manualRequested;
+    }
+
+    String summaryText() {
+        if (session.checking) return NativeStrings.get(activity, "checking_updates");
+        return session.lastCheck == null ? NativeStrings.get(activity, "updates_help") : summary(activity, session.lastCheck);
+    }
+
+    void setProxyEnabled(boolean enabled) {
+        UpdateNetwork.setProxyEnabled(activity, enabled);
+        session.lastCheck = null;
+        statusChanged.run();
+    }
+
     boolean canSwitchChannel() {
         synchronized (session) { return !session.checking && !session.visible && session.task == null; }
     }
 
-    boolean switchChannel(UpdateChannel channel) {
+    void switchChannel(UpdateChannel channel) {
         synchronized (session) {
-            if (!canSwitchChannel() || session.channel == channel) return false;
+            if (!canSwitchChannel() || session.channel == channel) return;
             channel.save(activity);
             session.channel = channel;
             session.pendingAutomaticResult = null;
@@ -246,11 +259,12 @@ final class UpdateDialogController {
             session.automaticCheckClaimed = true;
             session.manualRequested = false;
             session.currentCheckAutomatic = false;
-            return true;
+            session.lastCheck = null;
         }
+        checkManually();
     }
 
-    void startAutomaticCheck() {
+    private void startAutomaticCheck() {
         synchronized (session) {
             if (session.automaticCheckClaimed || session.checking) return;
             if (session.visible || session.task != null) {
@@ -263,7 +277,7 @@ final class UpdateDialogController {
         }
     }
 
-    void resumeInterruptedCheck() {
+    private void resumeInterruptedCheck() {
         synchronized (session) {
             if (session.checking || !session.manualRequested) return;
             beginCheckLocked(false);
@@ -272,13 +286,20 @@ final class UpdateDialogController {
 
     void checkManually() {
         synchronized (session) {
+            // A deferred automatic offer must not take the dialog away from this explicit check.
+            if (session.pendingAutomaticOffer) {
+                session.pendingAutomaticOffer = false;
+                session.pendingAutomaticResult = null;
+                session.automaticOfferConsumed = true;
+            }
             if (session.checking) {
                 session.manualRequested = true;
                 session.currentCheckAutomatic = false;
-                return;
+            } else {
+                beginCheckLocked(false);
             }
-            beginCheckLocked(false);
         }
+        statusChanged.run();
     }
 
     private void beginCheckLocked(boolean automatic) {
@@ -318,15 +339,10 @@ final class UpdateDialogController {
         }
     }
 
-    void handleCheckCompleted(ReleaseUpdateChecker.Result result, boolean manual) {
-        synchronized (session) {
-            if (manual) {
-                session.pendingManualResult = result;
-                deliverManualResultIfReady();
-            } else {
-                offerAutomaticResultIfReady();
-            }
-        }
+    private void onCheckCompleted() {
+        deliverManualResultIfReady();
+        offerAutomaticResultIfReady();
+        statusChanged.run();
     }
 
     private void deliverManualResultIfReady() {
@@ -358,6 +374,8 @@ final class UpdateDialogController {
             render();
             attachTask();
         }
+        resumeInterruptedCheck();
+        if (automaticChecksEnabled) startAutomaticCheck();
         offerAutomaticResultIfReady();
     }
 
@@ -457,7 +475,7 @@ final class UpdateDialogController {
         } else {
             boolean failed = result.status != ReleaseUpdateChecker.Status.CURRENT && result.status != ReleaseUpdateChecker.Status.LOCAL_NEWER
                     && result.status != ReleaseUpdateChecker.Status.INCOMPATIBLE;
-            if (failed) { labels.add(activity.getString(R.string.ui_retry)); actions.add(() -> { cancel(); retryCheck.run(); }); }
+            if (failed) { labels.add(activity.getString(R.string.ui_retry)); actions.add(() -> { cancel(); checkManually(); }); }
             labels.add(activity.getString(R.string.ui_view_releases)); actions.add(() -> { cancel(); openRelease(failed ? ProjectInfo.RELEASES : result.releaseUrl()); });
         }
         labels.add(activity.getString(busy ? R.string.ui_cancel_download : R.string.ui_cancel)); actions.add(this::cancel);

@@ -13,7 +13,6 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Rule
@@ -482,6 +481,9 @@ class SettingsComposeTest {
         org.junit.Assume.assumeFalse(compose.activity.isTaskServiceReady())
         val prefs = NativePreferences(compose.activity)
         val wasEnabled = prefs.getBoolean("notification_service_enabled")
+        val storedAction = compose.activity.getSharedPreferences("mrss_settings", android.content.Context.MODE_PRIVATE)
+            .getString(NotificationTapAction.PREF, null)
+        val oldAction = prefs.notificationClickAction()
         val component = android.content.ComponentName(compose.activity, NotificationService::class.java).flattenToString()
         fun setGrant(granted: Boolean) {
             val verb = if (granted) "allow_listener" else "disallow_listener"
@@ -492,7 +494,9 @@ class SettingsComposeTest {
             prefs.putBoolean("notification_service_enabled", false)
             compose.activityRule.scenario.recreate()
             tab("notifications_title")
-            compose.onNodeWithTag("notification_service_switch").assertIsOff().performClick()
+            compose.onNodeWithTag("notifications_list").performScrollToNode(hasTestTag("notification_click_action_entry"))
+            compose.onNodeWithTag("notification_click_action_entry").performClick()
+            compose.onNodeWithText(s("notification_click_open_rear")).performScrollTo().performClick()
             compose.onNodeWithTag("modal_message").assertTextContains(s(R.string.ui_notification_listener_missing))
             compose.onNodeWithTag("modal_action_0").performClick()
             compose.waitUntil(8_000) {
@@ -505,6 +509,49 @@ class SettingsComposeTest {
             compose.onNodeWithTag("modal_action_1").performClick()
             compose.onNodeWithTag("notification_service_switch").assertIsOff()
             assertFalse(prefs.getBoolean("notification_service_enabled"))
+            assertEquals("the selected global action waits for all shared prerequisites", oldAction,
+                prefs.notificationClickAction())
+        } finally {
+            setGrant(false)
+            prefs.putBoolean("notification_service_enabled", wasEnabled)
+            val saved = compose.activity.getSharedPreferences("mrss_settings", android.content.Context.MODE_PRIVATE)
+            if (storedAction == null) saved.edit().remove(NotificationTapAction.PREF).apply()
+            else saved.edit().putString(NotificationTapAction.PREF, storedAction).apply()
+        }
+    }
+
+    @Test fun leavingNotificationPageWhileGrantingListenerCancelsThePendingAction() {
+        org.junit.Assume.assumeFalse(PermissionChecks.listenerGranted(compose.activity))
+        org.junit.Assume.assumeFalse(compose.activity.isTaskServiceReady())
+        val prefs = NativePreferences(compose.activity)
+        val wasEnabled = prefs.getBoolean("notification_service_enabled")
+        val component = android.content.ComponentName(compose.activity, NotificationService::class.java).flattenToString()
+        fun setGrant(granted: Boolean) {
+            val verb = if (granted) "allow_listener" else "disallow_listener"
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation
+                .executeShellCommand("cmd notification $verb $component")).use { it.readBytes() }
+        }
+        try {
+            prefs.putBoolean("notification_service_enabled", false)
+            compose.activityRule.scenario.recreate()
+            tab("notifications_title")
+            compose.onNodeWithTag("notification_service_switch").assertIsOff().performClick()
+            compose.onNodeWithTag("modal_action_0").performClick()
+            compose.waitUntil(8_000) {
+                instrumentation.uiAutomation.rootInActiveWindow?.packageName == "com.android.settings"
+            }
+
+            // Simulate the user switching to another in-app destination while system settings is open.
+            compose.activityRule.scenario.onActivity { activity ->
+                val field = MainActivity::class.java.getDeclaredField("nativeUi").apply { isAccessible = true }
+                (field.get(activity) as SettingsController).openNavigationTarget(0)
+            }
+            setGrant(true)
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            compose.onNodeWithTag("home_list").assertIsDisplayed()
+            compose.onAllNodesWithTag("setting_guide_sheet").assertCountEquals(0)
+            assertFalse("the canceled enable action must not start the notification service",
+                prefs.getBoolean("notification_service_enabled"))
         } finally {
             setGrant(false)
             prefs.putBoolean("notification_service_enabled", wasEnabled)
@@ -809,7 +856,7 @@ class SettingsComposeTest {
             compose.waitUntil(5000) { attempts.get() == 1 }
             compose.activityRule.scenario.recreate()
             compose.waitForIdle()
-            compose.runOnIdle { (compose.activity as MainActivity).checkForUpdates() }
+            row("check_updates", "settings_list").assertIsEnabled().performClick()
             release.countDown()
             compose.waitUntil(5000) {
                 compose.onAllNodesWithText(compose.activity.getString(R.string.ui_download_update)).fetchSemanticsNodes().isNotEmpty()
@@ -827,131 +874,96 @@ class SettingsComposeTest {
             assertEquals(1, attempts.get())
         } finally { compose.runOnIdle { ui.destroy() } }
     }
+    /** A fresh Activity-scoped store models process loss without manufacturing Session flags. */
+    private fun freshUpdateController(
+        state: Bundle? = null,
+        canOffer: () -> Boolean = { true },
+        fetch: ReleaseUpdateChecker.Fetcher,
+    ): UpdateDialogController = compose.runOnIdle {
+        val activity = compose.activity
+        val field = MainActivity::class.java.getDeclaredField("nativeUi").apply { isAccessible = true }
+        (field.get(activity) as SettingsController).destroy()
+        activity.viewModelStore.clear()
+        UpdateDialogController(activity, state, ReleaseUpdateChecker(fetch), true, false, Runnable {},
+            java.util.function.BooleanSupplier { canOffer() }).also {
+            activity.setContentView(it.view)
+            it.onResume(true)
+        }
+    }
+
     @Test fun lateAutomaticOfferDoesNotReplaceExistingDialogResult() {
-        val release = CountDownLatch(1)
         val attempts = AtomicInteger()
         val major = BuildConfig.VERSION_NAME.substringBefore('.').toInt()
-        val existingTag = "v${major + 1}.1.0"
-        val incomingTag = "v${major + 2}.0.0"
-        val ui = checker(automatic = true) {
-            attempts.incrementAndGet()
-            release.await()
-            ReleaseUpdateChecker.Response(200, ReleaseUpdateCheckerTest.release(incomingTag))
-        }
-        val session = ViewModelProvider(compose.activity, ViewModelProvider.NewInstanceFactory())
-            .get(UpdateDialogController.Session::class.java)
-        try {
-            compose.waitUntil(5000) { attempts.get() == 1 }
-            val existing = ReleaseUpdateChecker.evaluate(
-                ReleaseUpdateChecker.Response(200, ReleaseUpdateCheckerTest.release(existingTag)),
-                BuildConfig.SOURCE_TAG, BuildConfig.VERSION_CODE)
-            compose.runOnIdle {
-                session.result = existing
-                session.visible = true
-                session.dialogAutomatic = false
+        val automaticTag = "v${major + 2}.0.0"
+        val manualTag = "v${major + 1}.1.0"
+        val manualResponse = CountDownLatch(1)
+        var canOffer = false
+        val ui = freshUpdateController(canOffer = { canOffer }) {
+            val tag = if (attempts.incrementAndGet() == 1) automaticTag else {
+                manualResponse.await()
+                manualTag
             }
-            release.countDown()
-            compose.waitUntil(5000) { !ui.isCheckingUpdates() }
-            assertSame("an automatic completion must not overwrite the active dialog's bound release",
-                existing, session.result)
-            assertNull(session.pendingAutomaticResult)
-            assertTrue(session.automaticOfferConsumed)
-        } finally { release.countDown(); compose.runOnIdle { ui.destroy() } }
+            ReleaseUpdateChecker.Response(200, ReleaseUpdateCheckerTest.release(tag))
+        }
+        try {
+            compose.waitUntil(5000) { attempts.get() == 1 && !ui.isChecking }
+            compose.runOnIdle { ui.checkManually() }
+            val manualDialog = compose.onNode(hasText(manualTag, substring = true) and hasAnyAncestor(isDialog()))
+            // Unblock the stale automatic offer while the explicit check is still in flight.
+            compose.runOnIdle { canOffer = true; ui.offerAutomaticResultIfReady() }
+            compose.onAllNodes(isDialog()).assertCountEquals(0)
+            manualResponse.countDown()
+            compose.waitUntil(5000) { !ui.isChecking }
+            compose.runOnIdle { ui.offerAutomaticResultIfReady() }
+            manualDialog.assertIsDisplayed()
+            compose.onNode(hasText(automaticTag, substring = true) and hasAnyAncestor(isDialog())).assertDoesNotExist()
+            compose.onNodeWithText(s(R.string.ui_cancel)).performClick()
+            compose.runOnIdle { ui.offerAutomaticResultIfReady() }
+            compose.onAllNodes(isDialog()).assertCountEquals(0)
+            assertEquals(2, attempts.get())
+        } finally { manualResponse.countDown(); compose.runOnIdle { ui.destroy(false) } }
     }
+
     @Test fun processRestoreRetriesInterruptedCheckAndRestoresPendingNotesWithoutReplacingLegacyDialog() {
-        val session = ViewModelProvider(compose.activity, ViewModelProvider.NewInstanceFactory())
-            .get(UpdateDialogController.Session::class.java)
         val attempts = AtomicInteger()
-        val target = "v${BuildConfig.VERSION_NAME.substringBefore('.').toInt() + 1}.0.0"
-        val manifest = ReleaseUpdateCheckerTest.withNotes(ReleaseUpdateCheckerTest.release(target),
+        val major = BuildConfig.VERSION_NAME.substringBefore('.').toInt() + 1
+        val manifest = ReleaseUpdateCheckerTest.withNotes(ReleaseUpdateCheckerTest.release("v$major.0.0"),
             "{\"added\":[\"进程恢复后保留说明\"],\"improved\":[],\"fixed\":[]}")
-        lateinit var first: UpdateDialogController
-        lateinit var restored: UpdateDialogController
-        fun resetSession() {
-            session.checker?.close()
-            session.clearDialog()
-            session.checker = null
-            session.listener = null
-            session.initialized = false
-            session.checking = false
-            session.automaticCheckClaimed = false
-            session.currentCheckAutomatic = false
-            session.manualRequested = false
-            session.pendingAutomaticOffer = false
-            session.pendingAutomaticResult = null
-            session.pendingManualResult = null
-            session.automaticOfferConsumed = false
+        // A persisted in-flight automatic request lost its worker with the previous process.
+        val interrupted = Bundle().apply {
+            putBoolean("update_session_checking", true)
+            putBoolean("update_session_auto_claimed", true)
+            putBoolean("update_session_current_auto", true)
         }
-        fun controller(saved: android.os.Bundle, fetcher: ReleaseUpdateChecker.Fetcher,
-                       result: AtomicReference<UpdateDialogController?>): UpdateDialogController {
-            val value = UpdateDialogController(compose.activity, saved, ReleaseUpdateChecker(fetcher),
-                true, false, UpdateDialogController.CheckListener { _, _ -> },
-                java.util.function.BooleanSupplier { true }, Runnable {})
-            result.set(value)
-            return value
+        val first = freshUpdateController(interrupted, canOffer = { false }) {
+            attempts.incrementAndGet()
+            ReleaseUpdateChecker.Response(200, manifest)
         }
-        val controllerRef = AtomicReference<UpdateDialogController?>()
+        compose.waitUntil(5000) { attempts.get() == 1 && !first.isChecking }
+        compose.onAllNodes(isDialog()).assertCountEquals(0)
+        val snapshot = compose.runOnIdle { Bundle().also { first.saveState(it); first.destroy(true) } }
+        val noRepeat = ReleaseUpdateChecker.Fetcher {
+            attempts.incrementAndGet()
+            ReleaseUpdateChecker.Response(500, "unexpected repeat")
+        }
+        val restored = freshUpdateController(snapshot, fetch = noRepeat)
         try {
-            val interrupted = android.os.Bundle().apply {
-                putBoolean("update_session_checking", true)
-                putBoolean("update_session_auto_claimed", true)
-                putBoolean("update_session_current_auto", true)
-            }
-            compose.runOnIdle {
-                resetSession()
-                first = controller(interrupted, ReleaseUpdateChecker.Fetcher {
-                    attempts.incrementAndGet()
-                    ReleaseUpdateChecker.Response(200, manifest)
-                }, controllerRef)
-                first.onResume(false)
-                first.startAutomaticCheck()
-            }
-            compose.waitUntil(5000) { attempts.get() == 1 && !first.isChecking() }
-            assertTrue(session.pendingAutomaticOffer)
-            assertEquals("进程恢复后保留说明", session.pendingAutomaticResult?.notes?.getAdded()?.single())
+            compose.onNodeWithText("进程恢复后保留说明", substring = true).assertExists()
+            assertEquals(1, attempts.get())
+        } finally { compose.runOnIdle { restored.destroy(true) } }
 
-            val snapshot = android.os.Bundle()
-            compose.runOnIdle { first.saveState(snapshot); first.destroy(true) }
-            compose.runOnIdle {
-                resetSession()
-                restored = controller(snapshot, ReleaseUpdateChecker.Fetcher {
-                    attempts.incrementAndGet()
-                    ReleaseUpdateChecker.Response(500, "unexpected repeat")
-                }, controllerRef)
-                restored.onResume(false)
-            }
-            assertEquals("a saved pending offer must not issue a second check", 1, attempts.get())
-            assertTrue(session.visible)
-            assertEquals("进程恢复后保留说明", session.result?.notes?.getAdded()?.single())
-
-            val oldOffer = ReleaseUpdateChecker.evaluate(
-                ReleaseUpdateChecker.Response(200, ReleaseUpdateCheckerTest.release("v${target.drop(1).split('.')[0]}.1.0")),
-                BuildConfig.SOURCE_TAG, BuildConfig.VERSION_CODE)
-            val legacyBundle = android.os.Bundle().apply {
-                putBoolean("update_dialog_visible", true)
-                putString("update_dialog_manifest", oldOffer.toManifestJson())
-                // Intentionally omit the newer automatic-check claim field.
-            }
-            compose.runOnIdle {
-                restored.destroy(true)
-                resetSession()
-                first = controller(legacyBundle, ReleaseUpdateChecker.Fetcher {
-                    attempts.incrementAndGet()
-                    ReleaseUpdateChecker.Response(200, manifest)
-                }, controllerRef)
-                first.onResume(false)
-                first.startAutomaticCheck()
-            }
-            assertEquals("a restored visible legacy offer must suppress an automatic check", 1, attempts.get())
-            assertTrue(session.visible)
-            assertEquals(oldOffer.tag, session.result?.tag)
-        } finally {
-            compose.runOnIdle {
-                first.destroy(false)
-                resetSession()
-            }
+        val oldTag = "v$major.1.0"
+        val legacy = Bundle().apply {
+            putBoolean("update_dialog_visible", true)
+            putString("update_dialog_manifest", ReleaseUpdateCheckerTest.release(oldTag))
         }
+        val finalController = freshUpdateController(legacy, fetch = noRepeat)
+        try {
+            compose.onNode(hasText(oldTag, substring = true) and hasAnyAncestor(isDialog())).assertExists()
+            assertEquals("the restored legacy dialog suppresses a new check", 1, attempts.get())
+        } finally { compose.runOnIdle { finalController.destroy(false) } }
     }
+
     private fun retryCheck(first: ReleaseUpdateChecker.Response, expected: String) {
         val attempts = AtomicInteger()
         val ui = checker { if (attempts.incrementAndGet() == 1) first else ReleaseUpdateChecker.Response(200, ReleaseUpdateCheckerTest.manifest(BuildConfig.SOURCE_TAG, BuildConfig.VERSION_CODE)) }
