@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 import top.zainzh.rearscreen.platform.mods.ModSceneReopenCoordinator
 import top.zainzh.rearscreen.platform.mods.ModSceneReopenResult
 import top.zainzh.rearscreen.platform.mods.ModSceneReopenPendingReason
+import top.zainzh.rearscreen.platform.mods.awaitPendingModSceneWindowEdge
 
 /** Privilege/backend boundary. Implementations must create a fresh task, never move or stop a caller task. */
 internal interface RearSceneGateway {
@@ -279,6 +280,7 @@ internal class RearSceneCoordinator(
             val ownershipEpoch: Long,
             val rearPowerSignalSequence: Long,
             val recoveryToken: Long,
+            val activityVisibilitySequence: Long,
         )
 
         val capture = synchronized(lock) {
@@ -301,14 +303,18 @@ internal class RearSceneCoordinator(
                 record.pendingViewportTransition != null)
                 return ModSceneReopenResult.Busy
             Capture(sessionId, record, record.request, launch, record.generation, ownershipEpoch,
-                record.rearPowerSignalSequence, record.recoveryToken)
+                record.rearPowerSignalSequence, record.recoveryToken, record.activityVisibilitySequence)
         } ?: return ModSceneReopenResult.NoExistingSession
 
         fun installedOwnerIsCurrent(): Boolean = runCatching(isInstalledOwnerCurrent).getOrDefault(false)
-        if (!installedOwnerIsCurrent()) return ModSceneReopenResult.Rejected(SceneError.CAPABILITY_DENIED)
-        val authorizationError = runCatching { gateway.authorize(owner, capture.request) }
+        fun authorizationError(): SceneError? = runCatching { gateway.authorize(owner, capture.request) }
             .getOrElse { SceneError.BACKEND_UNAVAILABLE }
-        if (authorizationError != null) return ModSceneReopenResult.Rejected(authorizationError)
+        if (!installedOwnerIsCurrent()) return ModSceneReopenResult.Rejected(SceneError.CAPABILITY_DENIED)
+        authorizationError()?.let { return ModSceneReopenResult.Rejected(it) }
+
+        fun pending(reason: ModSceneReopenPendingReason) = ModSceneReopenResult.Pending(
+            capture.sessionId, capture.generation, reason,
+        )
 
         // Presenting the exact owned task can itself make that Activity visible while the
         // Binder call is in flight. That window report is not an ownership change.
@@ -348,12 +354,15 @@ internal class RearSceneCoordinator(
             }
         }
 
-        fun presentOwnedTask(allowWake: Boolean) = runCatching {
+        fun presentOwnedTask(
+            allowWake: Boolean,
+            cachedRearOn: Boolean? = capture.record.targetDisplayOn,
+        ) = runCatching {
             gateway.recoverOwnedDisplay(
                 owner = owner,
                 request = capture.request,
                 task = capture.launch,
-                cachedRearOn = capture.record.targetDisplayOn,
+                cachedRearOn = cachedRearOn,
                 isCurrent = { installedOwnerIsCurrent() && isCurrent() },
                 // This path is reached only from a fresh positive Mod UI action. It may wake
                 // the exact existing task just as a newly confirmed Scene open does.
@@ -368,32 +377,75 @@ internal class RearSceneCoordinator(
                 },
             )
         }.getOrElse { SceneRecoveryResult(SceneError.BACKEND_UNAVAILABLE) }
+        fun acceptVerifiedPresentation(signalSequence: Long): Boolean = synchronized(lock) {
+            val current = sessions[capture.sessionId]
+            if (current !== capture.record || current.closed || current.owner != owner ||
+                current.generation != capture.generation || current.request != capture.request ||
+                current.launch != capture.launch || displayOwnershipEpoch() != capture.ownershipEpoch ||
+                temporaryOverlayActive || current.covered || current.recoveryToken != capture.recoveryToken
+            ) false
+            else acceptBackendVerifiedRearOnLocked(capture.sessionId, current, signalSequence)
+        }
+        data class PresentationSignals(
+            val rearOn: Boolean?,
+            val powerSequence: Long,
+            val windowSequence: Long,
+        )
+        fun currentPresentationSignals(): PresentationSignals? = synchronized(lock) {
+            if (!isCurrent()) null else PresentationSignals(capture.record.targetDisplayOn,
+                capture.record.rearPowerSignalSequence, capture.record.activityVisibilitySequence)
+        }
+        fun currentAuthorizationFailure(): ModSceneReopenResult? {
+            if (!isCurrent() || !installedOwnerIsCurrent()) return ModSceneReopenResult.Busy
+            val error = authorizationError()
+            if (!isCurrent() || !installedOwnerIsCurrent()) return ModSceneReopenResult.Busy
+            return error?.let { ModSceneReopenResult.Rejected(it) }
+        }
+        fun verifiedPresentationFailure(signalSequence: Long): ModSceneReopenResult? {
+            currentAuthorizationFailure()?.let { return it }
+            if (!acceptVerifiedPresentation(signalSequence))
+                return pending(ModSceneReopenPendingReason.PRESENTATION_UNVERIFIED)
+            return if (isCurrent() && installedOwnerIsCurrent()) null else ModSceneReopenResult.Busy
+        }
+
         var result = presentOwnedTask(allowWake = true)
+        var powerSignalSequence = capture.rearPowerSignalSequence
+        var windowVisibilitySequenceFloor = capture.activityVisibilitySequence
         if (result.awaitTaskVisibilityClassification && result.error == null && !result.deferredByOverlay) {
             // Power can report ON before HyperOS identifies the single visible rear task.
-            // Just polling the window cannot bring the owned task forward in that state.
-            // Reclassify once via the same exact-task gate, without waking the panel again.
+            // Reclassify once via the exact-task gate rather than polling the window or waking again.
             delay(RECOVERY_SETTLE_MS)
-            if (!isCurrent() || !installedOwnerIsCurrent()) return ModSceneReopenResult.Busy
-            result = presentOwnedTask(allowWake = false)
+            currentAuthorizationFailure()?.let { return it }
+            val signals = currentPresentationSignals() ?: return ModSceneReopenResult.Busy
+            powerSignalSequence = signals.powerSequence
+            windowVisibilitySequenceFloor = signals.windowSequence
+            result = presentOwnedTask(allowWake = false, cachedRearOn = signals.rearOn)
         }
         if (!isCurrent() || !installedOwnerIsCurrent()) return ModSceneReopenResult.Busy
         if (result.deferredByOverlay) return ModSceneReopenResult.Busy
         if (result.error != null) return ModSceneReopenResult.Rejected(result.error)
         if (result.verifiedPhysicalPresentation) {
-            val acceptedPowerEvidence = synchronized(lock) {
-                val current = sessions[capture.sessionId]
-                if (current !== capture.record || current.closed || current.owner != owner ||
-                    current.generation != capture.generation || current.request != capture.request ||
-                    current.launch != capture.launch || displayOwnershipEpoch() != capture.ownershipEpoch ||
-                    temporaryOverlayActive || current.covered) false
-                else acceptBackendVerifiedRearOnLocked(
-                    capture.sessionId, current, capture.rearPowerSignalSequence,
-                )
+            when (val failure = verifiedPresentationFailure(powerSignalSequence)) {
+                null -> Unit
+                is ModSceneReopenResult.Pending -> result = SceneRecoveryResult()
+                else -> return failure
             }
-            if (!acceptedPowerEvidence) {
-                return ModSceneReopenResult.Pending(capture.sessionId, capture.generation,
-                    ModSceneReopenPendingReason.SCENE_WINDOW_NOT_VISIBLE)
+        }
+
+        if (!result.verifiedPhysicalPresentation && !result.awaitSceneVisible &&
+            !result.awaitTaskVisibilityClassification
+        ) {
+            // Retry an unverified exact-task presentation without another wake.
+            delay(RECOVERY_SETTLE_MS)
+            currentAuthorizationFailure()?.let { return it }
+            val signals = currentPresentationSignals() ?: return ModSceneReopenResult.Busy
+            windowVisibilitySequenceFloor = signals.windowSequence
+            result = presentOwnedTask(allowWake = false, cachedRearOn = signals.rearOn)
+            if (!isCurrent() || !installedOwnerIsCurrent()) return ModSceneReopenResult.Busy
+            if (result.deferredByOverlay) return ModSceneReopenResult.Busy
+            if (result.error != null) return ModSceneReopenResult.Rejected(result.error)
+            if (result.verifiedPhysicalPresentation) {
+                verifiedPresentationFailure(signals.powerSequence)?.let { return it }
             }
         }
         val pendingReason = when {
@@ -404,12 +456,46 @@ internal class RearSceneCoordinator(
         }
         if (pendingReason != null) {
             runCatching { android.util.Log.i("ModSceneReopen", "stage=existing_task_pending session=${capture.sessionId} generation=${capture.generation} task=${capture.launch.taskId} display=${capture.launch.displayId} reason=${pendingReason.name}") }
-            return ModSceneReopenResult.Pending(capture.sessionId, capture.generation, pendingReason)
+            if (pendingReason == ModSceneReopenPendingReason.SCENE_WINDOW_NOT_VISIBLE) {
+                val windowPending = pending(pendingReason)
+                val windowEdge = awaitPendingModSceneWindowEdge(
+                    pending = windowPending,
+                    baselineActivityVisibilitySequence = windowVisibilitySequenceFloor,
+                    isCurrent = { isCurrent() && installedOwnerIsCurrent() },
+                    currentActivityVisibilitySequence = {
+                        synchronized(lock) {
+                            sessions[capture.sessionId]?.takeIf {
+                                it === capture.record && it.owner == owner && it.generation == capture.generation &&
+                                    it.launch == capture.launch && it.recoveryToken == capture.recoveryToken
+                            }?.activityVisibilitySequence
+                        }
+                    },
+                )
+                if (windowEdge) {
+                    currentAuthorizationFailure()?.let { return it }
+                    val signals = currentPresentationSignals() ?: return ModSceneReopenResult.Busy
+                    val exactTaskResult = presentOwnedTask(allowWake = false, cachedRearOn = signals.rearOn)
+                    if (!isCurrent() || !installedOwnerIsCurrent()) return ModSceneReopenResult.Busy
+                    if (exactTaskResult.deferredByOverlay) return ModSceneReopenResult.Busy
+                    if (exactTaskResult.error != null) return ModSceneReopenResult.Rejected(exactTaskResult.error)
+                    if (exactTaskResult.verifiedPhysicalPresentation) {
+                        verifiedPresentationFailure(signals.powerSequence)?.let { return it }
+                        runCatching { android.util.Log.i("ModSceneReopen", "stage=existing_task_resumed_after_exact_recheck session=${capture.sessionId} generation=${capture.generation} activityVisibilitySequence=${signals.windowSequence}") }
+                        return ModSceneReopenResult.Resumed(capture.sessionId, capture.generation, capture.request.region)
+                    }
+                    val finalReason = when {
+                        exactTaskResult.awaitTaskVisibilityClassification -> ModSceneReopenPendingReason.TASK_VISIBILITY_AMBIGUOUS
+                        exactTaskResult.awaitSceneVisible -> ModSceneReopenPendingReason.SCENE_WINDOW_NOT_VISIBLE
+                        else -> ModSceneReopenPendingReason.PRESENTATION_UNVERIFIED
+                    }
+                    return pending(finalReason)
+                }
+            }
+            return pending(pendingReason)
         }
         runCatching { android.util.Log.i("ModSceneReopen", "stage=existing_task_resumed session=${capture.sessionId} generation=${capture.generation} task=${capture.launch.taskId} display=${capture.launch.displayId} region=${capture.request.region.name} rotation=${capture.request.contentRotation} verifiedPhysicalPresentation=true") }
         return ModSceneReopenResult.Resumed(capture.sessionId, capture.generation, capture.request.region)
     }
-
 
     /**
      * True only for a live, ready lease whose exact verified task is the foreground task returned

@@ -1,6 +1,8 @@
 package top.zainzh.rearscreen.platform.mods
 
 import android.content.ComponentName
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import top.zainzh.rearscreen.platform.CapabilityRequirement
 import top.zainzh.rearscreen.platform.SceneRequest
 import top.zainzh.rearscreen.platform.RearRegion
@@ -36,6 +38,32 @@ internal enum class ModSceneReopenPendingReason {
     TASK_VISIBILITY_AMBIGUOUS,
     SCENE_WINDOW_NOT_VISIBLE,
     PRESENTATION_UNVERIFIED,
+}
+
+/** A new Activity-window edge may trigger one exact-task confirmation; it is not proof of presentation. */
+internal suspend fun awaitPendingModSceneWindowEdge(
+    pending: ModSceneReopenResult.Pending,
+    baselineActivityVisibilitySequence: Long,
+    isCurrent: () -> Boolean,
+    currentActivityVisibilitySequence: () -> Long?,
+    timeoutMillis: Long = 5_000L,
+    pollIntervalMillis: Long = 250L,
+): Boolean {
+    if (pending.reason != ModSceneReopenPendingReason.SCENE_WINDOW_NOT_VISIBLE) return false
+    return withTimeoutOrNull(timeoutMillis) {
+        while (true) {
+            if (!runCatching(isCurrent).getOrDefault(false)) return@withTimeoutOrNull false
+
+            val visibilitySequence = runCatching(currentActivityVisibilitySequence).getOrNull()
+            if (visibilitySequence != null && visibilitySequence > baselineActivityVisibilitySequence) {
+                if (!runCatching(isCurrent).getOrDefault(false)) return@withTimeoutOrNull false
+                return@withTimeoutOrNull true
+            }
+            delay(pollIntervalMillis)
+        }
+        @Suppress("UNREACHABLE_CODE")
+        false
+    } ?: false
 }
 
 internal sealed interface ModSceneReopenResult {

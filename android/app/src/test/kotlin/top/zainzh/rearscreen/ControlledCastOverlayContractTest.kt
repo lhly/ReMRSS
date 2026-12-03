@@ -98,7 +98,11 @@ class ControlledCastOverlayContractTest {
         assertTrue(scene.contains("EXTRA_RESULT_SESSION_ID"))
         val settings = source("android/app/src/main/kotlin/top/zainzh/rearscreen/platform/mods/ModSettingsActivity.kt")
         assertTrue(settings.contains("private fun openRear(id: String)"))
-        assertTrue(settings.contains("ComponentName(this, ModRearSceneActivity::class.java)"))
+        assertTrue("the Mod details action uses the shared installed-Mod opener",
+            settings.contains("openInstalledModRear(id, scope)"))
+        val opener = source("android/app/src/main/kotlin/top/zainzh/rearscreen/platform/mods/ModSceneOpen.kt")
+        assertTrue("the shared opener targets the explicit Mod rear-scene Activity",
+            opener.contains("initialModSceneRequest(ComponentName(this, ModRearSceneActivity::class.java)"))
     }
 
     @Test fun mainSettingsCastUsesItsOwnLiveSourceAndTheSameHostPicker() {

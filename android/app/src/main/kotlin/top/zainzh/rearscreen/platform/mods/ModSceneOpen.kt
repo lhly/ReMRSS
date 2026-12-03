@@ -4,10 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import top.zainzh.rearscreen.R
 import top.zainzh.rearscreen.platform.RearCapabilityCore
 import top.zainzh.rearscreen.platform.SessionOwner
@@ -99,24 +97,8 @@ internal fun Context.openInstalledModRear(
             }
             is ModSceneReopenResult.Pending -> {
                 android.util.Log.i("ModSceneOpen", "stage=reopen_pending session=${reopen.sessionId} generation=${reopen.generation} reason=${reopen.reason.name}")
-                val confirmed = withTimeoutOrNull(5_000L) {
-                    while (true) {
-                        val snapshot = runCatching {
-                            core.displaySessions.queryScenePresentation(owner, reopen.sessionId, reopen.generation)
-                        }.getOrNull()
-                        if (snapshot?.sessionId == reopen.sessionId && snapshot.generation == reopen.generation && snapshot.visible) {
-                            return@withTimeoutOrNull true
-                        }
-                        delay(250L)
-                    }
-                    false
-                } ?: false
                 withContext(Dispatchers.Main) {
-                    if (confirmed) {
-                        if (sourceCurrent()) onOpened(owner, reopen.sessionId)
-                        showFeedback(getString(R.string.mod_scene_resumed), brief = true)
-                    }
-                    else showFeedback(getString(R.string.mod_scene_resume_unconfirmed), failed = true, retry = true)
+                    showFeedback(getString(R.string.mod_scene_resume_unconfirmed), failed = true, retry = true)
                 }
                 return@launch
             }
