@@ -75,12 +75,12 @@ public class LockedRearNotificationTargetTest {
     }
 
     @Test public void onlyTheVerifiedHomeHostOnItsPhysicalRearCanRecoverOutput() {
-        assertTrue(RearNotificationCastRequest.ownsRecoverableRear(true, 1, 1));
-        assertFalse(RearNotificationCastRequest.ownsRecoverableRear(false, 1, 1));
-        assertFalse(RearNotificationCastRequest.ownsRecoverableRear(true, 1, Display.INVALID_DISPLAY));
-        assertFalse(RearNotificationCastRequest.ownsRecoverableRear(true, 1, Display.DEFAULT_DISPLAY));
-        assertFalse(RearNotificationCastRequest.ownsRecoverableRear(true, 1, VIRTUAL));
-        assertFalse(RearNotificationCastRequest.ownsRecoverableRear(true, Display.DEFAULT_DISPLAY, Display.DEFAULT_DISPLAY));
+        assertTrue(LockedNotificationSessionPolicy.isRearDisplayRecoverable(true, 1, 1));
+        assertFalse(LockedNotificationSessionPolicy.isRearDisplayRecoverable(false, 1, 1));
+        assertFalse(LockedNotificationSessionPolicy.isRearDisplayRecoverable(true, 1, Display.INVALID_DISPLAY));
+        assertFalse(LockedNotificationSessionPolicy.isRearDisplayRecoverable(true, 1, Display.DEFAULT_DISPLAY));
+        assertFalse(LockedNotificationSessionPolicy.isRearDisplayRecoverable(true, 1, VIRTUAL));
+        assertFalse(LockedNotificationSessionPolicy.isRearDisplayRecoverable(true, Display.DEFAULT_DISPLAY, Display.DEFAULT_DISPLAY));
     }
 
     @Test public void lockedRecoveryAcceptsOnlyTheExactHostActivityInThePrimaryUser() {

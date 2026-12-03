@@ -66,7 +66,7 @@ final class RearNotificationCastRequest {
         this.locked = locked;
         this.action = action;
         this.packageName = notice.getPackageName();
-        this.homeOnly = locked && lockedHomeAuthorized(context, packageName);
+        this.homeOnly = locked && isLockedHomeAuthorized(context, packageName);
         this.notificationKey = notice.getKey();
         this.postTime = notice.getPostTime();
         this.capsuleSource = capsuleSource;
@@ -99,31 +99,24 @@ final class RearNotificationCastRequest {
                 || primaryState == Display.STATE_DOZE || primaryState == Display.STATE_DOZE_SUSPEND);
     }
 
-    static boolean ownsRecoverableRear(boolean verifiedHomeRunning, int expectedRear, int hostDisplay) {
-        return verifiedHomeRunning && expectedRear > Display.DEFAULT_DISPLAY && expectedRear == hostDisplay;
-    }
-
-    boolean mayKeepLockedOutput(Context context, int primaryState, boolean verifiedHomeRunning,
-            boolean userPresent) {
-        if (!homeOnly || !verifiedHomeRunning)
-            return !userPresent && lockedWithPrimaryInactive(context, primaryState);
-
-        var settings = context.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE);
-        if (!NotificationTapAction.read(settings).usesRear()
-                || !lockedHomeAuthorized(context, packageName)) return false;
-
-        RearNotificationExitMode mode = RearNotificationExitMode.read(settings);
-        if (mode == RearNotificationExitMode.MANUAL) return true;
-        KeyguardManager keyguard = context.getSystemService(KeyguardManager.class);
-        return keyguard != null && mode.keepsOutput(primaryState, keyguard.isKeyguardLocked(),
-                keyguard.isDeviceLocked(), userPresent);
-    }
-
     boolean powerAndLockUnchanged(Context context) {
         return locked ? lockedWithPrimaryInactive(context) : unlocked(context);
     }
 
-    private static boolean lockedHomeAuthorized(Context context, String packageName) {
+    boolean currentAuthorization(Context context) {
+        return SystemClock.uptimeMillis() < expires && authorizationRouteCurrent(context);
+    }
+
+    private boolean authorizationRouteCurrent(Context context) {
+        var settings = context.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE);
+        NotificationTapAction mode = NotificationTapAction.read(settings);
+        boolean routeCurrent = capsuleSource == null
+                ? mode.usesRear() && RearAnimationManager.isCurrent(RearAnimationManager.AnimationType.NOTIFICATION, session)
+                : mode == NotificationTapAction.REAR && capsuleOwner.getAsBoolean();
+        return routeCurrent && (!homeOnly || isLockedHomeAuthorized(context, packageName));
+    }
+
+    static boolean isLockedHomeAuthorized(Context context, String packageName) {
         if (!AiRearWallpaperSupport.ready(context)) return false;
         var settings = context.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE);
         return settings.getStringSet("notification_selected_apps", java.util.Collections.emptySet()).contains(packageName)
@@ -131,13 +124,8 @@ final class RearNotificationCastRequest {
     }
 
     boolean usable(Context context) {
-        var settings = context.getSharedPreferences("mrss_settings", Context.MODE_PRIVATE);
-        NotificationTapAction mode = NotificationTapAction.read(settings);
         return SystemClock.uptimeMillis() < expires && powerAndLockUnchanged(context)
-                && (capsuleSource == null
-                    ? mode.usesRear() && RearAnimationManager.isCurrent(RearAnimationManager.AnimationType.NOTIFICATION, session)
-                    : mode == NotificationTapAction.REAR && capsuleOwner.getAsBoolean())
-                && (!homeOnly || lockedHomeAuthorized(context, packageName));
+                && authorizationRouteCurrent(context);
     }
 
     private StatusBarNotification liveNotification() {

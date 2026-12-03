@@ -72,6 +72,8 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
     private boolean viewportPlaced;
     private String lastViewportLayout;
     private volatile String session;
+    private final LockedNotificationSessionPolicy lockedNotificationSessionPolicy =
+            new LockedNotificationSessionPolicy();
     private volatile boolean starting;
     private volatile boolean reconnecting;
     private volatile boolean powerSuspendedOutput;
@@ -108,9 +110,9 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
             RearNotificationCastRequest notice = notificationCast;
             if (notice != null && notice.locked) {
                 if (displayId == android.view.Display.DEFAULT_DISPLAY) {
-                    int primaryState = observeLockedNotificationPrimary();
-                    if (!notice.mayKeepLockedOutput(VirtualRearHostActivity.this,
-                            primaryState, approvedLockedHomeRunning, false)) finishLockedNotification("primary_display_policy");
+                    observeLockedNotificationPrimary();
+                    if (lockedNotificationSessionPolicy.shouldExit(VirtualRearHostActivity.this, false))
+                        finishLockedNotification("primary_display_policy");
                     return;
                 }
                 if (displayId != notice.rearDisplay) return;
@@ -142,22 +144,18 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
     private void finishLockedNotification(String reason) {
         if (ending || isFinishing()) return;
         android.util.Log.i("VirtualRearHost", "locked_notification_exit reason=" + reason
-                + " approved=" + approvedLockedHomeRunning);
+                + " approved=" + lockedNotificationSessionPolicy.isApprovedHome());
         finish();
     }
 
     private boolean mayRetainRearSession() {
-        RearNotificationCastRequest notice = notificationCast;
-        return notice == null || !notice.locked || (approvedLockedHomeRunning
-                && notice.mayKeepLockedOutput(this, RearNotificationCastRequest.primaryDisplayState(this), true, false));
+        return lockedNotificationSessionPolicy.mayRetainRearSession(this);
     }
 
     private boolean mayRecoverRearOutput() {
-        RearNotificationCastRequest notice = notificationCast;
-        if (notice == null || !notice.locked) return true;
         android.view.Display rear = getDisplay();
-        return RearNotificationCastRequest.ownsRecoverableRear(approvedLockedHomeRunning, notice.rearDisplay,
-                rear == null ? android.view.Display.INVALID_DISPLAY : rear.getDisplayId()) && mayRetainRearSession();
+        return lockedNotificationSessionPolicy.mayRecoverRearOutput(this,
+                rear == null ? android.view.Display.INVALID_DISPLAY : rear.getDisplayId());
     }
 
     private android.view.Display rearDisplayForOutputPower() {
@@ -626,10 +624,10 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         @Override public void onReceive(Context context, Intent intent) {
             if (notificationCast != null && notificationCast.locked) {
                 boolean userPresent = Intent.ACTION_USER_PRESENT.equals(intent.getAction());
-                if (!notificationCast.mayKeepLockedOutput(VirtualRearHostActivity.this,
-                        observeLockedNotificationPrimary(), approvedLockedHomeRunning, userPresent)) {
+                if (lockedNotificationSessionPolicy.shouldExit(VirtualRearHostActivity.this, userPresent)) {
                     finishLockedNotification(userPresent ? "primary_unlock_policy" : "primary_power_policy");
-                } else if (approvedLockedHomeRunning && (userPresent || Intent.ACTION_SCREEN_ON.equals(intent.getAction()))) {
+                } else if (lockedNotificationSessionPolicy.isApprovedHome()
+                        && (userPresent || Intent.ACTION_SCREEN_ON.equals(intent.getAction()))) {
                     onPrimaryDisplayAvailable(true);
                 }
                 return;
@@ -697,8 +695,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
     private final Runnable heartbeat = new Runnable() {
         public void run() {
             if (ending || isFinishing()) return;
-            if (approvedLockedHomeRunning && !notificationCast.mayKeepLockedOutput(
-                    VirtualRearHostActivity.this, observeLockedNotificationPrimary(), true, false)) {
+            if (lockedNotificationSessionPolicy.shouldExit(VirtualRearHostActivity.this, false)) {
                 finishLockedNotification("running_policy_or_authorization");
                 return;
             }
@@ -726,7 +723,6 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
     private volatile RearNotificationCastRequest notificationCast;
     private boolean waitingForNotificationStage;
     private boolean lockedNotificationRunning;
-    private volatile boolean approvedLockedHomeRunning; // Published to the recovery gates after launch verification.
 
     private final ServiceConnection connection = new ServiceConnection() {
         public void onServiceConnected(ComponentName name, IBinder binder) {
@@ -1123,10 +1119,20 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
     private void commitCandidateView(String token, JSONObject newStatus) {
         if (!token.equals(candidateToken) || candidateOutput == null || candidateHolder == null) return;
         if (candidateOperationId == null || cancelledControlledOperations.contains(candidateOperationId)) {
-            abortCandidate("controlled_cancel_after_commit");
+            abortCandidate("controlled_cancel_after_commit", false);
+            finish();
             return;
         }
         RearNotificationCastRequest notice = candidateNotification;
+        if (notice != null) {
+            if (!lockedNotificationSessionPolicy.acceptRunningSession(token, notice, newStatus, this)) {
+                abortCandidate("notification_runtime_policy_rejected", false);
+                finish();
+                return;
+            }
+        } else {
+            lockedNotificationSessionPolicy.beginSession(token, (RearNotificationCastRequest) null);
+        }
         long openedCapsule = candidateCapsuleToken;
         SurfaceView oldOutput = output;
         SurfaceHolder oldHolder = holder;
@@ -1138,6 +1144,8 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         requestedLayoutDensity = candidateDensity; densityCompatibility = candidateCompatibility;
         initialRotation = candidateRotation; initialFull = candidateFull;
         session = token; sessionPackage = candidatePackage;
+        notificationCast = notice;
+        lockedNotificationRunning = notice != null && notice.locked;
         status = newStatus.toString(); activeSessionStatus = newStatus;
         candidateOutput = null; candidateHolder = null; candidateViewport = null;
         controlledOperationId = notice == null ? candidateOperationId : null;
@@ -1152,14 +1160,10 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         candidatePrepared = candidatePaused = candidateBound = false;
         if (notice != null) {
             if (wallpaperStandby != null) { wallpaperStandby.close(); wallpaperStandby = null; }
-            notificationCast = notice;
-            lockedNotificationRunning = notice.locked;
-            approvedLockedHomeRunning = notice.homeOnly
-                    && "approved_source_home".equals(newStatus.optString("notificationRoute"));
-            setShowWhenLocked(notice.locked);
             if (notice.locked) observeLockedNotificationPrimary();
             if (castNotification != null) castNotification.dismiss(openedCapsule);
         }
+        setShowWhenLocked(notice == null || notice.locked);
         if (oldOutput != null) root.removeView(oldOutput);
         output.setAlpha(1f);
         outputGeneration++; updateCameraGapBattery(); updateCastNotification();
@@ -1179,6 +1183,10 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
     }
 
     private void abortCandidate(String reason) {
+        abortCandidate(reason, true);
+    }
+
+    private void abortCandidate(String reason, boolean restorePreviousOutput) {
         String token = candidateToken;
         boolean notification = candidateNotification != null;
         DebugControlledCastLateFailure.clearIfNotInjected();
@@ -1195,7 +1203,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
             view.getHolder().removeCallback(candidateSurfaceCallback);
             root.removeView(view);
         }
-        if (output != null) output.setAlpha(1f);
+        if (output != null) output.setAlpha(restorePreviousOutput ? 1f : 0f);
         if (notification && !ending && rearHostVisible()) showCapsuleFeedback(
                 "notification_source_already_running".equals(reason)
                         ? R.string.ui_notification_click_target_in_use : R.string.rear_notification_open_unavailable);
@@ -1462,7 +1470,8 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
 
     private void initializePresentation() {
         ending = false;
-        approvedLockedHomeRunning = false;
+        lockedNotificationSessionPolicy.clear();
+        lockedNotificationSessionPolicy.beginSession(null, notificationCast);
         lockedNotificationRunning = false;
         instance = this;
         setShowWhenLocked(notificationCast == null || notificationCast.locked);
@@ -1713,6 +1722,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         long ownerGeneration = getIntent().getLongExtra("rc5_owner_generation", 0L);
         String ownerIdentity = getIntent().getStringExtra("rc5_owner_identity");
         String expectedBase = getIntent().getStringExtra("rc5_expected_base");
+        RearNotificationCastRequest notice = notificationCast;
         ISceneTaskActionGate sourceActionGate = ISceneTaskActionGate.Stub.asInterface(
                 getIntent().getBundleExtra("rc5_gate_bundle") == null ? null
                         : getIntent().getBundleExtra("rc5_gate_bundle").getBinder("source_action_gate"));
@@ -1739,8 +1749,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
                     status = remote.startParkedWallpaperCast(surface, path, host,
                             requestedLayoutDensity, getIntent().getStringExtra("component"), owner, gestures,
                             RearCastGeometry.encode(viewport), densityCompatibility, initialRotation, initialFull, gate);
-                } else if (notificationCast != null) {
-                    RearNotificationCastRequest notice = notificationCast;
+                } else if (notice != null) {
                     if (!notice.usable(this)) throw new IllegalStateException("rear_notification_stale");
                     IRearNotificationTarget targetCallback = notificationTarget(notice, surface);
                     String castViewport = RearCastGeometry.encode(viewport);
@@ -1795,16 +1804,21 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
                         if (wallpaperStartCancelled) exitPresentation();
                     });
                 }
-                RearNotificationCastRequest notice = notificationCast;
                 if (notice != null) main.post(() -> {
-                    if (isFinishing() || isDestroyed() || ending || !notice.powerAndLockUnchanged(this)
-                            || !RearAnimationManager.notificationProjectionStarted(this, notice.session)) {
+                    if (isFinishing() || isDestroyed() || ending
+                            || !RearAnimationManager.isCurrent(RearAnimationManager.AnimationType.NOTIFICATION,
+                                    notice.session)) {
                         finish();
                         return;
                     }
-                    approvedLockedHomeRunning = notice.homeOnly && state.optString("id").equals(session)
-                            && "running".equals(state.optString("state"))
-                            && "approved_source_home".equals(state.optString("notificationRoute"));
+                    if (!lockedNotificationSessionPolicy.acceptRunningSession(session, notice, state, this)) {
+                        finish();
+                        return;
+                    }
+                    if (!RearAnimationManager.notificationProjectionStarted(this, notice.session)) {
+                        finish();
+                        return;
+                    }
                     lockedNotificationRunning = notice.locked && state.optString("id").equals(session)
                             && "running".equals(state.optString("state"));
                     if (lockedNotificationRunning) {
@@ -1820,7 +1834,8 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
                 android.util.Log.i("VirtualRearHost", status);
                 if (shouldStartManagedKeeper(getIntent().getBooleanExtra("managed", false),
                         getIntent().getBooleanExtra("rc5_defer_keeper", false))) main.post(() -> {
-                    if (ending || (probe != null && wallpaperStartCancelled)) return;
+                    if (ending || isFinishing() || !state.optString("id").equals(session)
+                            || (probe != null && wallpaperStartCancelled)) return;
                     Intent keeper = new Intent(this, RearScreenKeeperService.class)
                             .putExtra(VirtualCastUriFlow.EXTRA_SESSION, session)
                             .putExtra(RearScreenKeeperService.EXTRA_LOCKED_NOTIFICATION, notice != null && notice.locked)
@@ -2850,6 +2865,7 @@ public final class VirtualRearHostActivity extends androidx.activity.ComponentAc
         sessionPackage = null;
         activeSessionStatus = null;
         status = "{}";
+        lockedNotificationSessionPolicy.clear();
         outputGeneration++;
         output = null;
         holder = null;
