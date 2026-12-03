@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Python checks and Android JVM tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check private plans guard
+        run: python3 tools/check_private_plans.py
+
+      - name: Run Python unit tests
+        run: |
+          python3 tools/test_private_plans.py
+          python3 tools/test_release_notes.py
+          python3 tools/test_ci_release.py
+          python3 tools/test_update_version_manifest.py
+          python3 tools/test_task_service_aidl_order.py
+          python3 tools/test_task_service_connection.py
+          python3 tools/test_privileged_shell_arguments.py
+          python3 tools/test_projection_animation_handoff.py
+          python3 tools/test_display_rotation.py
+          python3 tools/test_rear_display_info.py
+          python3 tools/test_rear_compatibility.py
+          python3 tools/test_rear_geometry_discovery.py
+          python3 tools/test_rear_cast_mode.py
+          python3 tools/test_rear_density_preferences.py
+          python3 tools/test_rear_presentation_preferences.py
+          python3 tools/test_rear_cast_compatibility.py
+          python3 tools/test_rear_cast_resize_policy.py
+          python3 tools/test_rear_freeze_state.py
+          python3 tools/test_rear_cast_viewport.py
+          python3 tools/test_rear_cast_menu.py
+          python3 tools/test_rear_touch_router.py
+          python3 tools/test_rear_touch_state.py
+          python3 tools/test_virtual_cast_request.py
+          python3 tools/test_camera_gap_geometry.py
+          python3 tools/test_camera_status.py
+          python3 tools/test_rear_shell_catalog.py
+          python3 tools/test_cast_notification.py
+          python3 tools/test_cast_notification_touch.py
+          python3 tools/test_package_android_sdk.py
+          python3 tools/test_package_mod_kit.py
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+
+      - name: Prepare Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.0.12077973'
+
+      - name: Run Android JVM unit tests and compile instrumentation tests
+        run: ./android/gradlew -p android :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin --console=plain
