@@ -363,8 +363,25 @@ private fun ReleaseNoteGroup(title: String, items: List<String>) {
         Text(title, fontSize = 14.sp, color = AppPalette.text(), fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() })
         items.forEach { item ->
-            Text("•  $item", fontSize = 14.sp, color = AppPalette.secondary(),
-                modifier = Modifier.fillMaxWidth().testTag("update_release_note_item"))
+            val strongColor = AppPalette.text()
+            val annotatedItem = remember(item, strongColor) {
+                parseReleaseNoteMarkdown(item, strongColor = strongColor)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .semantics(mergeDescendants = true) { }
+                    .testTag("update_release_note_item"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text("•", fontSize = 14.sp, color = AppPalette.secondary())
+                Text(
+                    text = annotatedItem,
+                    fontSize = 14.sp,
+                    color = AppPalette.secondary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

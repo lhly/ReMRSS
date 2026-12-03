@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -783,7 +784,8 @@ class SettingsComposeTest {
             org.json.JSONObject().put("added", org.json.JSONArray(added))
                 .put("improved", org.json.JSONArray(improved)).put("fixed", org.json.JSONArray(fixed))
         fun entry(tag: String, notes: org.json.JSONObject) = org.json.JSONObject().put("tag", tag).put("releaseNotes", notes)
-        val latest = notes((1..7).map { "新版新增功能 $it：支持独立配置并保留原有操作习惯。" },
+        val latest = notes(listOf("新版新增 **粗体** 与 `行内代码` 内容：支持系统输入法。") +
+            (1..6).map { "新版新增功能 $it：支持独立配置并保留原有操作习惯。" },
             listOf("新版优化通知与背屏显示"), listOf("新版修复状态恢复"))
         val history = org.json.JSONArray().put(entry("v3.3.3", notes(listOf("已安装的旧功能"))))
         if (!BuildConfig.SOURCE_TAG.contains('-') && BuildConfig.SOURCE_TAG != "v3.3.3") {
@@ -814,6 +816,17 @@ class SettingsComposeTest {
             compose.onNodeWithText("当前版本已有功能", substring = true).assertDoesNotExist()
             compose.onNodeWithTag("update_dialog_action_1").assertIsDisplayed()
             capturePagePolish("cumulative-light-home")
+            fun assertRichReleaseNote(): androidx.compose.ui.text.AnnotatedString {
+                compose.onNodeWithText("新版新增 粗体 与 行内代码 内容", substring = true).assertExists()
+                compose.onNodeWithText("**粗体**", substring = true).assertDoesNotExist()
+                compose.onNodeWithText("`行内代码`", substring = true).assertDoesNotExist()
+                val note = compose.onNodeWithText("粗体", substring = true).fetchSemanticsNode()
+                    .config[SemanticsProperties.Text].first { it.text.contains("粗体") }
+                assertTrue(note.spanStyles.any { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.SemiBold })
+                assertTrue(note.spanStyles.any { it.item.fontFamily == androidx.compose.ui.text.font.FontFamily.Monospace })
+                return note
+            }
+            val lightRichNote = assertRichReleaseNote()
             compose.onNodeWithText("中间版本修复投放退出", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
             capturePagePolish("cumulative-light-end")
@@ -828,6 +841,12 @@ class SettingsComposeTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("update_release_notes_scope").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("update_release_notes_scope").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
+            val darkRichNote = assertRichReleaseNote()
+            val lightStrongColor = lightRichNote.spanStyles
+                .first { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.SemiBold }.item.color
+            val darkStrongColor = darkRichNote.spanStyles
+                .first { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.SemiBold }.item.color
+            assertNotEquals("strong color must refresh across light/dark theme change", lightStrongColor, darkStrongColor)
             capturePagePolish("cumulative-dark-landscape")
             compose.onNodeWithText("中间版本修复投放退出", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("update_dialog_action_0").assertIsDisplayed()
