@@ -871,6 +871,8 @@ class AiRearWallpaperStudioUiTest {
         val group = groups.first { it.apps.map { app -> app.packageName }.distinct().size == 1 && it.apps.first().canCast }
         val app = group.apps.first()
         val previousSlot = prefs.getString("app_0", null)
+        val previousAllApps = prefs.getBoolean("all_apps", false)
+        val hadAllApps = prefs.contains("all_apps")
         val wasHidden = app.packageName in AiRearAppCatalog.hiddenPackages(context)
         val rowTag = "ai_rear_hidden_" + app.packageName
         val search = compose.onNodeWithTag("ai_rear_hidden_search")
@@ -884,7 +886,8 @@ class AiRearWallpaperStudioUiTest {
                 if (change) row.assertIsOff() else row.assertIsOn()
                 row.performClick()
                 scene.recreate()
-                compose.onNodeWithTag("ai_rear_hidden_list").performScrollToKey(app.packageName)
+                search.performTextReplacement(app.packageName)
+                compose.waitUntil(10_000) { compose.onAllNodesWithTag(rowTag).fetchSemanticsNodes().isNotEmpty() }
                 if (change) {
                     row.assertIsOn()
                     capture("hidden-light")
@@ -926,7 +929,7 @@ class AiRearWallpaperStudioUiTest {
 
         try {
             AiRearAppCatalog.setHidden(context, app.packageName, false)
-            prefs.edit().putString("app_0", app.component).apply()
+            prefs.edit().putString("app_0", app.component).putBoolean("all_apps", true).apply()
             editor(true)
             shelf(true)
             ActivityScenario.launch(ComposeTestHostActivity::class.java).use { scene ->
@@ -947,7 +950,31 @@ class AiRearWallpaperStudioUiTest {
             shelf(false)
         } finally {
             AiRearAppCatalog.setHidden(context, app.packageName, wasHidden)
-            prefs.edit().putString("app_0", previousSlot).apply()
+            prefs.edit().putString("app_0", previousSlot).apply {
+                if (hadAllApps) putBoolean("all_apps", previousAllApps) else remove("all_apps")
+            }.apply()
+        }
+    }
+
+    @Test fun hiddenEntryFollowsAllAppsToggle() {
+        val prefs = instrument.targetContext.getSharedPreferences(
+            AiRearWallpaperBinding.PREFS, android.content.Context.MODE_PRIVATE)
+        val hadAllApps = prefs.contains("all_apps")
+        val previousAllApps = prefs.getBoolean("all_apps", false)
+        try {
+            prefs.edit().putBoolean("all_apps", false).commit()
+            ActivityScenario.launch(FixtureWallpaperEditorActivity::class.java).use {
+                val toggle = compose.onNodeWithTag("ai_rear_preview_all_apps")
+                compose.onNodeWithTag("ai_rear_hidden_entry").assertDoesNotExist()
+                toggle.performScrollTo().performClick()
+                compose.onNodeWithTag("ai_rear_hidden_entry").performScrollTo().assertIsDisplayed()
+                toggle.performScrollTo().performClick()
+                compose.onNodeWithTag("ai_rear_hidden_entry").assertDoesNotExist()
+            }
+        } finally {
+            prefs.edit().apply {
+                if (hadAllApps) putBoolean("all_apps", previousAllApps) else remove("all_apps")
+            }.apply()
         }
     }
 
