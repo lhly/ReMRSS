@@ -6,6 +6,14 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public final class AiRearWallpaperLaunchPolicyTest {
+    @Test public void launcherExperimentIsScopedToTheTwoSeventeenProDevices() {
+        assertTrue(AiRearWallpaperSupport.launcherSupportedDevice("popsicle"));
+        assertTrue(AiRearWallpaperSupport.launcherSupportedDevice("pandora"));
+        assertFalse(AiRearWallpaperSupport.launcherSupportedDevice("hongkong"));
+        assertFalse(AiRearWallpaperSupport.launcherSupportedDevice("madrid"));
+        assertFalse(AiRearWallpaperSupport.launcherSupportedDevice("unknown"));
+    }
+
     @Test public void onlyShellAndRootCanHostThePrivilegedFeatures() {
         assertTrue(AiRearWallpaperSupport.supportedServiceUid(2000));
         assertTrue(AiRearWallpaperSupport.supportedServiceUid(0));

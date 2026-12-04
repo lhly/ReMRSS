@@ -17,7 +17,7 @@ internal object AiRearModWallpaperRecovery {
         val installations = AiRearWallpaperInstallations.forApp(context)
         if (withContext(Dispatchers.IO) { installations.forMod(modId).isEmpty() }) return 0
         fun connectionRequired() = context.getString(R.string.ai_rear_uninstall_connect)
-        check(AiRearWallpaperSupport.supported() && TaskServiceManager.canConnect(context), ::connectionRequired)
+        check(AiRearWallpaperSupport.launcherSupported() && TaskServiceManager.canConnect(context), ::connectionRequired)
         var consumer: ServiceConnection? = null
         return try {
             val remote = withTimeoutOrNull(6_000L) {

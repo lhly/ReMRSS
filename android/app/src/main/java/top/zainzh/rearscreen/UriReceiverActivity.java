@@ -49,7 +49,7 @@ public class UriReceiverActivity extends Activity {
                 if ("rear-wallpaper".equals(uri.getHost())) {
                     // Navigation only; do not forward parameters or make this a launch authorization.
                     if ((BuildConfig.URI_SCHEME + "://rear-wallpaper").equals(uri.toString())
-                            && AiRearWallpaperSupport.supported()
+                            && AiRearWallpaperSupport.launcherSupported()
                             && getDisplay() != null && getDisplay().getDisplayId() == android.view.Display.DEFAULT_DISPLAY
                             && !getSystemService(android.app.KeyguardManager.class).isDeviceLocked())
                         startActivity(new Intent(this, AiRearWallpaperEditorActivity.class)

@@ -30,6 +30,13 @@ class AiRearWallpaperArchiveTest {
         "assets/ai/ai.mp4" to byteArrayOf(3, 2, 1),
     )
 
+    @Test fun referencePreviewUsesTheSelectedSeventeenProGeometry() {
+        assertEquals(AiRearWallpaperArchive.Viewport(976, 596, 296, 0, 0, 0),
+            AiRearWallpaperArt.referenceViewport("popsicle"))
+        assertEquals(AiRearWallpaperArchive.Viewport(904, 572, 296, 0, 0, 0),
+            AiRearWallpaperArt.referenceViewport("pandora"))
+    }
+
     private fun carrier(entries: Map<String, ByteArray> = originalEntries): File = temp.newFile().also { f ->
         ZipOutputStream(f.outputStream()).use { zip ->
             for ((name, data) in entries) {

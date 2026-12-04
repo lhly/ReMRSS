@@ -14,7 +14,7 @@ internal class AiRearWallpaperConnection(private val remote: ITaskService) : AiR
     fun <T> withMutation(context: Context, operation: () -> T): T {
         PrivilegeOperations.begin()
         try {
-            if (!AiRearWallpaperSupport.ready(context)) throw IOException("CONTROL_SERVICE_DISCONNECTED")
+            if (!AiRearWallpaperSupport.launcherReady(context)) throw IOException("CONTROL_SERVICE_DISCONNECTED")
             requireCurrent()
             return operation()
         } finally {

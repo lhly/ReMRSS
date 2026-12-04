@@ -368,7 +368,7 @@ internal data class AiRearStudioModel(
             Box(Modifier.fillMaxSize().background(Color(AiRearWallpaperArt.PHOTO_SHADE)))
         }
         // The preview represents the hardware, not additional art written into the wallpaper.
-        val camera = remember { RearCameraGapGeometry.candidate("popsicle") }
+        val camera = remember { RearCameraGapGeometry.candidate(android.os.Build.DEVICE) }
         if (viewport.width == camera.width && viewport.height == camera.height &&
             viewport.left >= camera.x + camera.radius + camera.margin) {
             listOf(camera.upperY, camera.lowerY).forEach { y ->

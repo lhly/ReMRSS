@@ -3,6 +3,13 @@ package top.zainzh.rearscreen
 /** Artwork tokens shared by the live editor and the generated MAML, independent of app theme. */
 internal object AiRearWallpaperArt {
     val referenceViewport = AiRearWallpaperArchive.Viewport(976, 596, 296, 0, 0, 0)
+
+    fun referenceViewport(device: String): AiRearWallpaperArchive.Viewport {
+        if (device == "popsicle") return referenceViewport
+        val profile = RearCameraGapGeometry.candidate(device) ?: return referenceViewport
+        val left = kotlin.math.ceil(profile.x + profile.radius + 20f).toInt()
+        return AiRearWallpaperArchive.Viewport(profile.width, profile.height, left, 0, 0, 0)
+    }
     const val WALL = 0xFF141D27L
     const val PHOTO_SHADE = 0x30081220L
     const val OUTLINE = 0x36FFFFFFL

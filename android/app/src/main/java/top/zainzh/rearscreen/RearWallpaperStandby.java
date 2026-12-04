@@ -460,6 +460,6 @@ final class RearWallpaperStandby {
     }
 
     private static boolean enabled(VirtualRearHostActivity host) {
-        return AiRearWallpaperSupport.ready(host);
+        return AiRearWallpaperSupport.launcherReady(host);
     }
 }

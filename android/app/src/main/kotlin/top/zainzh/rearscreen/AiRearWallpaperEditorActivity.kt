@@ -95,7 +95,7 @@ open class AiRearWallpaperEditorActivity : ComponentActivity() {
     private lateinit var motion: AppRouteMotion
     private var route by mutableIntStateOf(WALLPAPER_STUDIO_ROUTE)
 
-    protected open fun hasEditorDevice() = AiRearWallpaperSupport.supported()
+    protected open fun hasEditorDevice() = AiRearWallpaperSupport.launcherSupported()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -169,7 +169,7 @@ open class AiRearWallpaperEditorActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_MOD_ID = "wallpaper_theme_mod_id"
-        internal fun supportsThemes() = AiRearWallpaperSupport.supported()
+        internal fun supportsThemes() = AiRearWallpaperSupport.launcherSupported()
         internal fun open(context: Context, modId: String? = null) =
             Intent(context, AiRearWallpaperEditorActivity::class.java).putExtra(EXTRA_MOD_ID, modId)
     }
@@ -214,7 +214,7 @@ internal class AiRearWallpaperEditor(
     private var shortcutSlot by mutableIntStateOf(-1)
 
     private enum class ShortcutOverlay { ADD, TILE, REPLACE }
-    private var previewViewport by mutableStateOf(AiRearWallpaperArt.referenceViewport)
+    private var previewViewport by mutableStateOf(AiRearWallpaperArt.referenceViewport(android.os.Build.DEVICE))
     private var message by mutableStateOf("")
     private var loading by mutableStateOf(false)
     private var backgroundBusy by mutableStateOf(false)
@@ -231,7 +231,7 @@ internal class AiRearWallpaperEditor(
     private val installations by lazy { AiRearWallpaperInstallations.forApp(activity) }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            if (!AiRearWallpaperSupport.ready(activity)) return
+            if (!AiRearWallpaperSupport.launcherReady(activity)) return
             service = ITaskService.Stub.asInterface(binder)
             loadSlots()
         }
@@ -549,7 +549,7 @@ internal class AiRearWallpaperEditor(
     }
 
     private fun requestReplacement() {
-        if (!AiRearWallpaperSupport.ready(this) || checkingWork || applying || backgroundBusy || preparing) return
+        if (!AiRearWallpaperSupport.launcherReady(this) || checkingWork || applying || backgroundBusy || preparing) return
         val remote = service ?: return
         val placement = selected?.let { Placement(it, modId) } ?: return
         checkingWork = true
@@ -587,7 +587,7 @@ internal class AiRearWallpaperEditor(
     })
 
     private fun changeWallpaper(restore: Boolean, confirmation: ReplaceConfirmation? = null) {
-        if (!AiRearWallpaperSupport.ready(this) || applying || checkingWork || backgroundBusy || preparing) return
+        if (!AiRearWallpaperSupport.launcherReady(this) || applying || checkingWork || backgroundBusy || preparing) return
         val remote = service ?: return
         val owner = modId
         val placement = if (restore) activePlacement else selected?.let { Placement(it, owner) }
@@ -720,7 +720,7 @@ internal class AiRearWallpaperEditor(
         if (placement.modId != null && ModPackageStore.usableWallpaperTheme(this, placement.modId) == null) return false
         val lock = getSystemService(KeyguardManager::class.java)
         fun current(): Boolean = !lock.isDeviceLocked && !activity.isFinishing && !activity.isDestroyed &&
-            AiRearWallpaperSupport.ready(this) && TaskServiceManager.isConnectedServiceCurrent(remote) &&
+            AiRearWallpaperSupport.launcherReady(this) && TaskServiceManager.isConnectedServiceCurrent(remote) &&
             installations.binding(placement) == binding && installations.isActive(placement)
         if (!current()) return false
         val panel = JSONObject(remote.rearDisplayState)

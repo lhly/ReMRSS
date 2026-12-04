@@ -66,7 +66,7 @@ public class TaskService extends ITaskService.Stub {
 
     private void requireAiWallpaperCaller() {
         // The path above is for the primary user only. Never let a profile write another user's files.
-        if (!isSupportedRearFeatureCaller()
+        if (!isSupportedAiWallpaperCaller()
                 || !android.os.UserHandle.getUserHandleForUid(android.os.Binder.getCallingUid())
                         .equals(android.os.UserHandle.getUserHandleForUid(0)))
             throw new SecurityException("AI rear wallpaper requires the primary host user and a supported backend");
@@ -74,6 +74,12 @@ public class TaskService extends ITaskService.Stub {
 
     private boolean isSupportedRearFeatureCaller() {
         return AiRearWallpaperSupport.supported()
+                && AiRearWallpaperSupport.supportedServiceUid(android.os.Process.myUid())
+                && isHostApplicationCaller();
+    }
+
+    private boolean isSupportedAiWallpaperCaller() {
+        return AiRearWallpaperSupport.launcherSupported()
                 && AiRearWallpaperSupport.supportedServiceUid(android.os.Process.myUid())
                 && isHostApplicationCaller();
     }

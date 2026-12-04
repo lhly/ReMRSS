@@ -489,7 +489,7 @@ final class RearVirtualCast {
             int rear = RearDisplay.requireId();
             ComponentName base = ComponentName.unflattenFromString(
                     java.util.Objects.toString(service.getTaskBaseComponent(host, rear), ""));
-            if (!AiRearWallpaperSupport.supported() || target == null
+            if (!AiRearWallpaperSupport.launcherSupported() || target == null
                     || !AiRearAppCatalog.isCastTarget(RearSystemBridge.systemContext(), target, BuildConfig.APPLICATION_ID)
                     || !new ComponentName(BuildConfig.APPLICATION_ID,
                             "top.zainzh.rearscreen.VirtualRearHostActivity").equals(base)

@@ -21,7 +21,7 @@ class AiRearWallpaperActivationActivity : Activity() {
     }
 
     private fun acceptTap() {
-        if (!AiRearWallpaperSupport.supported() || intent.action != Intent.ACTION_VIEW) return
+        if (!AiRearWallpaperSupport.launcherSupported() || intent.action != Intent.ACTION_VIEW) return
         val from = launchedFromPackage
         if (from !in setOf("com.xiaomi.subscreencenter", "com.xiaomi.mirror")) return
         val renderer = runCatching { packageManager.getApplicationInfo(checkNotNull(from), 0) }.getOrNull() ?: return
@@ -47,7 +47,7 @@ class AiRearWallpaperActivationActivity : Activity() {
             return
         }
         val remote = TaskServiceManager.peekConnectedServiceForWallpaper()
-        if (remote == null || !AiRearWallpaperSupport.ready(this)) {
+        if (remote == null || !AiRearWallpaperSupport.launcherReady(this)) {
             val feedback = if (TaskServiceManager.canConnect(this)) R.string.ai_rear_shortcuts_not_prepared
                 else R.string.ai_rear_shortcuts_connect
             showFeedback(feedback)
